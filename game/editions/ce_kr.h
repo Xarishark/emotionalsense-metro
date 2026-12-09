@@ -142,3 +142,33 @@
 #define METRO_RA_FEVER_SPEED_UP_T2     0x0004D08Cu  /* Fever Type 2 activate (+1 speed step) */
 #define METRO_RA_FEVER_SPEED_UP_T1     0x0004D36Cu  /* Fever Type 1 activate (+1 speed step at level>=3) */
 #define METRO_RA_FEVER_SPEED_BREAK     0x0004DBA4u  /* Fever::Break restores saved speed index */
+
+/* ---- Profile unlock tables (inside METRO_OPT_BASE, loaded from SD.BIN) ----
+ * Song/mode/chart entries: 50 songs * 6 modes * 3 diffs = 900 entries, stride 10 bytes.
+ * First u16 is XOR'd with 0x5F67: bits 0..1 == 0 means locked; 1 or 2 means unlocked.
+ * Upper 14 bits hold play count / clear state; never overwrite non-zero state or +2..+9. */
+#define METRO_UNLOCK_SONGS_BASE        0x0019D0A1u
+#define METRO_UNLOCK_SONGS_COUNT       900u
+#define METRO_UNLOCK_SONGS_STRIDE      10u
+#define METRO_UNLOCK_SONG_XOR          0x5F67u
+
+/* Item unlock tables: stride 8 bytes each; first u32 == 1 means locked, 0 means unlocked. */
+#define METRO_UNLOCK_ITEM_STRIDE       8u
+#define METRO_UNLOCK_GEARS_BASE        0x0019F604u
+#define METRO_UNLOCK_GEARS_COUNT       6u
+#define METRO_UNLOCK_NOTES_BASE        0x0019F634u
+#define METRO_UNLOCK_NOTES_COUNT       6u
+#define METRO_UNLOCK_CHARS_BASE        0x0019F664u
+#define METRO_UNLOCK_CHARS_COUNT       30u
+#define METRO_UNLOCK_MOVIES_BASE       0x0019F754u
+#define METRO_UNLOCK_MOVIES_COUNT      5u
+#define METRO_UNLOCK_IMAGES_BASE       0x0019F77Cu
+#define METRO_UNLOCK_IMAGES_COUNT      100u
+#define METRO_UNLOCK_OST1_BASE         0x0019FA9Cu
+#define METRO_UNLOCK_OST1_COUNT        22u
+#define METRO_UNLOCK_OST2_BASE         0x0019FB4Cu
+#define METRO_UNLOCK_OST2_COUNT        22u
+#define METRO_UNLOCK_OST3_BASE         0x0019FBFCu
+#define METRO_UNLOCK_OST3_COUNT        14u
+#define METRO_UNLOCK_EFFECTORS_BASE    0x0019FC74u
+#define METRO_UNLOCK_EFFECTORS_COUNT   22u

@@ -20,6 +20,7 @@
 #include "opt_json.h"
 #include "score.h"
 #include "speed.h"
+#include "unlock.h"
 #include "version.h"
 
 #include <psprecomp/audio_hist.h>
@@ -205,6 +206,14 @@ static int parse_mode_respect(const char *v, const char *opt_name, int *out) {
     return 0;
 }
 
+static int parse_on_off(const char *v, const char *opt_name, int *out) {
+    if (!v || !*v) return 0;
+    if (!strcmp(v, "on")  || !strcmp(v, "1") || !strcmp(v, "true"))  { *out = 1; return 1; }
+    if (!strcmp(v, "off") || !strcmp(v, "0") || !strcmp(v, "false")) { *out = 0; return 1; }
+    psp_log("emotionalsense-metro: ignoring invalid %s value '%s' (expected on|off)\n", opt_name, v);
+    return 0;
+}
+
 int main(int argc, char **argv) {
     static char data[1024], elf[1200], ms[1200];
     host_stdio_init();
@@ -218,6 +227,7 @@ int main(int argc, char **argv) {
     const char *speed_arg = getenv("EMOTIONALSENSE_METRO_SPEED");
     const char *fever_arg = getenv("EMOTIONALSENSE_METRO_FEVER");
     const char *score_arg = getenv("EMOTIONALSENSE_METRO_SCORE");
+    const char *unlock_arg = getenv("EMOTIONALSENSE_METRO_UNLOCK_ALL");
     int verbose_flag = 0;
     int scale = 0, max_frames = 0, target_fps = -1, internal_scale = 0;
     if (internal_env && *internal_env) internal_scale = atoi(internal_env);
@@ -242,6 +252,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--speed") && i + 1 < argc)          speed_arg = argv[++i];
         else if (!strcmp(argv[i], "--fever") && i + 1 < argc)          fever_arg = argv[++i];
         else if (!strcmp(argv[i], "--score") && i + 1 < argc)          score_arg = argv[++i];
+        else if (!strcmp(argv[i], "--unlock-all") && i + 1 < argc)     unlock_arg = argv[++i];
         else if (!strcmp(argv[i], "--verbose") || !strcmp(argv[i], "-v")) { psp_log_enable(1); verbose_flag = 1; }
         else if (!strcmp(argv[i], "--version") || !strcmp(argv[i], "-V")) {
             printf("emotionalsense-metro %s (edition %s, psprecomp %s)\n",
@@ -252,7 +263,7 @@ int main(int argc, char **argv) {
             printf("usage: %s [--data <dir>] [--edition %s] [--scale N] [--internal-scale N] "
                    "[--renderer vulkan|software|null] [--fps N] [--frames N] [--capture file.ppm] "
                    "[--fullscreen 1|0|auto] [--speed original|respect] [--fever original|respect] "
-                   "[--score original|respect] [--verbose] [--version]\n", argv[0], METRO_EDITION_KEY);
+                   "[--score original|respect] [--unlock-all on|off] [--verbose] [--version]\n", argv[0], METRO_EDITION_KEY);
             return 0;
         }
     }
@@ -268,12 +279,15 @@ int main(int argc, char **argv) {
         metro_speed_respect = 0;
         metro_fever_respect = 0;
         metro_score_respect = 0;
+        metro_unlock_all = 1;
         if (es_json_get(data, "speed", jval, (int)sizeof jval)) parse_mode_respect(jval, "launcher.json:speed", &metro_speed_respect);
         if (es_json_get(data, "fever", jval, (int)sizeof jval)) parse_mode_respect(jval, "launcher.json:fever", &metro_fever_respect);
         if (es_json_get(data, "score", jval, (int)sizeof jval)) parse_mode_respect(jval, "launcher.json:score", &metro_score_respect);
+        if (es_json_get(data, "unlock_all", jval, (int)sizeof jval)) parse_on_off(jval, "launcher.json:unlock_all", &metro_unlock_all);
         parse_mode_respect(speed_arg, "--speed", &metro_speed_respect);
         parse_mode_respect(fever_arg, "--fever", &metro_fever_respect);
         parse_mode_respect(score_arg, "--score", &metro_score_respect);
+        parse_on_off(unlock_arg, "--unlock-all", &metro_unlock_all);
     }
     metro_speed_set_dir(data);
     metro_score_set_dir(data);
@@ -373,10 +387,11 @@ int main(int argc, char **argv) {
     }
 
     psp_out("render: %s, internal scale %d\n", psp_render_current()->name, psp_render_scale);
-    psp_out("options: speed=%s fever=%s score=%s\n",
+    psp_out("options: speed=%s fever=%s score=%s unlock_all=%s\n",
             metro_speed_respect ? "respect" : "original",
             metro_fever_respect ? "respect" : "original",
-            metro_score_respect ? "respect" : "original");
+            metro_score_respect ? "respect" : "original",
+            metro_unlock_all ? "on" : "off");
     psp_out("module: 0x%08X..0x%08X, entry 0x%08X, gp 0x%08X, %d ctors\n",
             m.base, m.mem_end, m.entry, m.gp, m.nctors);
 
@@ -393,6 +408,7 @@ int main(int argc, char **argv) {
             metro_speed_tick();
             metro_fever_tick();
             metro_score_tick();
+            metro_unlock_tick();
             trace_respect_tick(vb_now);
         }
         if (max_frames > 0 && vb_now >= (uint64_t)max_frames) {

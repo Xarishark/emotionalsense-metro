@@ -98,6 +98,30 @@ class TestConfigAndCli(unittest.TestCase):
             with redirect_stderr(io.StringIO()):
                 metro_launcher.build_parser().parse_args(["--score", "x"])
 
+    def test_unlock_all_option(self):
+        d = metro_config.validate_config({})
+        self.assertEqual(d["unlock_all"], "on")
+        self.assertNotIn("--unlock-all", metro_config.build_run_cmd(Path("/tmp/m"), d))
+        self.assertNotIn("EMOTIONALSENSE_METRO_UNLOCK_ALL", metro_config.build_run_env(d, {}))
+
+        self.assertEqual(metro_config.validate_config({"unlock_all": False})["unlock_all"], "off")
+        self.assertEqual(metro_config.validate_config({"unlock_all": "0"})["unlock_all"], "off")
+        self.assertEqual(metro_config.validate_config({"unlock_all": True})["unlock_all"], "on")
+        self.assertEqual(metro_config.validate_config({"unlock_all": "bogus"})["unlock_all"], "on")
+
+        cfg_off = metro_config.validate_config({"unlock_all": "off"})
+        cmd = metro_config.build_run_cmd(Path("/tmp/m"), cfg_off)
+        self.assertEqual(cmd[cmd.index("--unlock-all") + 1], "off")
+        self.assertEqual(metro_config.build_run_env(cfg_off, {})["EMOTIONALSENSE_METRO_UNLOCK_ALL"], "off")
+
+        with tempfile.TemporaryDirectory() as td:
+            metro_config.save_config(Path(td), cfg_off)
+            self.assertEqual(metro_config.load_config(Path(td))["unlock_all"], "off")
+
+        args = metro_launcher.build_parser().parse_args(["--unlock-all", "off"])
+        merged = metro_launcher._apply_cli_overrides(dict(metro_config.CONFIG_DEFAULTS), args)
+        self.assertEqual(merged["unlock_all"], "off")
+
     def test_game_env_strips_steam_overlay(self):
         env = metro_env.game_env({"LD_PRELOAD": "/usr/lib/gameoverlayrenderer.so /usr/lib/other.so"})
         self.assertEqual(env["LD_PRELOAD"], "/usr/lib/other.so")

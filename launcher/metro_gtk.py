@@ -150,6 +150,15 @@ def run_gtk(data_dir: Path, initial_iso: Optional[Path] = None, jobs: Optional[i
                 opt.attach(cb, 1 if i % 2 == 0 else 3, 3 + i // 2, 1, 1)
                 self.respect_cb[key] = cb
 
+            self.unlock_chk = Gtk.CheckButton(label="Unlock all songs & items")
+            self.unlock_chk.set_active(self.cfg.get("unlock_all", "on") == "on")
+            self.unlock_chk.set_tooltip_text(
+                "Unlock all songs, modes, gears, notes, characters, gallery and OSTs (default: on). "
+                "Only unlocks locked entries so existing SD.BIN records are preserved."
+            )
+            self.unlock_chk.connect("toggled", self._save_opts)
+            opt.attach(self.unlock_chk, 2, 4, 2, 1)
+
             # Action buttons
             bar = Gtk.Box(spacing=8)
             root.pack_start(bar, False, False, 0)
@@ -210,6 +219,7 @@ def run_gtk(data_dir: Path, initial_iso: Optional[Path] = None, jobs: Optional[i
                 "perf": self.perf_chk.get_active(),
                 "trace_audio": self.audio_chk.get_active(),
                 **{k: cb.get_active_id() or "original" for k, cb in self.respect_cb.items()},
+                "unlock_all": "on" if self.unlock_chk.get_active() else "off",
             })
             try:
                 metro_config.save_config(self._current_data(), self.cfg)

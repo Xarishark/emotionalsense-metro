@@ -21,6 +21,7 @@ RENDERER_VALUES = ("auto", "vulkan", "software", "null")
 FULLSCREEN_VALUES = ("auto", "1", "0")
 RESPECT_VALUES = ("original", "respect")
 RESPECT_KEYS = ("speed", "fever", "score")
+UNLOCK_VALUES = ("on", "off")
 
 CONFIG_DEFAULTS: dict = {
     "edition": metro_edition.DEFAULT,
@@ -35,6 +36,7 @@ CONFIG_DEFAULTS: dict = {
     "speed": "original",      # original | respect (Auto Velocity; Club Tour always original)
     "fever": "original",      # original | respect (Auto Fever, no lane speed-up)
     "score": "original",      # original | respect (1,000,000-point score)
+    "unlock_all": "on",       # on | off (unlock all songs/modes/items; preserves SD.BIN records)
 }
 
 
@@ -90,6 +92,12 @@ def validate_config(raw: Mapping) -> dict:
     for rkey in RESPECT_KEYS:
         if rkey in raw and str(raw[rkey]) in RESPECT_VALUES:
             cfg[rkey] = str(raw[rkey])
+    if "unlock_all" in raw:
+        v = str(raw["unlock_all"]).lower()
+        if v in ("on", "1", "true"):
+            cfg["unlock_all"] = "on"
+        elif v in ("off", "0", "false"):
+            cfg["unlock_all"] = "off"
     for bkey in ("verbose", "perf", "trace_audio"):
         if bkey in raw:
             cfg[bkey] = bool(raw[bkey])
@@ -137,6 +145,8 @@ def build_run_cmd(data_dir: Path, cfg: Mapping, extra_args: Optional[list[str]] 
     for rkey in RESPECT_KEYS:
         if norm[rkey] != "original":
             cmd += [f"--{rkey}", norm[rkey]]
+    if norm["unlock_all"] != "on":
+        cmd += ["--unlock-all", norm["unlock_all"]]
     if norm["verbose"]:
         cmd.append("--verbose")
     if extra_args:
@@ -150,6 +160,8 @@ def build_run_env(cfg: Mapping, base: Optional[Mapping[str, str]] = None) -> dic
     for rkey in RESPECT_KEYS:
         if norm[rkey] != "original":
             env[f"EMOTIONALSENSE_METRO_{rkey.upper()}"] = norm[rkey]
+    if norm["unlock_all"] != "on":
+        env["EMOTIONALSENSE_METRO_UNLOCK_ALL"] = norm["unlock_all"]
     if norm["verbose"]:
         env["EMOTIONALSENSE_METRO_LOG"] = "1"
     if norm["perf"]:

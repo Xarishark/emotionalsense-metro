@@ -42,6 +42,7 @@ Apenas opções já suportadas pelo host atual são expostas na CLI e na interfa
 - `perf`: `EMOTIONALSENSE_METRO_PERF=1`
 - `trace_audio`: `EMOTIONALSENSE_METRO_TRACE_AUDIO=1`
 - `speed`, `fever`, `score`: `original` (padrão) ou `respect`; ver [respect-options.md](respect-options.md)
+- `unlock_all`: `on` (padrão, desbloqueia músicas/modos/itens sem sobrescrever recordes) ou `off` (progressão original); ver [respect-options.md](respect-options.md)
 
 ---
 

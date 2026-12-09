@@ -123,7 +123,7 @@ run_route() {
 if [ "$#" -gt 0 ]; then
     routes="$*"
 else
-    routes="boot_title arcade_2b_play season2_smoke respect_original respect_respect"
+    routes="boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect"
 fi
 
 # Keep the SD.BIN produced by boot_title so subsequent routes test save reload
@@ -144,10 +144,36 @@ for r in $routes; do
                 tail -n 30 "$log" >&2
                 exit 1
             }
+            grep -q "unlock: applied" "$log" || {
+                echo "FAIL [boot_title]: unlock_all (default on) did not apply" >&2
+                exit 1
+            }
             if [ -d "$sc/ms/PSP/SAVEDATA" ]; then
                 cp -a "$sc/ms/." "$saved_ms/"
             fi
-            echo "PASS [boot_title]: reached Title and created SD.BIN"
+            echo "PASS [boot_title]: reached Title, unlocked content and created SD.BIN"
+            ;;
+        unlock_off)
+            sc="$tmp/sc_unlock_off"
+            mk_scratch "$sc"
+            opt_args="--unlock-all off"
+            run_route unlock_off 950 "$sc" "" boot_title
+            opt_args=""
+            log="$tmp/unlock_off.log"
+            grep -q "options: .*unlock_all=off" "$log" || {
+                echo "FAIL [unlock_off]: host did not report unlock_all=off" >&2
+                exit 1
+            }
+            grep -q "\[TIME CHECK:Title\]" "$log" || {
+                echo "FAIL [unlock_off]: did not reach [TIME CHECK:Title]" >&2
+                tail -n 30 "$log" >&2
+                exit 1
+            }
+            if grep -q "^unlock:" "$log"; then
+                echo "FAIL [unlock_off]: unlock hook ran when unlock_all=off" >&2
+                exit 1
+            fi
+            echo "PASS [unlock_off]: reached Title with original progression (unlock_all=off)"
             ;;
         arcade_2b_play)
             sc="$tmp/sc_arcade_2b_play"
@@ -239,7 +265,7 @@ for r in $routes; do
             echo "PASS [$r]: Arcade 2B gameplay with speed/fever/score=$mode"
             ;;
         *)
-            echo "error: unknown route '$r' (known: boot_title arcade_2b_play season2_smoke respect_original respect_respect)" >&2
+            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect)" >&2
             exit 2
             ;;
     esac

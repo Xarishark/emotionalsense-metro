@@ -42,6 +42,7 @@ set(_game_srcs
     respect_calc.c
     fever.c
     score.c
+    unlock.c
     at3_dec.c
     avc_dec.c
     avc_csc.c

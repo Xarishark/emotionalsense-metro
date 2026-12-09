@@ -8,9 +8,10 @@ Três recursos opcionais, independentes, todos com padrão `original` (comportam
 | Velocidade | `original`, `respect` | `--speed` | `EMOTIONALSENSE_METRO_SPEED` | `speed` |
 | Fever | `original`, `respect` | `--fever` | `EMOTIONALSENSE_METRO_FEVER` | `fever` |
 | Pontuação | `original`, `respect` | `--score` | `EMOTIONALSENSE_METRO_SCORE` | `score` |
+| Desbloqueio | `on` (padrão), `off` | `--unlock-all` | `EMOTIONALSENSE_METRO_UNLOCK_ALL` | `unlock_all` |
 
-Precedência: CLI > variável de ambiente > `launcher.json` > `original`. Valor inválido é ignorado com aviso no log.
-O launcher (CLI `--speed/--fever/--score` e linhas "Speed/Fever/Score" nas Opções do GTK) repassa os valores ao host.
+Precedência: CLI > variável de ambiente > `launcher.json` > padrão (`original` para Respect, `on` para Desbloqueio). Valor inválido é ignorado com aviso no log.
+O launcher (CLI `--speed/--fever/--score/--unlock-all`, combos "Speed/Fever/Score" e caixa "Unlock all songs & items" no GTK) repassa os valores ao host.
 
 ## Auto Velocity (`--speed respect`)
 - A velocidade é escolhida em décimos (1,0 a 7,0) e ajustada em passos de 0,1 com **L/R** durante a música.
@@ -27,6 +28,11 @@ O launcher (CLI `--speed/--fever/--score` e linhas "Speed/Fever/Score" nas Opç�
 - `pontos = round(1.000.000 * soma / (100 * n))` em inteiros de 64 bits, com pesos `MAX 100%` = 100, `90%` = 90, ..., `10%` = 10, `1%` = 1, `BREAK` = 0 e `n` o total de notas (nunca via percentual arredondado).
 - Mostrada durante a música e na tela de resultado (valor trocado só durante o desenho; o `SD.BIN` não é alterado).
 - Recordes em `<data>/metro_scores.json` (chave `modo:música:dificuldade`; mantém o maior). Club Tour nunca grava.
+
+## Desbloqueio de conteúdo (`--unlock-all on`, padrão)
+- Habilitado por padrão (`on`); use `--unlock-all off` (ou desmarque no GTK) para manter a progressão original.
+- Ao inicializar o perfil na RAM (a partir da tela de título), marca como desbloqueadas apenas as entradas bloqueadas nas tabelas de músicas/modos e de itens (Gears, Notes, Characters, Movies, Images, OST 1–3 e Effectors).
+- Entradas já desbloqueadas/jogadas e recordes pré-existentes no `SD.BIN` nunca são sobrescritos.
 
 ## Como testar à mão
 ```bash
