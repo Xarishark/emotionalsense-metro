@@ -1,0 +1,81 @@
+# The native game executable, built from host.c + HLE + generated C (metro_*.c)
+# when METRO_GEN_DIR points to a directory containing the player's generated C.
+# Without METRO_GEN_DIR (or when empty), only the psprecomp toolkit is built.
+
+set(METRO_GEN_DIR "" CACHE PATH
+    "Directory containing generated C (metro_*.c) produced from the player's decrypted EBOOT")
+set(METRO_EDITION "ce_kr" CACHE STRING
+    "Target edition table under game/editions/<key>.h")
+
+if(NOT METRO_GEN_DIR)
+    message(STATUS "emotionalsense-metro: METRO_GEN_DIR not set -- building toolkit only.")
+    return()
+endif()
+
+file(GLOB gen_srcs CONFIGURE_DEPENDS "${METRO_GEN_DIR}/metro_*.c")
+if(NOT gen_srcs)
+    message(STATUS "emotionalsense-metro: no metro_*.c in ${METRO_GEN_DIR} -- building toolkit only.")
+    return()
+endif()
+
+set(_metro_table "${CMAKE_CURRENT_SOURCE_DIR}/editions/${METRO_EDITION}.h")
+if(NOT EXISTS "${_metro_table}")
+    message(FATAL_ERROR "METRO_EDITION=${METRO_EDITION}: missing edition table ${_metro_table}")
+endif()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_metro_table}")
+
+if(ANDROID)
+    if(NOT FFMPEG_INCLUDE_DIRS OR NOT FFMPEG_LIBRARIES)
+        message(FATAL_ERROR "On Android, FFMPEG_INCLUDE_DIRS and FFMPEG_LIBRARIES must be set")
+    endif()
+else()
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(FFMPEG REQUIRED IMPORTED_TARGET libavcodec libavutil)
+endif()
+
+set(_game_srcs
+    host.c
+    crash.c
+    opt_json.c
+    hle_djmax.c
+    at3_dec.c
+    avc_dec.c
+    avc_csc.c
+    ${gen_srcs}
+)
+
+if(ANDROID)
+    add_library(emotionalsense-metro SHARED ${_game_srcs})
+    set_target_properties(emotionalsense-metro PROPERTIES OUTPUT_NAME "emotionalsense_metro_game")
+else()
+    add_executable(emotionalsense-metro ${_game_srcs})
+endif()
+
+add_dependencies(emotionalsense-metro version_header)
+target_include_directories(emotionalsense-metro PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${METRO_GEN_DIR}
+    ${PROJECT_BINARY_DIR}/generated
+)
+target_compile_definitions(emotionalsense-metro PRIVATE
+    "METRO_EDITION_HEADER=\"editions/${METRO_EDITION}.h\""
+)
+
+if(ANDROID)
+    target_include_directories(emotionalsense-metro PRIVATE ${FFMPEG_INCLUDE_DIRS})
+    target_link_libraries(emotionalsense-metro PRIVATE psprecomp ${FFMPEG_LIBRARIES})
+else()
+    target_link_libraries(emotionalsense-metro PRIVATE psprecomp PkgConfig::FFMPEG)
+endif()
+
+if(MSVC)
+    target_compile_options(emotionalsense-metro PRIVATE /W1)
+else()
+    set_source_files_properties(${gen_srcs} PROPERTIES COMPILE_OPTIONS "-w")
+    target_link_options(emotionalsense-metro PRIVATE -Wl,--build-id=sha1)
+endif()
+
+option(METRO_TRACE "Build the generated code with PSPRECOMP_TRACE" OFF)
+if(METRO_TRACE)
+    target_compile_definitions(emotionalsense-metro PRIVATE PSPRECOMP_TRACE=1)
+endif()

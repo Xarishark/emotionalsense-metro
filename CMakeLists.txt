@@ -7,6 +7,18 @@
 cmake_minimum_required(VERSION 3.16)
 project(emotionalsense_metro VERSION 0.1.0 LANGUAGES C)
 
+set(METRO_VERSION_H "${CMAKE_CURRENT_BINARY_DIR}/generated/version.h")
+set(_version_cmd ${CMAKE_COMMAND}
+    "-DSRC=${CMAKE_CURRENT_SOURCE_DIR}"
+    "-DOUT=${METRO_VERSION_H}"
+    "-DVERSION=${PROJECT_VERSION}"
+    "-DSUFFIX=${METRO_VERSION_SUFFIX}"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/version.cmake")
+execute_process(COMMAND ${_version_cmd})
+add_custom_target(version_header ALL COMMAND ${_version_cmd}
+    BYPRODUCTS "${METRO_VERSION_H}"
+    COMMENT "version ${PROJECT_VERSION}")
+
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
@@ -44,3 +56,5 @@ if(NOT CMAKE_CROSSCOMPILING)
         add_test(NAME keymap COMMAND test_keymap)
     endif()
 endif()
+
+add_subdirectory(game)
