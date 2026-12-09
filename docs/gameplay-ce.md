@@ -20,7 +20,7 @@ Estatísticas de áudio (`item1`, 1.450 vblanks):
 - `ch2`: 4.338 blocos (256 amostras/bloco), **0 underruns em gameplay** (`play=0 other=1`), fila média 57,8 ms (`__sceSasCore` / `sceAudioOutputPannedBlocking`).
 - `ch8`: 427 blocos (2048 amostras/bloco), **0 underruns**, fila média 57,2 ms (`sceAtracDecodeData` / `sceVaudioOutputBlocking`).
 
-Observação visual para investigação futura (fora do escopo desta rodada): nas bordas externas da moldura dourada da pista 2B aparece uma faixa magenta fina (provável color-key/alpha-test do GE); não afeta a jogabilidade, notas nem BGA.
+Observação visual (Rodada 3 → corrigida na Rodada 5): na Rodada 3, as bordas externas da moldura dourada da pista 2B exibiam faixas magenta puro (`#FF00FF`) porque os comandos de **Color Test** do GE (`0x27` `GE_CTE`, `0xD8` `GE_CTST`, `0xD9` `GE_CREF`, `0xDA` `GE_CMSK`) ainda não eram decodificados pelo `psprecomp`. Na Rodada 5, o Color Test GE foi implementado nos rasterizadores software e Vulkan (`psprecomp`), removendo completamente as faixas magenta (864 → 0 pixels `#FF00FF` no quadro 920 da pista 2B, tanto em Vulkan quanto em software) e deixando o BGA visível de forma limpa.
 
 ---
 
