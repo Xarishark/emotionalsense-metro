@@ -1,0 +1,119 @@
+# Launcher, pipeline ISO → build e bateria roteirizada (`ce_kr`)
+
+Documentação técnica do launcher (`launcher/`), do pipeline de preparação ponta a ponta, dos guardas de higiene/recompilação (`scripts/release_guard.py`, `scripts/check_delay_slots.py`) e da bateria roteirizada (`scripts/check_scripts.sh` + `scripts/routes/`) para o **DJMAX Portable Clazziquai Edition** (`ULKS-46190`, `ce_kr`).
+
+> **Nota legal:** nenhum arquivo, byte, textura, fonte proprietária, chave, save ou código C gerado derivado do jogo é versionado neste repositório ou distribuído. Todo o material extraído, decifrado, gerado e compilado permanece exclusivamente na pasta de dados do jogador (`<data>`, fora do repositório).
+
+---
+
+## 1. Arquitetura do `launcher/`
+
+| Módulo | Responsabilidade |
+|---|---|
+| `launcher/metro_launcher.py` (`python3 -m launcher`) | Ponto de entrada CLI e GTK 3 (`--check-iso`, `--prepare`, `--run`, `--status`, `--gtk`). |
+| `launcher/metro_gtk.py` | Interface GTK 3 (seleção de imagem ISO/CHD/CSO/ZSO e pasta `<data>`, progresso e log em thread separada, opções suportadas pelo host atual e botão Jogar). |
+| `launcher/metro_pipeline.py` | Pipeline idempotente em 7 passos (imagem → `<data>/game/emotionalsense-metro`), leitor ISO9660 e parser `PARAM.SFO`. |
+| `launcher/metro_edition.py` | Tabela de edições suportadas (`ce_kr`: `ULKS46190` ver `1.04`), validação do SHA-256 do `eboot.raw.elf` decifrado e gravação de `<data>/disc_lba.txt`. |
+| `launcher/metro_prxreloc.py` | Aplicação estática das relocações segment-relative `PT_PRXRELOC`/`SHT_PRXRELOC` (`0x700000A0`) antes da recompilação; rejeita `0x700000A1`. |
+| `launcher/metro_cso.py` / `launcher/metro_chd.py` | Leitura transparente de imagens comprimidas **CSO** (deflate), **ZSO** (LZ4 em Python puro) e **CHD** (via `libchdr` por `ctypes`), sem criar ISO temporário. |
+| `launcher/metro_config.py` | Persistência em `<data>/launcher.json`, validação de opções, montagem da linha de comando e variáveis `EMOTIONALSENSE_METRO_*`. |
+| `launcher/metro_env.py` | Higienização do ambiente de subprocessos (`LD_LIBRARY_PATH` / `LD_PRELOAD` de bundlers ou Steam Runtime; manter via `EMOTIONALSENSE_METRO_KEEP_STEAM_ENV=1`). |
+
+### Pasta de dados padrão e variáveis de ambiente
+- **Pasta padrão (`<data>`):** `$EMOTIONALSENSE_METRO_DATA`, senão `$XDG_DATA_HOME/emotionalsense-metro` ou `~/.local/share/emotionalsense-metro` no Linux (`%LOCALAPPDATA%\emotionalsense-metro` no Windows).
+- **Layout dentro de `<data>`:**
+  - `disc/PSP_GAME/...` — arquivos extraídos da imagem do jogador
+  - `disc_lba.txt` — tabela `disc0:/<caminho> <lba>` gerada a partir do diretório ISO9660
+  - `module/eboot.raw.elf` e `module/eboot.elf` — módulo decifrado e relocado
+  - `gen/metro_*.c` — C gerado pelo `allegrexrecomp`
+  - `build/` — diretório de build CMake/Ninja isolado fora do repositório
+  - `game/emotionalsense-metro` — binário nativo final
+  - `ms/` — Memory Stick virtual (`ms0:/`, saves `SD.BIN` e Media Install)
+  - `launcher.json` e `prepared.json` — preferências e metadados da última preparação
+
+### Opções expostas pelo launcher (suportadas por `game/host.c`)
+Apenas opções já suportadas pelo host atual são expostas na CLI e na interface GTK:
+- `renderer`: `auto` (Vulkan com fallback software), `vulkan`, `software`, `null`
+- `scale`: escala da janela (`0` = auto, `1`..`8`)
+- `internal_scale`: escala interna de renderização (`1`..`8`)
+- `fullscreen`: `auto` (lembra último modo), `0` (janela), `1` (tela cheia)
+- `fps`: limite de quadros por segundo (`0` = padrão 60)
+- `verbose`: `--verbose` / `EMOTIONALSENSE_METRO_LOG=1`
+- `perf`: `EMOTIONALSENSE_METRO_PERF=1`
+- `trace_audio`: `EMOTIONALSENSE_METRO_TRACE_AUDIO=1`
+
+---
+
+## 2. Pipeline ponta a ponta (ISO/CHD/CSO/ZSO → build)
+
+```text
+Imagem (ISO/CHD/CSO/ZSO, somente leitura)
+  └─ [1/7] check    : verifica cmake, ninja/make, cc, pkg-config (sdl2, libavcodec, libavutil) e recusa psp-files/
+  └─ [2/7] verify   : lê PSP_GAME/PARAM.SFO e confirma edição suportada (ce_kr / ULKS46190 1.04)
+  └─ [3/7] extract  : extrai PSP_GAME/... para <data>/disc/ e gera <data>/disc_lba.txt
+  └─ [4/7] decrypt  : executa pspdecrypt (GPL-3.0, processo separado, nunca linkado) -> valida SHA-256 -> metro_prxreloc -> <data>/module/eboot.elf
+  └─ [5/7] toolkit  : reutiliza ou compila allegrexrecomp no build do toolkit
+  └─ [6/7] recomp   : allegrexrecomp funcs + emit (prefixo metro) -> <data>/gen/ -> scripts/check_delay_slots.py
+  └─ [7/7] compile  : CMake (-DMETRO_GEN_DIR=<data>/gen -DMETRO_EDITION=ce_kr) -> <data>/game/emotionalsense-metro + prepared.json
+```
+
+### Uso rápido (CLI e GTK)
+```bash
+# Abrir interface GTK 3
+python3 launcher/metro_launcher.py
+
+# Inspecionar imagem sem extrair
+python3 launcher/metro_launcher.py --check-iso /caminho/para/ce_kr.iso
+
+# Preparar ponta a ponta (ISO -> binário) em uma pasta de dados
+python3 launcher/metro_launcher.py --iso /caminho/para/ce_kr.iso --prepare --data /caminho/para/dados
+
+# Consultar estado da preparação
+python3 launcher/metro_launcher.py --status --data /caminho/para/dados
+
+# Executar o jogo preparado (argumentos após -- vão direto para o host)
+python3 launcher/metro_launcher.py --run --data /caminho/para/dados --renderer vulkan
+```
+
+---
+
+## 3. Testes unitários e guardas (`scripts/`)
+
+- **Testes unitários do launcher** (`launcher/tests/`, sem depender de arquivos do jogo):
+  ```bash
+  python3 -m unittest discover -s launcher/tests -v
+  ```
+  Cobre `metro_edition` (`ce_kr`, `disc_lba.txt`, SHA-256), `metro_prxreloc` (ELF sintético com `R_MIPS_32/26/HI16/LO16` e rejeição de `0x700000A1`), ISO9660/SFO/CSO/ZSO sintéticos, `metro_config`/`launcher.json`, sanitização de ambiente, CLI, pipeline mockada ponta a ponta, `release_guard` e `check_delay_slots`.
+- **Guarda de limpeza e legalidade (`scripts/release_guard.py`):**
+  ```bash
+  python3 scripts/release_guard.py                 # verifica git ls-files do repositório
+  python3 scripts/release_guard.py <artefato...>   # verifica diretórios, .zip, .apk, .tar.*, .AppImage
+  ```
+  Falha se encontrar C gerado (`metro_*.c`), ELF/PRX, `*.tpa/*.tpk/*.iso/*.cso/*.zso/*.chd`, `SD.BIN`, `disc_lba.txt`, binários preparados, pastas de dados (`disc/`, `module/`, `ms/`, `gen/`, `psp-files/`) ou pastas de `DISC_ID`.
+- **Verificador de delay slots (`scripts/check_delay_slots.py`):**
+  ```bash
+  python3 scripts/check_delay_slots.py <data>/gen
+  ```
+  Falha se alguma função gerada em `metro_funcs_*.c` encerrar com transferência de controle (`j`, `jr`, `jal`, `jalr`, `b*`) caindo no bloco seguinte sem emitir o delay slot.
+
+---
+
+## 4. Bateria roteirizada (`scripts/check_scripts.sh` + `scripts/routes/`)
+
+Rotas determinísticas contendo apenas sequências `vblank:mascara_botoes:duracao` (sem nenhum dado derivado do jogo):
+- `scripts/routes/boot_title.script`: abertura `1.pmf` → idioma → criação de perfil (`SD.BIN`) → `[TIME CHECK:Title]`.
+- `scripts/routes/arcade_2b_play.script`: recarga de `SD.BIN` → carrossel de título (`ARCADE`) → `2B INTRO MODE` → `[TIME CHECK:FreeSelectMusic]` → `[TIME CHECK:MainGame - Start]` → inputs de gameplay → menu `PAUSE`.
+- `scripts/routes/season2_smoke.script`: cópia isolada de `ULKS46190DAT/DATA.TPA` em `<tmp>/ms/PSP/SAVEDATA/ULKS46190DAT/` → confirma abertura case-insensitive em `ms0:`, `DATA_ALL_PACK : data.tpa` e chegada em `[TIME CHECK:FreeSelectMusic]`.
+
+O script `scripts/check_scripts.sh`:
+- Recusa rodar se `METRO_CHECK_DATA` apontar para `psp-files/` ou para a pasta padrão do usuário (`~/.local/share/emotionalsense-metro`).
+- Cria sempre uma cópia temporária descartável (`ln -s disc module`, cópia de `disc_lba.txt`, `ms/` isolado).
+- Executa em modo headless (`SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy`, `--renderer null` por padrão) e exige `bad_mem=0`, `dispatch_misses=0`, zero ocorrências de `(unimplemented)` e exit status 0 em todas as rotas.
+
+```bash
+# Bateria completa
+METRO_CHECK_DATA=/caminho/para/launcher_data scripts/check_scripts.sh
+
+# Rota rápida isolada
+METRO_CHECK_DATA=/caminho/para/launcher_data scripts/check_scripts.sh boot_title
+```
