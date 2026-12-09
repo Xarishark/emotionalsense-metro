@@ -1,0 +1,211 @@
+#!/bin/sh
+# Scripted regression battery for EmotionalSense-Metro (CE-KR / ULKS-46190).
+#
+# Always runs on a temporary scratch copy of the prepared data directory
+# (`ln -s disc module`, copied `disc_lba.txt`, fresh/copied `ms/`).
+# Refuses to run against `psp-files/` or the default user data folder
+# (`~/.local/share/emotionalsense-metro`).
+#
+# Usage:
+#   METRO_CHECK_DATA=/path/to/launcher_data scripts/check_scripts.sh [route ...]
+#
+# Optional env vars:
+#   METRO_GAME         path to emotionalsense-metro binary (default: <data>/game/emotionalsense-metro)
+#   METRO_RENDERER     null (default, fast headless) | vulkan | software
+#   METRO_SEASON2_DIR  read-only folder containing DATA.TPA for season2_smoke
+#                      (default: <repo>/psp-files/save_data/ce-season2/ULKS46190DAT(CE Season2))
+
+set -eu
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+routes_dir="$root/scripts/routes"
+
+data="${METRO_CHECK_DATA:-}"
+if [ -z "$data" ]; then
+    echo "error: set METRO_CHECK_DATA to a prepared data directory (outside psp-files/ and ~/.local/share/emotionalsense-metro)" >&2
+    exit 2
+fi
+
+abs_data=$(cd "$data" 2>/dev/null && pwd -P || true)
+if [ -z "$abs_data" ]; then
+    echo "error: data directory does not exist: $data" >&2
+    exit 2
+fi
+
+default_user_data=$(mkdir -p "${HOME}/.local/share" && cd "${HOME}/.local/share" && printf '%s/emotionalsense-metro' "$(pwd -P)")
+case "$abs_data" in
+    *"/psp-files"*|"$default_user_data"|"$default_user_data/"*)
+        echo "error: refusing to run against protected path: $abs_data" >&2
+        exit 2
+        ;;
+esac
+
+game="${METRO_GAME:-$abs_data/game/emotionalsense-metro}"
+renderer="${METRO_RENDERER:-null}"
+s2_src="${METRO_SEASON2_DIR:-$root/psp-files/save_data/ce-season2/ULKS46190DAT(CE Season2)}"
+
+if [ ! -x "$game" ]; then
+    echo "error: executable not found or not executable: $game" >&2
+    exit 1
+fi
+if [ ! -d "$abs_data/disc" ] || [ ! -f "$abs_data/module/eboot.elf" ]; then
+    echo "error: incomplete prepared data in $abs_data (missing disc/ or module/eboot.elf)" >&2
+    exit 1
+fi
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT INT TERM
+
+mk_scratch() {
+    dir="$1"
+    mkdir -p "$dir/ms"
+    ln -s "$abs_data/disc" "$dir/disc"
+    ln -s "$abs_data/module" "$dir/module"
+    if [ -f "$abs_data/disc_lba.txt" ]; then
+        cp "$abs_data/disc_lba.txt" "$dir/disc_lba.txt"
+    fi
+}
+
+check_log_health() {
+    name="$1"
+    log="$2"
+    if ! grep -q "summary:.*bad_mem=0 dispatch_misses=0" "$log"; then
+        echo "FAIL [$name]: missing clean summary (bad_mem=0 dispatch_misses=0)" >&2
+        tail -n 25 "$log" >&2
+        return 1
+    fi
+    if grep -qi "(unimplemented)" "$log"; then
+        echo "FAIL [$name]: found (unimplemented) HLE call(s)" >&2
+        grep -i "(unimplemented)" "$log" | head -n 10 >&2
+        return 1
+    fi
+    return 0
+}
+
+run_route() {
+    name="$1"
+    script_file="$routes_dir/$name.script"
+    frames="$2"
+    scratch="$3"
+    extra_trace="$4"
+    log="$tmp/$name.log"
+
+    if [ ! -f "$script_file" ]; then
+        echo "error: missing route script $script_file" >&2
+        return 1
+    fi
+
+    echo "=== route: $name (frames=$frames, renderer=$renderer) ==="
+    if [ -n "$extra_trace" ]; then
+        env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
+            EMOTIONALSENSE_METRO_LOG=1 \
+            EMOTIONALSENSE_METRO_SCRIPT="@$script_file" \
+            PSPRECOMP_TRACE_IO=1 \
+            "$game" --data "$scratch" --renderer "$renderer" --frames "$frames" >"$log" 2>&1
+    else
+        env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
+            EMOTIONALSENSE_METRO_LOG=1 \
+            EMOTIONALSENSE_METRO_SCRIPT="@$script_file" \
+            "$game" --data "$scratch" --renderer "$renderer" --frames "$frames" >"$log" 2>&1
+    fi
+    rc=$?
+    if [ "$rc" -ne 0 ]; then
+        echo "FAIL [$name]: non-zero exit code $rc" >&2
+        tail -n 25 "$log" >&2
+        return 1
+    fi
+    check_log_health "$name" "$log"
+    grep "summary:" "$log" | tail -n 1
+    return 0
+}
+
+if [ "$#" -gt 0 ]; then
+    routes="$*"
+else
+    routes="boot_title arcade_2b_play season2_smoke"
+fi
+
+# Keep the SD.BIN produced by boot_title so subsequent routes test save reload
+# without ever touching the user's real save directory.
+saved_ms="$tmp/saved_ms"
+mkdir -p "$saved_ms"
+
+for r in $routes; do
+    case "$r" in
+        boot_title)
+            sc="$tmp/sc_boot_title"
+            mk_scratch "$sc"
+            run_route boot_title 950 "$sc" ""
+            log="$tmp/boot_title.log"
+            grep -q "\[TIME CHECK:Title\]" "$log" || {
+                echo "FAIL [boot_title]: did not reach [TIME CHECK:Title]" >&2
+                tail -n 30 "$log" >&2
+                exit 1
+            }
+            if [ -d "$sc/ms/PSP/SAVEDATA" ]; then
+                cp -a "$sc/ms/." "$saved_ms/"
+            fi
+            echo "PASS [boot_title]: reached Title and created SD.BIN"
+            ;;
+        arcade_2b_play)
+            sc="$tmp/sc_arcade_2b_play"
+            mk_scratch "$sc"
+            if [ -d "$saved_ms/PSP/SAVEDATA" ]; then
+                cp -a "$saved_ms/." "$sc/ms/"
+            elif [ -d "$abs_data/ms/PSP/SAVEDATA" ]; then
+                cp -a "$abs_data/ms/." "$sc/ms/"
+            fi
+            run_route arcade_2b_play 1300 "$sc" ""
+            log="$tmp/arcade_2b_play.log"
+            grep -q "\[TIME CHECK:FreeSelectMusic\]" "$log" || {
+                echo "FAIL [arcade_2b_play]: did not reach [TIME CHECK:FreeSelectMusic]" >&2
+                tail -n 30 "$log" >&2
+                exit 1
+            }
+            grep -q "\[TIME CHECK:MainGame - Start\]" "$log" || {
+                echo "FAIL [arcade_2b_play]: did not reach [TIME CHECK:MainGame - Start]" >&2
+                tail -n 30 "$log" >&2
+                exit 1
+            }
+            echo "PASS [arcade_2b_play]: reached Arcade 2B gameplay and pause"
+            ;;
+        season2_smoke)
+            if [ ! -f "$s2_src/DATA.TPA" ]; then
+                echo "FAIL [season2_smoke]: missing Season 2 DATA.TPA in $s2_src" >&2
+                exit 1
+            fi
+            sc="$tmp/sc_season2_smoke"
+            mk_scratch "$sc"
+            if [ -d "$saved_ms/PSP/SAVEDATA" ]; then
+                cp -a "$saved_ms/." "$sc/ms/"
+            elif [ -d "$abs_data/ms/PSP/SAVEDATA" ]; then
+                cp -a "$abs_data/ms/." "$sc/ms/"
+            fi
+            mkdir -p "$sc/ms/PSP/SAVEDATA/ULKS46190DAT"
+            cp -a "$s2_src/." "$sc/ms/PSP/SAVEDATA/ULKS46190DAT/"
+            run_route season2_smoke 750 "$sc" "trace_io"
+            log="$tmp/season2_smoke.log"
+            grep -q 'io: open "ms0:psp/savedata/ulks46190dat/data.tpa".*: ok' "$log" || {
+                echo "FAIL [season2_smoke]: did not open ULKS46190DAT/DATA.TPA via ms0:" >&2
+                grep -i "ulks46190dat" "$log" | head -n 10 >&2
+                exit 1
+            }
+            grep -q "DATA_ALL_PACK : data.tpa" "$log" || {
+                echo "FAIL [season2_smoke]: missing DATA_ALL_PACK : data.tpa" >&2
+                exit 1
+            }
+            grep -q "\[TIME CHECK:FreeSelectMusic\]" "$log" || {
+                echo "FAIL [season2_smoke]: did not reach [TIME CHECK:FreeSelectMusic]" >&2
+                tail -n 30 "$log" >&2
+                exit 1
+            }
+            echo "PASS [season2_smoke]: loaded ULKS46190DAT/DATA.TPA and reached Music Select"
+            ;;
+        *)
+            echo "error: unknown route '$r' (known: boot_title arcade_2b_play season2_smoke)" >&2
+            exit 2
+            ;;
+    esac
+done
+
+echo "ALL ROUTES PASSED ($routes)"

@@ -1,0 +1,13 @@
+# Route: season2_smoke (existing SD.BIN + isolated ULKS46190DAT/DATA.TPA -> Title -> Music Select)
+# Button masks (PSP): 0008=START, 0080=LEFT, 2000=CIRCLE
+
+# Skip opening 1.pmf
+120:0008:6
+160:2000:6
+
+# Title carousel (CLUB TOUR) -> RIGHT to ARCADE -> START/CIRCLE -> 2B -> CIRCLE -> FreeSelectMusic
+360:0020:6
+440:0008:6
+480:2000:6
+580:2000:6
+630:2000:6
