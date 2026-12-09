@@ -1,0 +1,46 @@
+# emotionalsense-metro -- DJMAX Portable Clazziquai Edition and Black Square, statically recompiled.
+#
+# For now this builds the psprecomp toolkit (allegrexrecomp and the runtime) and its tests. The game targets come
+# once the study (PROXIMOS_PASSOS.md, round 1) settles how the editions are laid out. The generated C is never
+# committed: it is produced from the player's own decrypted EBOOT.
+
+cmake_minimum_required(VERSION 3.16)
+project(emotionalsense_metro VERSION 0.1.0 LANGUAGES C)
+
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
+endif()
+
+set(PSPRECOMP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/psprecomp" CACHE PATH "psprecomp source tree")
+if(NOT EXISTS ${PSPRECOMP_DIR}/CMakeLists.txt)
+    message(FATAL_ERROR
+        "psprecomp not found at ${PSPRECOMP_DIR}. Run: git submodule update --init --recursive")
+endif()
+
+# The same toolkit setup as EmotionalSense-P3: DJMAX needs real guest threads; Vulkan renderer; SDL2 window.
+set(PSPRECOMP_REAL_THREADS ON CACHE BOOL "DJMAX needs real guest threads" FORCE)
+set(PSPRECOMP_VULKAN ON CACHE BOOL "Vulkan renderer" FORCE)
+if((UNIX AND NOT APPLE) OR WIN32 OR ANDROID)
+    set(PSPRECOMP_SDL2 ON CACHE BOOL "SDL2 window on Linux, Windows and Android" FORCE)
+endif()
+add_subdirectory(${PSPRECOMP_DIR} psprecomp)
+
+# psprecomp only registers its tests when it is the top-level project, so they are exposed here.
+if(NOT CMAKE_CROSSCOMPILING)
+    enable_testing()
+    add_executable(test_raster ${PSPRECOMP_DIR}/tests/test_raster.c)
+    target_link_libraries(test_raster PRIVATE psprecomp)
+    add_test(NAME raster COMMAND test_raster)
+
+    add_executable(test_emit ${PSPRECOMP_DIR}/tests/test_emit.c)
+    target_link_libraries(test_emit PRIVATE allegrex_core)
+    add_test(NAME emit COMMAND test_emit)
+
+    if(PSPRECOMP_SDL2)
+        add_executable(test_keymap ${PSPRECOMP_DIR}/tests/test_keymap.c)
+        target_link_libraries(test_keymap PRIVATE psprecomp)
+        add_test(NAME keymap COMMAND test_keymap)
+    endif()
+endif()

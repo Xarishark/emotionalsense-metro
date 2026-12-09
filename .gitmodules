@@ -1,0 +1,3 @@
+[submodule "psprecomp"]
+	path = psprecomp
+	url = git@github.com:burnermanx/psprecomp.git

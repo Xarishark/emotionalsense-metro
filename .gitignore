@@ -1,0 +1,15 @@
+# the player's own discs, saves and downloaded data: never in git
+psp-files/
+*.iso
+*.cso
+*.zso
+*.chd
+*.PBP
+*.TPK
+*.TPA
+SD.BIN
+# build and local data
+build/
+work/
+gen/
+__pycache__/
