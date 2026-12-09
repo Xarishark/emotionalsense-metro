@@ -22,6 +22,106 @@
 #define METRO_ADDR_ANTICOPY_INNER  0x000DAF4Cu  /* UMD anti-copy check worker */
 #define METRO_ADDR_UMD_CHECK_LOG   0x000F8D7Cu  /* libc sprintf formatter also used by anti-copy log */
 
-/* ---- Optional gameplay/scene addresses (not yet mapped in Round 2; 0 = disabled) ---- */
-#define METRO_APP_PTR              0u
-#define METRO_SCENE_WORD           0u
+/* ---- Confirmed gameplay/scene addresses (Round 6, ULKS46190 ver 1.04) ----
+ * Verified in runtime via pointer-path polling and write watches (docs/ce-gameplay-addrs.md).
+ * Specific to ULKS-46190 ver 1.04; must be re-verified for any other edition or revision.
+ * Recorded here for Round 7 hooks; default runtime behavior is unchanged in Round 6. */
+
+/* Scene manager (stable globals in .data/.bss; never use fixed heap addresses) */
+#define METRO_APP_PTR                  0x00134240u  /* ptr to active scene object (*cur_state) */
+#define METRO_SCENE_PREV_WORD          0x00134248u  /* u32 previous scene ID */
+#define METRO_SCENE_WORD               0x0013424Cu  /* u32 current scene ID (0x1E before init) */
+#define METRO_SCENE_TABLE              0x00134254u  /* ptr[30] scene object table indexed by ID */
+#define METRO_GAME_STATE_BASE          0x0019D060u  /* global gameplay/session state struct */
+#define METRO_GAME_MODE_BYTE           0x0019D065u  /* u8 active game mode (0=2B Intro, 1=4B, 12=ClubTour) */
+#define METRO_STAGE_INDEX_BYTE         0x0019D06Au  /* u8 current stage index in session */
+#define METRO_MAX_FEVER_BYTE           0x0019D074u  /* u8 peak Fever level reached in stage */
+#define METRO_OPT_BASE                 0x0019D0A0u  /* global options/profile struct */
+#define METRO_OPT_SPEED_BYTE           0x0019FFB0u  /* u8 selected speed index (0..10) */
+#define METRO_STAGE_RESULT_BASE        0x001A1110u  /* stage result array (stride 100 bytes per stage) */
+
+/* Confirmed scene IDs (METRO_SCENE_WORD) */
+#define METRO_SCENE_BOOT               0x00u
+#define METRO_SCENE_TITLE              0x03u
+#define METRO_SCENE_SELECT_MUSIC       0x0Cu        /* FreeSelectMusic / Arcade song select */
+#define METRO_SCENE_NETWORK            0x0Du        /* Network / AdHoc */
+#define METRO_SCENE_CLUB_TOUR          0x10u        /* Club Tour map/menu */
+#define METRO_SCENE_MAINGAME           0x19u        /* 25: active gameplay (MainGame) */
+
+/* MainGame sub-object offsets from *METRO_APP_PTR (valid only when METRO_SCENE_WORD == METRO_SCENE_MAINGAME) */
+#define METRO_MG_OFF_BPM_BASE          0x0000009Cu  /* f32 song base BPM */
+#define METRO_MG_OFF_BPM_CUR           0x00030D1Cu  /* f32 current BPM (ScorePlayer) */
+#define METRO_MG_OFF_SP_STATE          0x00030D28u  /* u32 ScorePlayer state: 0=init/stop, 1=playing, 2=paused */
+
+/* Panel sub-object (*METRO_APP_PTR + METRO_MG_OFF_PANEL) */
+#define METRO_MG_OFF_PANEL             0x00030D3Cu
+#define METRO_PANEL_OFF_BASE_SCALE     0x00001A28u  /* f32 base speed scale (6696) */
+#define METRO_PANEL_OFF_CUR_SPEED      0x00001A30u  /* f32[11] current lane speeds (6704 -> MG+0x3276C) */
+#define METRO_PANEL_OFF_TGT_SPEED      0x00001A5Cu  /* f32[11] target lane speeds (6748 -> MG+0x32798) */
+#define METRO_PANEL_OFF_SPEED_IDX      0x00001A88u  /* u32 active speed index 0..10 (6792 -> MG+0x327C4) */
+#define METRO_PANEL_OFF_SPEED_IDX_U8   0x00001B38u  /* u8 shadow speed index (6968 -> MG+0x32874) */
+
+/* Judge sub-object (*METRO_APP_PTR + METRO_MG_OFF_JUDGE) */
+#define METRO_MG_OFF_JUDGE             0x000343ACu
+#define METRO_JUDGE_OFF_MAX_COMBO      0x0000010Cu  /* u32 max combo (268 -> MG+0x344B8) */
+#define METRO_JUDGE_OFF_COMBO          0x00000110u  /* u32 current combo (272 -> MG+0x344BC) */
+#define METRO_JUDGE_OFF_SCORE          0x0000011Cu  /* u32 current score (284 -> MG+0x344C8) */
+#define METRO_JUDGE_OFF_COUNTS         0x00000128u  /* u32[14] judge buckets (296 -> MG+0x344D4):
+                                                     * [1]=BREAK, [2]=MAX1%, [3]=MAX10%..[11]=MAX90%, [12]=MAX100% */
+
+/* Fever sub-object (*METRO_APP_PTR + METRO_MG_OFF_FEVER) */
+#define METRO_MG_OFF_FEVER             0x00034824u
+#define METRO_FEVER_OFF_ACTIVE         0x00000014u  /* u8 1 while Fever is running (20 -> MG+0x34838) */
+#define METRO_FEVER_OFF_READY          0x00000015u  /* u8 1 when gauge full waiting trigger (21 -> MG+0x34839) */
+#define METRO_FEVER_OFF_NO_SPEEDUP     0x00000016u  /* u8 0 allows +1 speed step at level>=3 (22 -> MG+0x3483A) */
+#define METRO_FEVER_OFF_SPEED_BOOSTED  0x00000017u  /* u8 1 when Fever applied +1 speed step (23 -> MG+0x3483B) */
+#define METRO_FEVER_OFF_GAUGE_CUR      0x00000028u  /* u16 current gauge points (40 -> MG+0x3484C) */
+#define METRO_FEVER_OFF_GAUGE_MAX      0x0000002Cu  /* u16 target gauge points (44 -> MG+0x34850) */
+#define METRO_FEVER_OFF_SAVED_SPD_IDX  0x00000034u  /* u8 speed index saved before Fever speedup (52 -> MG+0x34858) */
+#define METRO_FEVER_OFF_LEVEL          0x00000040u  /* u8 Fever level: 0=off, 1=x2, 2=x3, 3=x4, 4=x5 (64 -> MG+0x34864) */
+#define METRO_FEVER_OFF_LEVEL_ACC      0x00000041u  /* u8 accumulated Fever level (65 -> MG+0x34865) */
+#define METRO_FEVER_OFF_MULTIPLIER     0x00000042u  /* u8 score/combo multiplier (66 -> MG+0x34866) */
+#define METRO_FEVER_OFF_DISABLED       0x00000165u  /* u8 1 when Fever is disabled (357 -> MG+0x34989) */
+#define METRO_FEVER_OFF_AUTO           0x00000166u  /* u8 1 for native Auto Fever (358 -> MG+0x3498A) */
+#define METRO_FEVER_OFF_TYPE2_HOLD     0x00000167u  /* u8 1 for hold-charge Fever Type 2 (359 -> MG+0x3498B) */
+#define METRO_FEVER_OFF_CHARGE_F32     0x0000016Cu  /* f32 hold-charge gauge 0.0..1.0 (364 -> MG+0x34990) */
+
+/* Stage result entry offsets (from METRO_STAGE_RESULT_BASE + stage * 100) */
+#define METRO_RESULT_STRIDE            100u
+#define METRO_RESULT_OFF_RANK          0x00u        /* u8 rank/grade */
+#define METRO_RESULT_OFF_MAX100        0x04u        /* u32 MAX 100% count */
+#define METRO_RESULT_OFF_BREAK         0x08u        /* u32 BREAK count */
+#define METRO_RESULT_OFF_MAX_COMBO     0x0Cu        /* u32 max combo */
+#define METRO_RESULT_OFF_ACCURACY      0x10u        /* f32 accuracy (0.0..100.0) */
+#define METRO_RESULT_OFF_SCORE         0x14u        /* u32 final score (7 digits on Result screen) */
+#define METRO_RESULT_OFF_COUNTS        0x28u        /* u32[13] copied judge buckets [0..12] */
+#define METRO_RESULT_OFF_TOTAL_NOTES   0x5Cu        /* u32 total judged notes */
+#define METRO_RESULT_OFF_MAX_FEVER     0x60u        /* u8 max Fever reached */
+
+/* Confirmed gameplay & archive function addresses (ULKS46190 ver 1.04) */
+#define METRO_ADDR_SCENE_CHANGE        0x00017C1Cu  /* scene machine transition */
+#define METRO_ADDR_SCENE_REGISTER      0x0001821Cu  /* registers scene ptr into METRO_SCENE_TABLE */
+#define METRO_ADDR_SPEED_DOWN          0x00051FE8u  /* L button: speed index -1 (wraps 1->0->10) */
+#define METRO_ADDR_SPEED_UP            0x00052074u  /* R button: speed index +1 (wraps 10->0->1) */
+#define METRO_ADDR_PANEL_GET_SPD_IDX   0x00052100u  /* Panel::GetSpeedIndex() */
+#define METRO_ADDR_PANEL_SET_SPD_IDX   0x00052108u  /* Panel::SetSpeedIndex(idx) -> calls 0x0005226C */
+#define METRO_ADDR_PANEL_SET_SPEED     0x00052128u  /* Panel::SetSpeed(idx, ?, lane) (switch via 0x00121F00) */
+#define METRO_ADDR_FEVER_INPUT         0x0004304Cu  /* MainGame Fever button handler */
+#define METRO_ADDR_FEVER_UPDATE        0x0004C710u  /* Fever::Update dispatcher (disabled/type2/auto/normal) */
+#define METRO_ADDR_FEVER_AUTO_TICK     0x0004C89Cu  /* Fever native Auto Fever tick */
+#define METRO_ADDR_FEVER_TRIGGER       0x0004BAA8u  /* Fever trigger entry (dispatches to 0x0004D264/0x0004BAE4) */
+#define METRO_ADDR_FEVER_ACTIVATE_T1   0x0004D264u  /* Fever Type 1 activate (+1 speed step when level>=3) */
+#define METRO_ADDR_FEVER_ACTIVATE_T2   0x0004CF8Cu  /* Fever Type 2 activate (+1 speed step at max charge) */
+#define METRO_ADDR_FEVER_END           0x0004CBB4u  /* Fever end/reset (restores saved speed index) */
+#define METRO_ADDR_FEVER_BREAK         0x0004D99Cu  /* Fever break/decay (restores saved speed index) */
+#define METRO_ADDR_JUDGE_GET_SCORE     0x0004E868u  /* Judge::GetScore() */
+#define METRO_ADDR_JUDGE_ADD_SCORE     0x0004E870u  /* Judge::AddScore(delta) */
+#define METRO_ADDR_JUDGE_GET_COUNT     0x0004E880u  /* Judge::GetJudgeCount(bucket) */
+#define METRO_ADDR_JUDGE_GET_COMBO     0x0004FEBCu  /* Judge::GetCombo() */
+#define METRO_ADDR_JUDGE_GET_MAX_COMBO 0x0004FEC4u  /* Judge::GetMaxCombo() */
+#define METRO_ADDR_JUDGE_CALC_RESULT   0x00050890u  /* Judge::CalcResult (accuracy + copy to stage result) */
+#define METRO_ADDR_RESULT_DRAW_NUM     0x00062B9Cu  /* Result screen numeric sprite formatter */
+#define METRO_ADDR_RESULT_RENDER       0x00063ED4u  /* Result screen main stats/score renderer */
+#define METRO_ADDR_PROFILE_GET_SCORE   0x000BA280u  /* Song record score getter (used in select & result) */
+#define METRO_ADDR_RIJNDAEL_DECRYPT    0x000E31B0u  /* .TPA/.TPK Rijndael buffer decrypt */
+#define METRO_ADDR_RIJNDAEL_KEY_SETUP  0x000E3464u  /* .TPA/.TPK Rijndael key schedule */
