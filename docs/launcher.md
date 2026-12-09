@@ -41,6 +41,7 @@ Apenas opções já suportadas pelo host atual são expostas na CLI e na interfa
 - `verbose`: `--verbose` / `EMOTIONALSENSE_METRO_LOG=1`
 - `perf`: `EMOTIONALSENSE_METRO_PERF=1`
 - `trace_audio`: `EMOTIONALSENSE_METRO_TRACE_AUDIO=1`
+- `speed`, `fever`, `score`: `original` (padrão) ou `respect`; ver [respect-options.md](respect-options.md)
 
 ---
 

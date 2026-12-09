@@ -130,6 +130,26 @@ def run_gtk(data_dir: Path, initial_iso: Optional[Path] = None, jobs: Optional[i
             self.audio_chk.connect("toggled", self._save_opts)
             opt.attach(self.audio_chk, 3, 2, 1, 1)
 
+            # Respect options (default: original; Club Tour always original)
+            respect_tips = {
+                "speed": ("Speed:", "Auto Velocity: lane speed normalized by song BPM, adjusted in 0.1 steps with L/R."),
+                "fever": ("Fever:", "Auto Fever: Fever starts by itself and never speeds up the lanes."),
+                "score": ("Score:", "Respect score: 1,000,000-point scale shown on the result screen."),
+            }
+            self.respect_cb = {}
+            for i, (key, (label, tip)) in enumerate(respect_tips.items()):
+                lbl = Gtk.Label(label=label, xalign=0)
+                cb = Gtk.ComboBoxText()
+                for v in metro_config.RESPECT_VALUES:
+                    cb.append(v, v)
+                cb.set_active_id(self.cfg[key])
+                cb.connect("changed", self._save_opts)
+                lbl.set_tooltip_text(tip)
+                cb.set_tooltip_text(tip)
+                opt.attach(lbl, 0 if i % 2 == 0 else 2, 3 + i // 2, 1, 1)
+                opt.attach(cb, 1 if i % 2 == 0 else 3, 3 + i // 2, 1, 1)
+                self.respect_cb[key] = cb
+
             # Action buttons
             bar = Gtk.Box(spacing=8)
             root.pack_start(bar, False, False, 0)
@@ -189,6 +209,7 @@ def run_gtk(data_dir: Path, initial_iso: Optional[Path] = None, jobs: Optional[i
                 "verbose": self.verbose_chk.get_active(),
                 "perf": self.perf_chk.get_active(),
                 "trace_audio": self.audio_chk.get_active(),
+                **{k: cb.get_active_id() or "original" for k, cb in self.respect_cb.items()},
             })
             try:
                 metro_config.save_config(self._current_data(), self.cfg)

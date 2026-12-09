@@ -38,6 +38,10 @@ set(_game_srcs
     crash.c
     opt_json.c
     hle_djmax.c
+    speed.c
+    respect_calc.c
+    fever.c
+    score.c
     at3_dec.c
     avc_dec.c
     avc_csc.c
@@ -68,11 +72,18 @@ else()
     target_link_libraries(emotionalsense-metro PRIVATE psprecomp PkgConfig::FFMPEG)
 endif()
 
+file(STRINGS "${_metro_table}" _metro_fn_lines REGEX "^#define METRO_FN_[A-Z0-9_]+[ \t]+[0-9A-Fa-f]+")
+set(_metro_wraps "")
+foreach(_l IN LISTS _metro_fn_lines)
+    string(REGEX REPLACE "^#define METRO_FN_[A-Z0-9_]+[ \t]+([0-9A-Fa-f]+).*" "-Wl,--wrap=psp_func_\\1" _w "${_l}")
+    list(APPEND _metro_wraps "${_w}")
+endforeach()
+
 if(MSVC)
     target_compile_options(emotionalsense-metro PRIVATE /W1)
 else()
     set_source_files_properties(${gen_srcs} PROPERTIES COMPILE_OPTIONS "-w")
-    target_link_options(emotionalsense-metro PRIVATE -Wl,--build-id=sha1)
+    target_link_options(emotionalsense-metro PRIVATE ${_metro_wraps} -Wl,--build-id=sha1)
 endif()
 
 option(METRO_TRACE "Build the generated code with PSPRECOMP_TRACE" OFF)

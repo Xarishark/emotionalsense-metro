@@ -34,7 +34,11 @@
 #define METRO_SCENE_TABLE              0x00134254u  /* ptr[30] scene object table indexed by ID */
 #define METRO_GAME_STATE_BASE          0x0019D060u  /* global gameplay/session state struct */
 #define METRO_GAME_MODE_BYTE           0x0019D065u  /* u8 active game mode (0=2B Intro, 1=4B, 12=ClubTour) */
+#define METRO_GAME_DIFF_BYTE           0x0019D066u  /* u8 active chart/difficulty byte (copied to result+0x02) */
+#define METRO_GAME_PATTERN_BYTE        0x0019D067u  /* u8 active pattern/button byte (copied to result+0x03) */
+#define METRO_GAME_SONG_BYTE           0x0019D069u  /* u8 active song ID byte (copied to result+0x01) */
 #define METRO_STAGE_INDEX_BYTE         0x0019D06Au  /* u8 current stage index in session */
+#define METRO_GAME_MODE_CLUB_TOUR      12u          /* METRO_GAME_MODE_BYTE value for Club Tour */
 #define METRO_MAX_FEVER_BYTE           0x0019D074u  /* u8 peak Fever level reached in stage */
 #define METRO_OPT_BASE                 0x0019D0A0u  /* global options/profile struct */
 #define METRO_OPT_SPEED_BYTE           0x0019FFB0u  /* u8 selected speed index (0..10) */
@@ -125,3 +129,16 @@
 #define METRO_ADDR_PROFILE_GET_SCORE   0x000BA280u  /* Song record score getter (used in select & result) */
 #define METRO_ADDR_RIJNDAEL_DECRYPT    0x000E31B0u  /* .TPA/.TPK Rijndael buffer decrypt */
 #define METRO_ADDR_RIJNDAEL_KEY_SETUP  0x000E3464u  /* .TPA/.TPK Rijndael key schedule */
+
+/* ---- Linker --wrap targets (read by game/CMakeLists.txt via METRO_FN_* regex) ---- */
+#define METRO_FN_SPEED_DOWN            00051FE8
+#define METRO_FN_SPEED_UP              00052074
+#define METRO_FN_PANEL_SET_SPD_IDX     00052108
+#define METRO_FN_JUDGE_CALC_RESULT     00050890
+#define METRO_FN_RESULT_RENDER         00063ED4
+
+/* Return addresses inside Fever (metro_funcs_043.c) calling Panel::SetSpeedIndex (0x00052108) */
+#define METRO_RA_FEVER_SPEED_END       0x0004CC1Cu  /* Fever::End restores saved speed index */
+#define METRO_RA_FEVER_SPEED_UP_T2     0x0004D08Cu  /* Fever Type 2 activate (+1 speed step) */
+#define METRO_RA_FEVER_SPEED_UP_T1     0x0004D36Cu  /* Fever Type 1 activate (+1 speed step at level>=3) */
+#define METRO_RA_FEVER_SPEED_BREAK     0x0004DBA4u  /* Fever::Break restores saved speed index */

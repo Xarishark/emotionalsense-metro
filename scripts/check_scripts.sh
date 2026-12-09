@@ -89,6 +89,7 @@ run_route() {
     scratch="$3"
     extra_trace="$4"
     log="$tmp/$name.log"
+    script_file="$routes_dir/${5:-$name}.script"
 
     if [ ! -f "$script_file" ]; then
         echo "error: missing route script $script_file" >&2
@@ -101,12 +102,12 @@ run_route() {
             EMOTIONALSENSE_METRO_LOG=1 \
             EMOTIONALSENSE_METRO_SCRIPT="@$script_file" \
             PSPRECOMP_TRACE_IO=1 \
-            "$game" --data "$scratch" --renderer "$renderer" --frames "$frames" >"$log" 2>&1
+            "$game" --data "$scratch" --renderer "$renderer" --frames "$frames" $opt_args >"$log" 2>&1
     else
         env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
             EMOTIONALSENSE_METRO_LOG=1 \
             EMOTIONALSENSE_METRO_SCRIPT="@$script_file" \
-            "$game" --data "$scratch" --renderer "$renderer" --frames "$frames" >"$log" 2>&1
+            "$game" --data "$scratch" --renderer "$renderer" --frames "$frames" $opt_args >"$log" 2>&1
     fi
     rc=$?
     if [ "$rc" -ne 0 ]; then
@@ -122,11 +123,12 @@ run_route() {
 if [ "$#" -gt 0 ]; then
     routes="$*"
 else
-    routes="boot_title arcade_2b_play season2_smoke"
+    routes="boot_title arcade_2b_play season2_smoke respect_original respect_respect"
 fi
 
 # Keep the SD.BIN produced by boot_title so subsequent routes test save reload
 # without ever touching the user's real save directory.
+opt_args=""
 saved_ms="$tmp/saved_ms"
 mkdir -p "$saved_ms"
 
@@ -201,8 +203,43 @@ for r in $routes; do
             }
             echo "PASS [season2_smoke]: loaded ULKS46190DAT/DATA.TPA and reached Music Select"
             ;;
+        respect_original|respect_respect)
+            mode="${r#respect_}"
+            sc="$tmp/sc_$r"
+            mk_scratch "$sc"
+            if [ -d "$saved_ms/PSP/SAVEDATA" ]; then
+                cp -a "$saved_ms/." "$sc/ms/"
+            elif [ -d "$abs_data/ms/PSP/SAVEDATA" ]; then
+                cp -a "$abs_data/ms/." "$sc/ms/"
+            fi
+            opt_args="--speed $mode --fever $mode --score $mode"
+            run_route "$r" 1300 "$sc" "" arcade_2b_play
+            opt_args=""
+            log="$tmp/$r.log"
+            grep -q "options: speed=$mode fever=$mode score=$mode" "$log" || {
+                echo "FAIL [$r]: host did not report options $mode" >&2
+                exit 1
+            }
+            grep -q "\[TIME CHECK:MainGame - Start\]" "$log" || {
+                echo "FAIL [$r]: did not reach [TIME CHECK:MainGame - Start]" >&2
+                tail -n 30 "$log" >&2
+                exit 1
+            }
+            if [ "$mode" = respect ]; then
+                grep -q "speed: song start AV" "$log" || {
+                    echo "FAIL [$r]: Auto Velocity did not apply at song start" >&2
+                    exit 1
+                }
+            else
+                if grep -q "^speed:\|^fever:\|^score:" "$log"; then
+                    echo "FAIL [$r]: Respect hooks active in original mode" >&2
+                    exit 1
+                fi
+            fi
+            echo "PASS [$r]: Arcade 2B gameplay with speed/fever/score=$mode"
+            ;;
         *)
-            echo "error: unknown route '$r' (known: boot_title arcade_2b_play season2_smoke)" >&2
+            echo "error: unknown route '$r' (known: boot_title arcade_2b_play season2_smoke respect_original respect_respect)" >&2
             exit 2
             ;;
     esac

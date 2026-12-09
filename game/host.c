@@ -15,7 +15,11 @@
 #include "edition.h"
 #include "crash.h"
 #include "crash_scrub.h"
+#include "fever.h"
 #include "host_compat.h"
+#include "opt_json.h"
+#include "score.h"
+#include "speed.h"
 #include "version.h"
 
 #include <psprecomp/audio_hist.h>
@@ -131,6 +135,76 @@ static void write_renderer_report(const char *data, const char *requested, const
     if (f) { fwrite(buf, 1, n, f); fclose(f); }
 }
 
+static void trace_respect_tick(uint64_t vb) {
+    static int enabled = -1;
+    if (enabled < 0) {
+        const char *e = getenv("EMOTIONALSENSE_METRO_TRACE_RESPECT");
+        enabled = (e && *e && strcmp(e, "0") != 0) ? 1 : 0;
+    }
+    if (!enabled) return;
+
+    uint32_t scene = psp_read32(METRO_SCENE_WORD);
+    if (scene != METRO_SCENE_MAINGAME) return;
+    uint32_t app = psp_read32(METRO_APP_PTR);
+    if (app < 0x08000000u || app >= 0x0A000000u) return;
+
+    uint32_t panel = app + METRO_MG_OFF_PANEL;
+    uint32_t fever = app + METRO_MG_OFF_FEVER;
+    uint32_t judge = app + METRO_MG_OFF_JUDGE;
+    uint32_t sp_state = psp_read32(app + METRO_MG_OFF_SP_STATE);
+    uint8_t  mode = psp_read8(METRO_GAME_MODE_BYTE);
+    uint8_t  opt_spd = psp_read8(METRO_OPT_SPEED_BYTE);
+    uint32_t panel_idx = psp_read32(panel + METRO_PANEL_OFF_SPEED_IDX);
+    uint32_t tgt_bits = psp_read32(panel + METRO_PANEL_OFF_TGT_SPEED);
+    uint32_t cur_bits = psp_read32(panel + METRO_PANEL_OFF_CUR_SPEED);
+    uint32_t bpm_bits = psp_read32(app + METRO_MG_OFF_BPM_BASE);
+    float tgt = 0.f, cur = 0.f, bpm = 0.f;
+    memcpy(&tgt, &tgt_bits, 4);
+    memcpy(&cur, &cur_bits, 4);
+    memcpy(&bpm, &bpm_bits, 4);
+
+    uint8_t f_dis = psp_read8(fever + METRO_FEVER_OFF_DISABLED);
+    uint8_t f_auto = psp_read8(fever + METRO_FEVER_OFF_AUTO);
+    uint8_t f_nos = psp_read8(fever + METRO_FEVER_OFF_NO_SPEEDUP);
+    uint8_t f_rdy = psp_read8(fever + METRO_FEVER_OFF_READY);
+    uint8_t f_act = psp_read8(fever + METRO_FEVER_OFF_ACTIVE);
+    uint8_t f_lvl = psp_read8(fever + METRO_FEVER_OFF_LEVEL);
+    uint16_t f_cur = psp_read16(fever + METRO_FEVER_OFF_GAUGE_CUR);
+    uint16_t f_max = psp_read16(fever + METRO_FEVER_OFF_GAUGE_MAX);
+
+    uint32_t j_score = psp_read32(judge + METRO_JUDGE_OFF_SCORE);
+    uint32_t counts[14];
+    for (int i = 0; i < 14; i++) counts[i] = psp_read32(judge + METRO_JUDGE_OFF_COUNTS + (uint32_t)(i * 4));
+    uint64_t j_sum = 0;
+    uint32_t j_tot = 0;
+    uint32_t r_score = metro_score_calc_counts(counts, &j_sum, &j_tot);
+
+    static uint32_t p_sp = ~0u, p_pidx = ~0u, p_tgt = ~0u, p_jscore = ~0u, p_jtot = ~0u;
+    static uint8_t  p_opt = 0xFF, p_fauto = 0xFF, p_fnos = 0xFF, p_frdy = 0xFF, p_fact = 0xFF, p_flvl = 0xFF;
+    if (sp_state != p_sp || opt_spd != p_opt || panel_idx != p_pidx || tgt_bits != p_tgt ||
+        f_auto != p_fauto || f_nos != p_fnos || f_rdy != p_frdy || f_act != p_fact || f_lvl != p_flvl ||
+        j_score != p_jscore || j_tot != p_jtot) {
+        psp_log("respect_trace: vb=%llu mode=%u sp=%u bpm=%.2f opt=%u pidx=%u tgt=%.4f cur=%.4f "
+                "fev(dis=%u auto=%u nos=%u rdy=%u act=%u lvl=%u %u/%u) score(judge=%u respect=%u tot=%u)\n",
+                (unsigned long long)vb, (unsigned)mode, sp_state, (double)bpm,
+                (unsigned)opt_spd, panel_idx, (double)tgt, (double)cur,
+                (unsigned)f_dis, (unsigned)f_auto, (unsigned)f_nos, (unsigned)f_rdy,
+                (unsigned)f_act, (unsigned)f_lvl, (unsigned)f_cur, (unsigned)f_max,
+                j_score, r_score, j_tot);
+        p_sp = sp_state; p_opt = opt_spd; p_pidx = panel_idx; p_tgt = tgt_bits;
+        p_fauto = f_auto; p_fnos = f_nos; p_frdy = f_rdy; p_fact = f_act; p_flvl = f_lvl;
+        p_jscore = j_score; p_jtot = j_tot;
+    }
+}
+
+static int parse_mode_respect(const char *v, const char *opt_name, int *out) {
+    if (!v || !*v) return 0;
+    if (!strcmp(v, "original")) { *out = 0; return 1; }
+    if (!strcmp(v, "respect"))  { *out = 1; return 1; }
+    psp_log("emotionalsense-metro: ignoring invalid %s value '%s' (expected original|respect)\n", opt_name, v);
+    return 0;
+}
+
 int main(int argc, char **argv) {
     static char data[1024], elf[1200], ms[1200];
     host_stdio_init();
@@ -141,6 +215,9 @@ int main(int argc, char **argv) {
     const char *renderer = getenv("EMOTIONALSENSE_METRO_RENDERER");
     const char *fullscreen = getenv("EMOTIONALSENSE_METRO_FULLSCREEN");
     const char *internal_env = getenv("EMOTIONALSENSE_METRO_INTERNAL_SCALE");
+    const char *speed_arg = getenv("EMOTIONALSENSE_METRO_SPEED");
+    const char *fever_arg = getenv("EMOTIONALSENSE_METRO_FEVER");
+    const char *score_arg = getenv("EMOTIONALSENSE_METRO_SCORE");
     int verbose_flag = 0;
     int scale = 0, max_frames = 0, target_fps = -1, internal_scale = 0;
     if (internal_env && *internal_env) internal_scale = atoi(internal_env);
@@ -162,6 +239,9 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--renderer") && i + 1 < argc)       renderer = argv[++i];
         else if (!strcmp(argv[i], "--fps") && i + 1 < argc)            target_fps = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--fullscreen") && i + 1 < argc)     fullscreen = argv[++i];
+        else if (!strcmp(argv[i], "--speed") && i + 1 < argc)          speed_arg = argv[++i];
+        else if (!strcmp(argv[i], "--fever") && i + 1 < argc)          fever_arg = argv[++i];
+        else if (!strcmp(argv[i], "--score") && i + 1 < argc)          score_arg = argv[++i];
         else if (!strcmp(argv[i], "--verbose") || !strcmp(argv[i], "-v")) { psp_log_enable(1); verbose_flag = 1; }
         else if (!strcmp(argv[i], "--version") || !strcmp(argv[i], "-V")) {
             printf("emotionalsense-metro %s (edition %s, psprecomp %s)\n",
@@ -171,7 +251,8 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) {
             printf("usage: %s [--data <dir>] [--edition %s] [--scale N] [--internal-scale N] "
                    "[--renderer vulkan|software|null] [--fps N] [--frames N] [--capture file.ppm] "
-                   "[--fullscreen 1|0|auto] [--verbose] [--version]\n", argv[0], METRO_EDITION_KEY);
+                   "[--fullscreen 1|0|auto] [--speed original|respect] [--fever original|respect] "
+                   "[--score original|respect] [--verbose] [--version]\n", argv[0], METRO_EDITION_KEY);
             return 0;
         }
     }
@@ -180,6 +261,23 @@ int main(int argc, char **argv) {
         psp_fatal("emotionalsense-metro: this build is for edition %s, not %s\n", METRO_EDITION_KEY, edition);
         return 1;
     }
+
+    /* Optional Respect features: default original; precedence CLI > env > launcher.json > original. */
+    {
+        char jval[64];
+        metro_speed_respect = 0;
+        metro_fever_respect = 0;
+        metro_score_respect = 0;
+        if (es_json_get(data, "speed", jval, (int)sizeof jval)) parse_mode_respect(jval, "launcher.json:speed", &metro_speed_respect);
+        if (es_json_get(data, "fever", jval, (int)sizeof jval)) parse_mode_respect(jval, "launcher.json:fever", &metro_fever_respect);
+        if (es_json_get(data, "score", jval, (int)sizeof jval)) parse_mode_respect(jval, "launcher.json:score", &metro_score_respect);
+        parse_mode_respect(speed_arg, "--speed", &metro_speed_respect);
+        parse_mode_respect(fever_arg, "--fever", &metro_fever_respect);
+        parse_mode_respect(score_arg, "--score", &metro_score_respect);
+    }
+    metro_speed_set_dir(data);
+    metro_score_set_dir(data);
+
     if (target_fps >= 0) psp_threadman_set_fps_limit(target_fps);
 
     snprintf(elf, sizeof elf, "%s/module/eboot.elf", data);
@@ -275,20 +373,33 @@ int main(int argc, char **argv) {
     }
 
     psp_out("render: %s, internal scale %d\n", psp_render_current()->name, psp_render_scale);
+    psp_out("options: speed=%s fever=%s score=%s\n",
+            metro_speed_respect ? "respect" : "original",
+            metro_fever_respect ? "respect" : "original",
+            metro_score_respect ? "respect" : "original");
     psp_out("module: 0x%08X..0x%08X, entry 0x%08X, gp 0x%08X, %d ctors\n",
             m.base, m.mem_end, m.entry, m.gp, m.nctors);
 
     double t0 = host_monotonic_seconds();
     psp_module_start(&m);
 
+    uint64_t last_opt_vb = ~0ULL;
     while (!psp_window_closed()) {
         psp_threadman_yield();
         es_crash_tick();
-        if (max_frames > 0 && psp_display_vblanks() >= (uint64_t)max_frames) {
+        uint64_t vb_now = psp_display_vblanks();
+        if (vb_now != last_opt_vb) {
+            last_opt_vb = vb_now;
+            metro_speed_tick();
+            metro_fever_tick();
+            metro_score_tick();
+            trace_respect_tick(vb_now);
+        }
+        if (max_frames > 0 && vb_now >= (uint64_t)max_frames) {
             if (capture_path) {
                 int rc = psp_display_capture(capture_path);
                 psp_out("emotionalsense-metro: captured frame %llu (fb=0x%08X, pixels=%llu) -> %s (rc=%d)\n",
-                        (unsigned long long)psp_display_vblanks(),
+                        (unsigned long long)vb_now,
                         psp_display_framebuffer(),
                         (unsigned long long)psp_render_pixels(),
                         capture_path, rc);
@@ -296,6 +407,8 @@ int main(int argc, char **argv) {
             break;
         }
     }
+
+    metro_speed_flush();
 
     double elapsed = host_monotonic_seconds() - t0;
     uint64_t vblanks = psp_display_vblanks();

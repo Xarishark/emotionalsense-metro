@@ -1,0 +1,26 @@
+/* score.h -- Optional Respect 1,000,000-scale scoring + metro_scores.json persistence. */
+#pragma once
+
+#include <stdint.h>
+
+/* 0 = original (default), 1 = respect (1,000,000 scale). Club Tour always plays original. */
+extern int metro_score_respect;
+
+/* Configure data directory for <data>/metro_scores.json persistence. */
+void metro_score_set_dir(const char *dir);
+
+/* Called once per vblank from host.c. */
+void metro_score_tick(void);
+
+/* Pure 64-bit Respect score formula: round(1,000,000 * weighted_sum / (100 * total_notes)). */
+uint32_t metro_score_calc_weights(uint64_t weighted_sum, uint32_t total_notes);
+
+/* Compute Respect score directly from CE-KR Judge counts[14] buckets:
+ * [1]=BREAK(0), [2]=MAX 1%(1), [3]=MAX 10%(10) .. [11]=MAX 90%(90), [12]=MAX 100%(100). */
+uint32_t metro_score_calc_counts(const uint32_t counts[14], uint64_t *out_sum, uint32_t *out_total);
+
+/* Persist a Respect high score record into <data>/metro_scores.json (keeps max per key). */
+int metro_score_record_update(uint32_t mode, uint32_t song, uint32_t diff, uint32_t score);
+
+/* Query persisted Respect high score record from <data>/metro_scores.json (0 if absent). */
+uint32_t metro_score_record_get(uint32_t mode, uint32_t song, uint32_t diff);

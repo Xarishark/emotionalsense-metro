@@ -1,7 +1,7 @@
 """Launcher configuration (`launcher.json`) and host invocation helpers.
 
 Only exposes options currently supported by `game/host.c`:
-  renderer, scale, internal_scale, fullscreen, fps, verbose, perf, trace_audio, edition.
+  renderer, scale, internal_scale, fullscreen, fps, verbose, perf, trace_audio, edition, speed, fever, score (original|respect).
 """
 
 from __future__ import annotations
@@ -19,6 +19,8 @@ GAME_BIN = "emotionalsense-metro.exe" if sys.platform.startswith("win") else "em
 
 RENDERER_VALUES = ("auto", "vulkan", "software", "null")
 FULLSCREEN_VALUES = ("auto", "1", "0")
+RESPECT_VALUES = ("original", "respect")
+RESPECT_KEYS = ("speed", "fever", "score")
 
 CONFIG_DEFAULTS: dict = {
     "edition": metro_edition.DEFAULT,
@@ -30,6 +32,9 @@ CONFIG_DEFAULTS: dict = {
     "verbose": False,         # --verbose / EMOTIONALSENSE_METRO_LOG=1
     "perf": False,            # EMOTIONALSENSE_METRO_PERF=1
     "trace_audio": False,     # EMOTIONALSENSE_METRO_TRACE_AUDIO=1
+    "speed": "original",      # original | respect (Auto Velocity; Club Tour always original)
+    "fever": "original",      # original | respect (Auto Fever, no lane speed-up)
+    "score": "original",      # original | respect (1,000,000-point score)
 }
 
 
@@ -82,6 +87,9 @@ def validate_config(raw: Mapping) -> dict:
                 cfg["fps"] = v
         except (TypeError, ValueError):
             pass
+    for rkey in RESPECT_KEYS:
+        if rkey in raw and str(raw[rkey]) in RESPECT_VALUES:
+            cfg[rkey] = str(raw[rkey])
     for bkey in ("verbose", "perf", "trace_audio"):
         if bkey in raw:
             cfg[bkey] = bool(raw[bkey])
@@ -126,6 +134,9 @@ def build_run_cmd(data_dir: Path, cfg: Mapping, extra_args: Optional[list[str]] 
         cmd += ["--fullscreen", norm["fullscreen"]]
     if norm["fps"] > 0:
         cmd += ["--fps", str(norm["fps"])]
+    for rkey in RESPECT_KEYS:
+        if norm[rkey] != "original":
+            cmd += [f"--{rkey}", norm[rkey]]
     if norm["verbose"]:
         cmd.append("--verbose")
     if extra_args:
@@ -136,6 +147,9 @@ def build_run_cmd(data_dir: Path, cfg: Mapping, extra_args: Optional[list[str]] 
 def build_run_env(cfg: Mapping, base: Optional[Mapping[str, str]] = None) -> dict[str, str]:
     norm = validate_config(cfg)
     env = metro_env.game_env(base)
+    for rkey in RESPECT_KEYS:
+        if norm[rkey] != "original":
+            env[f"EMOTIONALSENSE_METRO_{rkey.upper()}"] = norm[rkey]
     if norm["verbose"]:
         env["EMOTIONALSENSE_METRO_LOG"] = "1"
     if norm["perf"]:

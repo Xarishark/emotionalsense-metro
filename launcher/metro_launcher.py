@@ -52,6 +52,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--verbose", action="store_true", default=None, help="Enable verbose game log")
     p.add_argument("--perf", action="store_true", default=None, help="Enable performance log")
     p.add_argument("--trace-audio", action="store_true", default=None, help="Enable audio trace")
+    p.add_argument("--speed", choices=metro_config.RESPECT_VALUES, default=None,
+                   help="Auto Velocity: BPM-normalized lane speed, 0.1 steps via L/R (Club Tour stays original)")
+    p.add_argument("--fever", choices=metro_config.RESPECT_VALUES, default=None,
+                   help="Auto Fever and no lane speed-up in Fever (Club Tour stays original)")
+    p.add_argument("--score", choices=metro_config.RESPECT_VALUES, default=None,
+                   help="Respect 1,000,000-point score (Club Tour stays original)")
     p.add_argument("--version", "-V", action="store_true", help="Print launcher version")
     return p
 
@@ -66,7 +72,8 @@ def _split_extra(argv: list[str]) -> tuple[list[str], list[str]]:
 def _apply_cli_overrides(cfg: dict, args: argparse.Namespace) -> dict:
     merged = dict(cfg)
     merged["edition"] = args.edition
-    for key in ("renderer", "scale", "internal_scale", "fullscreen", "fps", "verbose", "perf", "trace_audio"):
+    for key in ("renderer", "scale", "internal_scale", "fullscreen", "fps", "verbose", "perf", "trace_audio",
+                *metro_config.RESPECT_KEYS):
         val = getattr(args, key)
         if val is not None:
             merged[key] = val

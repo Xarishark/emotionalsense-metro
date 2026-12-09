@@ -1,0 +1,89 @@
+/* fever.c -- Optional Respect Auto Fever for EmotionalSense-Metro (CE-KR / ULKS-46190).
+ *
+ * Original game behavior (docs/ce-gameplay-addrs.md):
+ *   - Fever sub-object at *METRO_APP_PTR + METRO_MG_OFF_FEVER (+0x34824).
+ *   - Fever+0x166 (auto): native Auto Fever flag (0x0004C89C).
+ *   - Fever+0x16 (no_speedup): inhibits +1 speed step in Type 1 (0x0004D264), NOT checked in Type 2 (0x0004CF8C).
+ *   - Type 1 (0x0004D36C) and Type 2 (0x0004D08C) call Panel::SetSpeedIndex (0x00052108) with idx+1;
+ *     Fever::End (0x0004CC1C) and Fever::Break (0x0004DBA4) call 0x00052108 to restore saved_speed_idx.
+ *
+ * Respect mode (opt-in via --fever respect / EMOTIONALSENSE_METRO_FEVER=respect):
+ *   - Enables Fever+0x166 (native Auto Fever) when Fever is not disabled by the mode.
+ *   - Sets Fever+0x16 (no_speedup) = 1 AND blocks all 4 Fever calls to Panel::SetSpeedIndex (0x00052108)
+ *     so neither Type 1 nor Type 2 alters lane speed.
+ *   - Club Tour always plays Original. */
+
+#include "edition.h"
+#include "fever.h"
+#include "speed.h"
+
+#include <psprecomp/log.h>
+#include <psprecomp/mem.h>
+
+#include <stdint.h>
+
+int metro_fever_respect = 0; /* default: original */
+
+static uint32_t g_logged_app = 0;
+
+static int ram_ptr(uint32_t a) {
+    return a >= 0x08000000u && a < 0x0A000000u;
+}
+
+static int fever_active(void) {
+    return metro_fever_respect && !metro_club_tour_active();
+}
+
+int metro_fever_should_block_speedup(uint32_t ra) {
+    if (!fever_active()) return 0;
+    if (ra != METRO_RA_FEVER_SPEED_UP_T1 &&
+        ra != METRO_RA_FEVER_SPEED_UP_T2 &&
+        ra != METRO_RA_FEVER_SPEED_END &&
+        ra != METRO_RA_FEVER_SPEED_BREAK) {
+        return 0;
+    }
+
+    /* Also clear speed_boosted flag so Fever Type 2 does not attempt restore later. */
+    if (psp_read32(METRO_SCENE_WORD) == METRO_SCENE_MAINGAME) {
+        uint32_t app = psp_read32(METRO_APP_PTR);
+        if (ram_ptr(app)) {
+            uint32_t fever = app + METRO_MG_OFF_FEVER;
+            if (psp_mem_ptr(fever + METRO_FEVER_OFF_SPEED_BOOSTED, 1)) {
+                psp_write8(fever + METRO_FEVER_OFF_SPEED_BOOSTED, 0);
+            }
+        }
+    }
+    psp_log("fever: respect blocked speed change (ra=0x%08X)\n", ra);
+    return 1;
+}
+
+void metro_fever_tick(void) {
+    if (!metro_fever_respect) return;
+
+    uint32_t scene = psp_read32(METRO_SCENE_WORD);
+    if (scene != METRO_SCENE_MAINGAME) {
+        g_logged_app = 0;
+        return;
+    }
+    if (metro_club_tour_active()) return;
+
+    uint32_t app = psp_read32(METRO_APP_PTR);
+    if (!ram_ptr(app)) return;
+
+    uint32_t fever = app + METRO_MG_OFF_FEVER;
+    if (!psp_mem_ptr(fever + METRO_FEVER_OFF_AUTO, 1)) return;
+
+    uint8_t disabled = psp_read8(fever + METRO_FEVER_OFF_DISABLED);
+    if (!disabled) {
+        if (psp_read8(fever + METRO_FEVER_OFF_AUTO) == 0) {
+            psp_write8(fever + METRO_FEVER_OFF_AUTO, 1);
+        }
+        if (psp_read8(fever + METRO_FEVER_OFF_NO_SPEEDUP) == 0) {
+            psp_write8(fever + METRO_FEVER_OFF_NO_SPEEDUP, 1);
+        }
+        if (g_logged_app != app) {
+            g_logged_app = app;
+            psp_log("fever: respect active (auto=1, no_speedup=1)\n");
+        }
+    }
+}

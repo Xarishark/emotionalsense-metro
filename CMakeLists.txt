@@ -50,6 +50,10 @@ if(NOT CMAKE_CROSSCOMPILING)
     target_link_libraries(test_emit PRIVATE allegrex_core)
     add_test(NAME emit COMMAND test_emit)
 
+    add_executable(test_respect_calc tests/test_respect_calc.c game/respect_calc.c)
+    target_link_libraries(test_respect_calc PRIVATE m)
+    add_test(NAME respect_calc COMMAND test_respect_calc)
+
     if(PSPRECOMP_SDL2)
         add_executable(test_keymap ${PSPRECOMP_DIR}/tests/test_keymap.c)
         target_link_libraries(test_keymap PRIVATE psprecomp)

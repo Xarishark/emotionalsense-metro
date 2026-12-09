@@ -7,7 +7,7 @@ import json
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 LAUNCHER_DIR = Path(__file__).resolve().parent.parent
@@ -70,6 +70,33 @@ class TestConfigAndCli(unittest.TestCase):
         self.assertEqual(env["EMOTIONALSENSE_METRO_PERF"], "1")
         self.assertEqual(env["EMOTIONALSENSE_METRO_TRACE_AUDIO"], "1")
         self.assertEqual(env["LD_LIBRARY_PATH"], "/usr/lib")
+
+    def test_respect_options(self):
+        d = metro_config.validate_config({})
+        for k in ("speed", "fever", "score"):
+            self.assertEqual(d[k], "original")
+        cfg = metro_config.validate_config({"speed": "respect", "fever": "bogus", "score": "respect"})
+        self.assertEqual((cfg["speed"], cfg["fever"], cfg["score"]), ("respect", "original", "respect"))
+        cmd = metro_config.build_run_cmd(Path("/tmp/m"), cfg)
+        self.assertEqual(cmd[cmd.index("--speed") + 1], "respect")
+        self.assertEqual(cmd[cmd.index("--score") + 1], "respect")
+        self.assertNotIn("--fever", cmd)
+        env = metro_config.build_run_env(cfg, {})
+        self.assertEqual(env["EMOTIONALSENSE_METRO_SPEED"], "respect")
+        self.assertEqual(env["EMOTIONALSENSE_METRO_SCORE"], "respect")
+        self.assertNotIn("EMOTIONALSENSE_METRO_FEVER", env)
+        with tempfile.TemporaryDirectory() as td:
+            metro_config.save_config(Path(td), cfg)
+            self.assertEqual(json.loads((Path(td) / "launcher.json").read_text())["speed"], "respect")
+            self.assertEqual(metro_config.load_config(Path(td))["score"], "respect")
+
+    def test_cli_respect_flags(self):
+        args = metro_launcher.build_parser().parse_args(["--speed", "respect", "--fever", "original"])
+        merged = metro_launcher._apply_cli_overrides(dict(metro_config.CONFIG_DEFAULTS), args)
+        self.assertEqual((merged["speed"], merged["fever"], merged["score"]), ("respect", "original", "original"))
+        with self.assertRaises(SystemExit):
+            with redirect_stderr(io.StringIO()):
+                metro_launcher.build_parser().parse_args(["--score", "x"])
 
     def test_game_env_strips_steam_overlay(self):
         env = metro_env.game_env({"LD_PRELOAD": "/usr/lib/gameoverlayrenderer.so /usr/lib/other.so"})
