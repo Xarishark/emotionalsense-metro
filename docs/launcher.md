@@ -43,6 +43,8 @@ Apenas opções já suportadas pelo host atual são expostas na CLI e na interfa
 - `trace_audio`: `EMOTIONALSENSE_METRO_TRACE_AUDIO=1`
 - `speed`, `fever`, `score`: `original` (padrão) ou `respect`; ver [respect-options.md](respect-options.md)
 - `unlock_all`: `on` (padrão, desbloqueia músicas/modos/itens sem sobrescrever recordes) ou `off` (progressão original); ver [respect-options.md](respect-options.md)
+- `buttons`: `playstation` (padrão), `xbox`, `nintendo` ou `keyboard` (símbolos de botão nos menus, Vulkan); ver [buttons.md](buttons.md)
+- `confirm`: `original` (padrão, ○ confirma) ou `cross` (✕ confirma fora das músicas); ver [buttons.md](buttons.md)
 
 ---
 

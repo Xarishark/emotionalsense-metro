@@ -123,7 +123,7 @@ run_route() {
 if [ "$#" -gt 0 ]; then
     routes="$*"
 else
-    routes="boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect"
+    routes="boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect buttons_xbox"
 fi
 
 # Keep the SD.BIN produced by boot_title so subsequent routes test save reload
@@ -264,8 +264,35 @@ for r in $routes; do
             fi
             echo "PASS [$r]: Arcade 2B gameplay with speed/fever/score=$mode"
             ;;
+        buttons_xbox)
+            sc="$tmp/sc_buttons_xbox"
+            mk_scratch "$sc"
+            if [ -d "$saved_ms/PSP/SAVEDATA" ]; then
+                cp -a "$saved_ms/." "$sc/ms/"
+            elif [ -d "$abs_data/ms/PSP/SAVEDATA" ]; then
+                cp -a "$abs_data/ms/." "$sc/ms/"
+            fi
+            opt_args="--buttons xbox --confirm cross"
+            run_route buttons_xbox 950 "$sc" "" boot_title
+            opt_args=""
+            log="$tmp/buttons_xbox.log"
+            grep -q "options: .*buttons=xbox confirm=cross" "$log" || {
+                echo "FAIL [buttons_xbox]: host did not report buttons=xbox confirm=cross" >&2
+                exit 1
+            }
+            grep -q "buttons: style=xbox confirm=cross" "$log" || {
+                echo "FAIL [buttons_xbox]: buttons hook did not apply" >&2
+                exit 1
+            }
+            grep -q "\[TIME CHECK:Title\]" "$log" || {
+                echo "FAIL [buttons_xbox]: did not reach [TIME CHECK:Title]" >&2
+                tail -n 30 "$log" >&2
+                exit 1
+            }
+            echo "PASS [buttons_xbox]: reached Title with buttons=xbox confirm=cross"
+            ;;
         *)
-            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect)" >&2
+            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect buttons_xbox)" >&2
             exit 2
             ;;
     esac

@@ -13,6 +13,7 @@
  */
 
 #include "edition.h"
+#include "buttons.h"
 #include "crash.h"
 #include "crash_scrub.h"
 #include "fever.h"
@@ -214,6 +215,24 @@ static int parse_on_off(const char *v, const char *opt_name, int *out) {
     return 0;
 }
 
+static int parse_button_style(const char *v, const char *opt_name, int *out) {
+    if (!v || !*v) return 0;
+    if (!strcmp(v, "playstation")) { *out = METRO_BTN_PLAYSTATION; return 1; }
+    if (!strcmp(v, "xbox"))        { *out = METRO_BTN_XBOX; return 1; }
+    if (!strcmp(v, "nintendo"))    { *out = METRO_BTN_NINTENDO; return 1; }
+    if (!strcmp(v, "keyboard"))    { *out = METRO_BTN_KEYBOARD; return 1; }
+    psp_log("emotionalsense-metro: ignoring invalid %s value '%s' (expected playstation|xbox|nintendo|keyboard)\n", opt_name, v);
+    return 0;
+}
+
+static int parse_confirm_mode(const char *v, const char *opt_name, int *out) {
+    if (!v || !*v) return 0;
+    if (!strcmp(v, "original")) { *out = 0; return 1; }
+    if (!strcmp(v, "cross"))    { *out = 1; return 1; }
+    psp_log("emotionalsense-metro: ignoring invalid %s value '%s' (expected original|cross)\n", opt_name, v);
+    return 0;
+}
+
 int main(int argc, char **argv) {
     static char data[1024], elf[1200], ms[1200];
     host_stdio_init();
@@ -228,6 +247,8 @@ int main(int argc, char **argv) {
     const char *fever_arg = getenv("EMOTIONALSENSE_METRO_FEVER");
     const char *score_arg = getenv("EMOTIONALSENSE_METRO_SCORE");
     const char *unlock_arg = getenv("EMOTIONALSENSE_METRO_UNLOCK_ALL");
+    const char *buttons_arg = getenv("EMOTIONALSENSE_METRO_BUTTONS");
+    const char *confirm_arg = getenv("EMOTIONALSENSE_METRO_CONFIRM");
     int verbose_flag = 0;
     int scale = 0, max_frames = 0, target_fps = -1, internal_scale = 0;
     if (internal_env && *internal_env) internal_scale = atoi(internal_env);
@@ -253,6 +274,8 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--fever") && i + 1 < argc)          fever_arg = argv[++i];
         else if (!strcmp(argv[i], "--score") && i + 1 < argc)          score_arg = argv[++i];
         else if (!strcmp(argv[i], "--unlock-all") && i + 1 < argc)     unlock_arg = argv[++i];
+        else if (!strcmp(argv[i], "--buttons") && i + 1 < argc)        buttons_arg = argv[++i];
+        else if (!strcmp(argv[i], "--confirm") && i + 1 < argc)        confirm_arg = argv[++i];
         else if (!strcmp(argv[i], "--verbose") || !strcmp(argv[i], "-v")) { psp_log_enable(1); verbose_flag = 1; }
         else if (!strcmp(argv[i], "--version") || !strcmp(argv[i], "-V")) {
             printf("emotionalsense-metro %s (edition %s, psprecomp %s)\n",
@@ -263,7 +286,8 @@ int main(int argc, char **argv) {
             printf("usage: %s [--data <dir>] [--edition %s] [--scale N] [--internal-scale N] "
                    "[--renderer vulkan|software|null] [--fps N] [--frames N] [--capture file.ppm] "
                    "[--fullscreen 1|0|auto] [--speed original|respect] [--fever original|respect] "
-                   "[--score original|respect] [--unlock-all on|off] [--verbose] [--version]\n", argv[0], METRO_EDITION_KEY);
+                   "[--score original|respect] [--unlock-all on|off] "
+                   "[--buttons playstation|xbox|nintendo|keyboard] [--confirm original|cross] [--verbose] [--version]\n", argv[0], METRO_EDITION_KEY);
             return 0;
         }
     }
@@ -280,14 +304,20 @@ int main(int argc, char **argv) {
         metro_fever_respect = 0;
         metro_score_respect = 0;
         metro_unlock_all = 1;
+        metro_buttons_style = METRO_BTN_PLAYSTATION;
+        metro_confirm_cross = 0;
         if (es_json_get(data, "speed", jval, (int)sizeof jval)) parse_mode_respect(jval, "launcher.json:speed", &metro_speed_respect);
         if (es_json_get(data, "fever", jval, (int)sizeof jval)) parse_mode_respect(jval, "launcher.json:fever", &metro_fever_respect);
         if (es_json_get(data, "score", jval, (int)sizeof jval)) parse_mode_respect(jval, "launcher.json:score", &metro_score_respect);
         if (es_json_get(data, "unlock_all", jval, (int)sizeof jval)) parse_on_off(jval, "launcher.json:unlock_all", &metro_unlock_all);
+        if (es_json_get(data, "buttons", jval, (int)sizeof jval)) parse_button_style(jval, "launcher.json:buttons", &metro_buttons_style);
+        if (es_json_get(data, "confirm", jval, (int)sizeof jval)) parse_confirm_mode(jval, "launcher.json:confirm", &metro_confirm_cross);
         parse_mode_respect(speed_arg, "--speed", &metro_speed_respect);
         parse_mode_respect(fever_arg, "--fever", &metro_fever_respect);
         parse_mode_respect(score_arg, "--score", &metro_score_respect);
         parse_on_off(unlock_arg, "--unlock-all", &metro_unlock_all);
+        parse_button_style(buttons_arg, "--buttons", &metro_buttons_style);
+        parse_confirm_mode(confirm_arg, "--confirm", &metro_confirm_cross);
     }
     metro_speed_set_dir(data);
     metro_score_set_dir(data);
@@ -387,14 +417,17 @@ int main(int argc, char **argv) {
     }
 
     psp_out("render: %s, internal scale %d\n", psp_render_current()->name, psp_render_scale);
-    psp_out("options: speed=%s fever=%s score=%s unlock_all=%s\n",
+    psp_out("options: speed=%s fever=%s score=%s unlock_all=%s buttons=%s confirm=%s\n",
             metro_speed_respect ? "respect" : "original",
             metro_fever_respect ? "respect" : "original",
             metro_score_respect ? "respect" : "original",
-            metro_unlock_all ? "on" : "off");
+            metro_unlock_all ? "on" : "off",
+            metro_buttons_style_name(metro_buttons_style),
+            metro_confirm_cross ? "cross" : "original");
     psp_out("module: 0x%08X..0x%08X, entry 0x%08X, gp 0x%08X, %d ctors\n",
             m.base, m.mem_end, m.entry, m.gp, m.nctors);
 
+    metro_buttons_init();
     double t0 = host_monotonic_seconds();
     psp_module_start(&m);
 
@@ -409,6 +442,7 @@ int main(int argc, char **argv) {
             metro_fever_tick();
             metro_score_tick();
             metro_unlock_tick();
+            metro_buttons_tick();
             trace_respect_tick(vb_now);
         }
         if (max_frames > 0 && vb_now >= (uint64_t)max_frames) {

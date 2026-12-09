@@ -172,3 +172,5 @@
 #define METRO_UNLOCK_OST3_COUNT        14u
 #define METRO_UNLOCK_EFFECTORS_BASE    0x0019FC74u
 #define METRO_UNLOCK_EFFECTORS_COUNT   22u
+
+#define METRO_GLYPH_RULES_INC          "editions/ce_kr_glyphs.inc"

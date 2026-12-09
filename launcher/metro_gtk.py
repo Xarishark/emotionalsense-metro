@@ -159,6 +159,30 @@ def run_gtk(data_dir: Path, initial_iso: Optional[Path] = None, jobs: Optional[i
             self.unlock_chk.connect("toggled", self._save_opts)
             opt.attach(self.unlock_chk, 2, 4, 2, 1)
 
+            btn_lbl = Gtk.Label(label="Buttons:", xalign=0)
+            self.buttons_cb = Gtk.ComboBoxText()
+            for v in metro_config.BUTTONS_VALUES:
+                self.buttons_cb.append(v, v)
+            self.buttons_cb.set_active_id(self.cfg.get("buttons", "playstation"))
+            self.buttons_cb.connect("changed", self._save_opts)
+            btn_tip = "Button prompts in menus (Vulkan only; software renderer shows PlayStation icons)."
+            btn_lbl.set_tooltip_text(btn_tip)
+            self.buttons_cb.set_tooltip_text(btn_tip)
+            opt.attach(btn_lbl, 0, 5, 1, 1)
+            opt.attach(self.buttons_cb, 1, 5, 1, 1)
+
+            cfm_lbl = Gtk.Label(label="Confirm:", xalign=0)
+            self.confirm_cb = Gtk.ComboBoxText()
+            for v in metro_config.CONFIRM_VALUES:
+                self.confirm_cb.append(v, v)
+            self.confirm_cb.set_active_id(self.cfg.get("confirm", "original"))
+            self.confirm_cb.connect("changed", self._save_opts)
+            cfm_tip = "Menu confirm button: original (Circle) or cross (Cross confirms outside active songs)."
+            cfm_lbl.set_tooltip_text(cfm_tip)
+            self.confirm_cb.set_tooltip_text(cfm_tip)
+            opt.attach(cfm_lbl, 2, 5, 1, 1)
+            opt.attach(self.confirm_cb, 3, 5, 1, 1)
+
             # Action buttons
             bar = Gtk.Box(spacing=8)
             root.pack_start(bar, False, False, 0)
@@ -220,6 +244,8 @@ def run_gtk(data_dir: Path, initial_iso: Optional[Path] = None, jobs: Optional[i
                 "trace_audio": self.audio_chk.get_active(),
                 **{k: cb.get_active_id() or "original" for k, cb in self.respect_cb.items()},
                 "unlock_all": "on" if self.unlock_chk.get_active() else "off",
+                "buttons": self.buttons_cb.get_active_id() or "playstation",
+                "confirm": self.confirm_cb.get_active_id() or "original",
             })
             try:
                 metro_config.save_config(self._current_data(), self.cfg)

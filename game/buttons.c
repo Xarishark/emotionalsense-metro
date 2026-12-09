@@ -1,0 +1,122 @@
+/* buttons.c -- Optional button glyph repainting and outside-song O/X confirm swap. */
+
+#include "buttons.h"
+#include "edition.h"
+
+#include <psprecomp/hle.h>
+#include <psprecomp/log.h>
+#include <psprecomp/mem.h>
+#include <psprecomp/render.h>
+
+#include <stdint.h>
+#include <string.h>
+
+int metro_buttons_style = METRO_BTN_PLAYSTATION;
+int metro_confirm_cross = 0;
+
+static int g_cur_map_id = -1;
+
+static const psp_glyph_rule k_glyph_rules[] = {
+#ifdef METRO_GLYPH_RULES_INC
+#include METRO_GLYPH_RULES_INC
+#endif
+};
+
+const char *metro_buttons_style_name(int style) {
+    switch (style) {
+    case METRO_BTN_XBOX:     return "xbox";
+    case METRO_BTN_NINTENDO: return "nintendo";
+    case METRO_BTN_KEYBOARD: return "keyboard";
+    default:                 return "playstation";
+    }
+}
+
+int metro_buttons_swap_now(void) {
+    if (!metro_confirm_cross) return 0;
+    uint32_t scene = psp_read32(METRO_SCENE_WORD);
+    if (scene != METRO_SCENE_MAINGAME) return 1;
+    uint32_t app = psp_read32(METRO_APP_PTR);
+    if (app >= 0x08000000u && app < 0x0A000000u) {
+        /* Inside MainGame, swap only when paused (ScorePlayer state == 2). */
+        return psp_read32(app + METRO_MG_OFF_SP_STATE) == 2u;
+    }
+    return 0;
+}
+
+static psp_glyph_look resolve_face_look(int style, int swap, int sym) {
+    static const char SYM[4] = { 'x', 'o', 's', 't' };
+    psp_glyph_look r;
+    memset(&r, 0, sizeof r);
+
+    int phys = (swap && sym < 2) ? (1 - sym) : sym;
+
+    if (style == METRO_BTN_XBOX) {
+        static const char XB[4] = { 'A', 'B', 'x', 'Y' };
+        static const uint32_t COL[4] = { 0x6CC04Au, 0xE8453Cu, 0x3F8CF2u, 0xF2C230u };
+        r.letter = XB[phys];
+        r.rgb = COL[phys];
+        return r;
+    }
+    if (style == METRO_BTN_NINTENDO) {
+        static const char NW[4] = { 'B', 'A', 'Y', 'x' };
+        r.letter = NW[phys];
+        r.rgb = 0xFFFFFFu;
+        return r;
+    }
+    if (style == METRO_BTN_KEYBOARD) {
+        /* psprecomp 3cd2487 rasterizes A, B, X, Y; map circle->X and square->A, keep cross/triangle. */
+        if (phys == 1) { r.letter = 'x'; r.rgb = 0xE8E8E8u; return r; }
+        if (phys == 2) { r.letter = 'A'; r.rgb = 0xE8E8E8u; return r; }
+        r.shows = SYM[phys];
+        return r;
+    }
+    r.shows = SYM[phys];
+    return r;
+}
+
+static psp_glyph_look resolve_pill_look(int style, int which) {
+    psp_glyph_look r;
+    memset(&r, 0, sizeof r);
+    static const char *const PS[4] = { "", "", "L",  "R"  };
+    static const char *const XB[4] = { "M", "V", "LB", "RB" };
+    static const char *const NW[4] = { "+", "-", "L",  "R"  };
+    static const char *const KB[4] = { "", "", "L",  "R"  };
+    const char *const *tbl = PS;
+    if (style == METRO_BTN_XBOX) tbl = XB;
+    else if (style == METRO_BTN_NINTENDO) tbl = NW;
+    else if (style == METRO_BTN_KEYBOARD) tbl = KB;
+    const char *t = (which >= 0 && which < 4) ? tbl[which] : "";
+    for (int i = 0; t[i] && i < 3; i++) r.label[i] = t[i];
+    r.rgb = t[0] ? 0xFFFFFFu : 0u;
+    return r;
+}
+
+void metro_buttons_init(void) {
+    int n = (int)(sizeof k_glyph_rules / sizeof k_glyph_rules[0]);
+    psp_render_set_glyph_rules(k_glyph_rules, n);
+    psp_ctrl_set_face_swap(metro_confirm_cross, metro_buttons_swap_now);
+    g_cur_map_id = -1;
+    metro_buttons_tick();
+}
+
+void metro_buttons_tick(void) {
+    int style = metro_buttons_style;
+    int swap = metro_buttons_swap_now();
+    /* Keep id=0 for untouched PlayStation original so default path has zero overhead. */
+    int id = (style == METRO_BTN_PLAYSTATION && !swap) ? 0 : (style * 2 + swap + 1);
+    if (id == g_cur_map_id) return;
+
+    psp_glyph_map m;
+    memset(&m, 0, sizeof m);
+    m.id = (uint32_t)id;
+    for (int sym = 0; sym < 4; sym++) {
+        m.look[sym] = resolve_face_look(style, swap, sym);
+    }
+    for (int w = 0; w < 4; w++) {
+        m.look[4 + w] = resolve_pill_look(style, w);
+    }
+    psp_render_set_glyph_map(&m);
+    psp_log("buttons: style=%s confirm=%s (map=%d)\n",
+            metro_buttons_style_name(style), swap ? "cross" : "original", id);
+    g_cur_map_id = id;
+}

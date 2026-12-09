@@ -122,6 +122,32 @@ class TestConfigAndCli(unittest.TestCase):
         merged = metro_launcher._apply_cli_overrides(dict(metro_config.CONFIG_DEFAULTS), args)
         self.assertEqual(merged["unlock_all"], "off")
 
+    def test_buttons_and_confirm_options(self):
+        d = metro_config.validate_config({})
+        self.assertEqual((d["buttons"], d["confirm"]), ("playstation", "original"))
+        self.assertNotIn("--buttons", metro_config.build_run_cmd(Path("/tmp/m"), d))
+        self.assertNotIn("--confirm", metro_config.build_run_cmd(Path("/tmp/m"), d))
+
+        cfg = metro_config.validate_config({"buttons": "xbox", "confirm": "cross"})
+        self.assertEqual((cfg["buttons"], cfg["confirm"]), ("xbox", "cross"))
+        self.assertEqual(metro_config.validate_config({"buttons": "bad", "confirm": "bad"})["buttons"], "playstation")
+
+        cmd = metro_config.build_run_cmd(Path("/tmp/m"), cfg)
+        self.assertEqual(cmd[cmd.index("--buttons") + 1], "xbox")
+        self.assertEqual(cmd[cmd.index("--confirm") + 1], "cross")
+        env = metro_config.build_run_env(cfg, {})
+        self.assertEqual(env["EMOTIONALSENSE_METRO_BUTTONS"], "xbox")
+        self.assertEqual(env["EMOTIONALSENSE_METRO_CONFIRM"], "cross")
+
+        with tempfile.TemporaryDirectory() as td:
+            metro_config.save_config(Path(td), cfg)
+            loaded = metro_config.load_config(Path(td))
+            self.assertEqual((loaded["buttons"], loaded["confirm"]), ("xbox", "cross"))
+
+        args = metro_launcher.build_parser().parse_args(["--buttons", "nintendo", "--confirm", "cross"])
+        merged = metro_launcher._apply_cli_overrides(dict(metro_config.CONFIG_DEFAULTS), args)
+        self.assertEqual((merged["buttons"], merged["confirm"]), ("nintendo", "cross"))
+
     def test_game_env_strips_steam_overlay(self):
         env = metro_env.game_env({"LD_PRELOAD": "/usr/lib/gameoverlayrenderer.so /usr/lib/other.so"})
         self.assertEqual(env["LD_PRELOAD"], "/usr/lib/other.so")

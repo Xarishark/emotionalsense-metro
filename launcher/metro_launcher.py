@@ -60,6 +60,10 @@ def build_parser() -> argparse.ArgumentParser:
                    help="Respect 1,000,000-point score (Club Tour stays original)")
     p.add_argument("--unlock-all", choices=metro_config.UNLOCK_VALUES, default=None,
                    help="Unlock all songs, modes and items without overwriting records (default: on)")
+    p.add_argument("--buttons", choices=metro_config.BUTTONS_VALUES, default=None,
+                   help="Button glyph style in menus (default: playstation; Vulkan renderer only)")
+    p.add_argument("--confirm", choices=metro_config.CONFIRM_VALUES, default=None,
+                   help="Menu confirm button outside active song (default: original)")
     p.add_argument("--version", "-V", action="store_true", help="Print launcher version")
     return p
 
@@ -75,7 +79,7 @@ def _apply_cli_overrides(cfg: dict, args: argparse.Namespace) -> dict:
     merged = dict(cfg)
     merged["edition"] = args.edition
     for key in ("renderer", "scale", "internal_scale", "fullscreen", "fps", "verbose", "perf", "trace_audio",
-                *metro_config.RESPECT_KEYS, "unlock_all"):
+                *metro_config.RESPECT_KEYS, "unlock_all", "buttons", "confirm"):
         val = getattr(args, key)
         if val is not None:
             merged[key] = val

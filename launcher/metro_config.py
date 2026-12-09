@@ -22,6 +22,8 @@ FULLSCREEN_VALUES = ("auto", "1", "0")
 RESPECT_VALUES = ("original", "respect")
 RESPECT_KEYS = ("speed", "fever", "score")
 UNLOCK_VALUES = ("on", "off")
+BUTTONS_VALUES = ("playstation", "xbox", "nintendo", "keyboard")
+CONFIRM_VALUES = ("original", "cross")
 
 CONFIG_DEFAULTS: dict = {
     "edition": metro_edition.DEFAULT,
@@ -37,6 +39,8 @@ CONFIG_DEFAULTS: dict = {
     "fever": "original",      # original | respect (Auto Fever, no lane speed-up)
     "score": "original",      # original | respect (1,000,000-point score)
     "unlock_all": "on",       # on | off (unlock all songs/modes/items; preserves SD.BIN records)
+    "buttons": "playstation", # playstation | xbox | nintendo | keyboard
+    "confirm": "original",    # original (Circle) | cross (Cross confirms outside song)
 }
 
 
@@ -98,6 +102,10 @@ def validate_config(raw: Mapping) -> dict:
             cfg["unlock_all"] = "on"
         elif v in ("off", "0", "false"):
             cfg["unlock_all"] = "off"
+    if "buttons" in raw and str(raw["buttons"]) in BUTTONS_VALUES:
+        cfg["buttons"] = str(raw["buttons"])
+    if "confirm" in raw and str(raw["confirm"]) in CONFIRM_VALUES:
+        cfg["confirm"] = str(raw["confirm"])
     for bkey in ("verbose", "perf", "trace_audio"):
         if bkey in raw:
             cfg[bkey] = bool(raw[bkey])
@@ -147,6 +155,10 @@ def build_run_cmd(data_dir: Path, cfg: Mapping, extra_args: Optional[list[str]] 
             cmd += [f"--{rkey}", norm[rkey]]
     if norm["unlock_all"] != "on":
         cmd += ["--unlock-all", norm["unlock_all"]]
+    if norm["buttons"] != "playstation":
+        cmd += ["--buttons", norm["buttons"]]
+    if norm["confirm"] != "original":
+        cmd += ["--confirm", norm["confirm"]]
     if norm["verbose"]:
         cmd.append("--verbose")
     if extra_args:
@@ -162,6 +174,10 @@ def build_run_env(cfg: Mapping, base: Optional[Mapping[str, str]] = None) -> dic
             env[f"EMOTIONALSENSE_METRO_{rkey.upper()}"] = norm[rkey]
     if norm["unlock_all"] != "on":
         env["EMOTIONALSENSE_METRO_UNLOCK_ALL"] = norm["unlock_all"]
+    if norm["buttons"] != "playstation":
+        env["EMOTIONALSENSE_METRO_BUTTONS"] = norm["buttons"]
+    if norm["confirm"] != "original":
+        env["EMOTIONALSENSE_METRO_CONFIRM"] = norm["confirm"]
     if norm["verbose"]:
         env["EMOTIONALSENSE_METRO_LOG"] = "1"
     if norm["perf"]:
