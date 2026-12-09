@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+"""EmotionalSense-Metro launcher (CLI and GTK 3).
+
+Examples:
+    python3 launcher/metro_launcher.py                                 # open GTK window
+    python3 launcher/metro_launcher.py --check-iso /path/to/game.iso   # identify disc
+    python3 launcher/metro_launcher.py --iso /path/to/game.iso --prepare --data /tmp/metro
+    python3 launcher/metro_launcher.py --run --data /tmp/metro [-- --frames 600]
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+from typing import Optional
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import metro_config  # noqa: E402
+import metro_edition  # noqa: E402
+import metro_pipeline  # noqa: E402
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="emotionalsense-metro-launcher",
+        description="EmotionalSense-Metro launcher and ISO -> native binary pipeline (CE-KR / ULKS-46190).",
+    )
+    p.add_argument("--iso", type=Path, help="Path to player's disc image (ISO/CHD/CSO/ZSO, read-only)")
+    p.add_argument("--data", type=Path, default=None, help="Data directory (default: ~/.local/share/emotionalsense-metro)")
+    p.add_argument("--edition", default=metro_edition.DEFAULT, choices=sorted(metro_edition.EDITIONS),
+                   help="Target edition (default: ce_kr)")
+    p.add_argument("--prepare", action="store_true", help="Run full ISO -> build pipeline (CLI)")
+    p.add_argument("--run", action="store_true", help="Run prepared emotionalsense-metro binary")
+    p.add_argument("--check-iso", type=Path, metavar="IMAGE", help="Inspect ISO/CHD/CSO/ZSO without extracting")
+    p.add_argument("--status", action="store_true", help="Print preparation status for --data")
+    p.add_argument("--jobs", "-j", type=int, default=os.cpu_count() or 4, help="Parallel build jobs")
+    p.add_argument("--force", action="store_true", help="Re-run extraction and decryption steps")
+    p.add_argument("--pspdecrypt", type=Path, default=None, help="Path to pspdecrypt executable (GPL-3.0)")
+    p.add_argument("--allegrexrecomp", type=Path, default=None, help="Path to allegrexrecomp executable")
+    p.add_argument("--gtk", action="store_true", help="Force opening the GTK 3 window")
+
+    # Host options supported by game/host.c
+    p.add_argument("--renderer", choices=metro_config.RENDERER_VALUES, default=None, help="Renderer backend")
+    p.add_argument("--scale", type=int, choices=range(0, 9), default=None, help="Window scale (0=auto, 1..8)")
+    p.add_argument("--internal-scale", type=int, choices=range(1, 9), default=None, help="Internal scale (1..8)")
+    p.add_argument("--fullscreen", choices=metro_config.FULLSCREEN_VALUES, default=None, help="Window mode")
+    p.add_argument("--fps", type=int, default=None, help="FPS limit (0=default)")
+    p.add_argument("--verbose", action="store_true", default=None, help="Enable verbose game log")
+    p.add_argument("--perf", action="store_true", default=None, help="Enable performance log")
+    p.add_argument("--trace-audio", action="store_true", default=None, help="Enable audio trace")
+    p.add_argument("--version", "-V", action="store_true", help="Print launcher version")
+    return p
+
+
+def _split_extra(argv: list[str]) -> tuple[list[str], list[str]]:
+    if "--" in argv:
+        idx = argv.index("--")
+        return argv[:idx], argv[idx + 1:]
+    return argv, []
+
+
+def _apply_cli_overrides(cfg: dict, args: argparse.Namespace) -> dict:
+    merged = dict(cfg)
+    merged["edition"] = args.edition
+    for key in ("renderer", "scale", "internal_scale", "fullscreen", "fps", "verbose", "perf", "trace_audio"):
+        val = getattr(args, key)
+        if val is not None:
+            merged[key] = val
+    return metro_config.validate_config(merged)
+
+
+def main(argv: Optional[list[str]] = None) -> int:
+    raw = list(sys.argv[1:] if argv is None else argv)
+    own_args, extra_args = _split_extra(raw)
+    args = build_parser().parse_args(own_args)
+
+    if args.version:
+        print(f"emotionalsense-metro-launcher {metro_pipeline.VERSION}")
+        return 0
+
+    data_dir = args.data if args.data is not None else metro_config.default_data_dir()
+
+    if args.check_iso is not None:
+        try:
+            sfo, ed = metro_pipeline.inspect_image(args.check_iso)
+        except Exception as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 1
+        print(f"TITLE: {sfo.get('TITLE', '?')}")
+        print(f"DISC_ID: {sfo.get('DISC_ID', '?')}")
+        print(f"DISC_VERSION: {sfo.get('DISC_VERSION', '?')}")
+        print(f"EDITION: {ed.key if ed else 'unsupported'}")
+        return 0 if (ed is not None and ed.supported) else 1
+
+    if args.status:
+        edata = metro_edition.edition_dir(data_dir, args.edition)
+        exe = metro_config.game_binary(data_dir, args.edition)
+        prep = edata / "prepared.json"
+        info = {
+            "data_dir": str(edata),
+            "edition": args.edition,
+            "binary_exists": exe.is_file(),
+            "binary": str(exe),
+            "prepared": prep.is_file(),
+        }
+        if prep.is_file():
+            try:
+                info["prepared_meta"] = json.loads(prep.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                pass
+        print(json.dumps(info, indent=2, sort_keys=True))
+        return 0
+
+    if args.prepare:
+        if args.iso is None:
+            print("error: --prepare requires --iso <disc_image>", file=sys.stderr)
+            return 2
+        opts = metro_pipeline.PipelineOptions(
+            iso=args.iso,
+            data_dir=data_dir,
+            edition=args.edition,
+            jobs=args.jobs,
+            force=args.force,
+            pspdecrypt=args.pspdecrypt,
+            allegrexrecomp=args.allegrexrecomp,
+        )
+        try:
+            exe = metro_pipeline.Pipeline(opts).run()
+        except Exception as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 1
+        cfg = _apply_cli_overrides(metro_config.load_config(data_dir), args)
+        metro_config.save_config(data_dir, cfg)
+        print(f"Prepared: {exe}")
+        if not args.run:
+            return 0
+
+    if args.run:
+        cfg = _apply_cli_overrides(metro_config.load_config(data_dir), args)
+        exe = metro_config.game_binary(data_dir, cfg["edition"])
+        if not exe.is_file():
+            print(f"error: game binary not found at {exe}; run with --iso <image> --prepare first", file=sys.stderr)
+            return 1
+        cmd = metro_config.build_run_cmd(data_dir, cfg, extra_args)
+        env = metro_config.build_run_env(cfg)
+        return subprocess.call(cmd, env=env)
+
+    # Default: GTK 3 window
+    import metro_gtk
+    return metro_gtk.run_gtk(data_dir=data_dir, initial_iso=args.iso, jobs=args.jobs)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

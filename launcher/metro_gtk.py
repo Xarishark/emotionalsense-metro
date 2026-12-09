@@ -1,0 +1,262 @@
+"""GTK 3 desktop launcher for EmotionalSense-Metro (CE-KR).
+
+Exposes only options currently supported by `game/host.c`:
+  renderer, window scale, internal scale, fullscreen mode, verbose log, perf metrics, audio trace.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import threading
+from pathlib import Path
+from typing import Optional
+
+import metro_config
+import metro_edition
+import metro_pipeline
+
+
+def _open_folder(path: Path) -> None:
+    path.mkdir(parents=True, exist_ok=True)
+    if sys.platform.startswith("win"):
+        os.startfile(str(path))  # type: ignore[attr-defined]
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", str(path)])
+    else:
+        subprocess.Popen(["xdg-open", str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def run_gtk(data_dir: Path, initial_iso: Optional[Path] = None, jobs: Optional[int] = None) -> int:
+    try:
+        import gi  # type: ignore
+        gi.require_version("Gtk", "3.0")
+        from gi.repository import GLib, Gtk  # type: ignore
+    except Exception as e:
+        print(f"GTK 3 is not available ({e}). Use CLI mode (--help).", file=sys.stderr)
+        return 1
+
+    class MetroWindow(Gtk.Window):
+        def __init__(self) -> None:
+            super().__init__(title=f"EmotionalSense-Metro {metro_pipeline.VERSION}")
+            self.set_default_size(720, 560)
+            self.set_border_width(12)
+            self.data_dir = Path(data_dir)
+            self.cfg = metro_config.load_config(self.data_dir)
+            self.jobs = jobs or (os.cpu_count() or 4)
+            self._cancel = threading.Event()
+            self._worker: Optional[threading.Thread] = None
+
+            root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+            self.add(root)
+
+            # Disc image + data dir
+            grid = Gtk.Grid(column_spacing=8, row_spacing=6)
+            root.pack_start(grid, False, False, 0)
+
+            grid.attach(Gtk.Label(label="Disc image (ISO/CHD/CSO/ZSO):", xalign=0), 0, 0, 1, 1)
+            self.iso_entry = Gtk.Entry()
+            self.iso_entry.set_hexpand(True)
+            if initial_iso:
+                self.iso_entry.set_text(str(initial_iso))
+            grid.attach(self.iso_entry, 1, 0, 1, 1)
+            btn_iso = Gtk.Button(label="Browse...")
+            btn_iso.connect("clicked", self._pick_iso)
+            grid.attach(btn_iso, 2, 0, 1, 1)
+
+            grid.attach(Gtk.Label(label="Data directory:", xalign=0), 0, 1, 1, 1)
+            self.data_entry = Gtk.Entry()
+            self.data_entry.set_hexpand(True)
+            self.data_entry.set_text(str(self.data_dir))
+            self.data_entry.connect("changed", self._on_data_changed)
+            grid.attach(self.data_entry, 1, 1, 1, 1)
+            btn_open = Gtk.Button(label="Open folder")
+            btn_open.connect("clicked", lambda *_: _open_folder(self._current_data()))
+            grid.attach(btn_open, 2, 1, 1, 1)
+
+            # Host options frame (only options supported by game/host.c)
+            frame = Gtk.Frame(label="Host options (CE-KR / ULKS-46190)")
+            root.pack_start(frame, False, False, 0)
+            opt = Gtk.Grid(column_spacing=12, row_spacing=6, border_width=8)
+            frame.add(opt)
+
+            opt.attach(Gtk.Label(label="Renderer:", xalign=0), 0, 0, 1, 1)
+            self.renderer_cb = Gtk.ComboBoxText()
+            for r in metro_config.RENDERER_VALUES:
+                self.renderer_cb.append(r, r)
+            self.renderer_cb.set_active_id(self.cfg["renderer"])
+            self.renderer_cb.connect("changed", self._save_opts)
+            opt.attach(self.renderer_cb, 1, 0, 1, 1)
+
+            opt.attach(Gtk.Label(label="Internal scale:", xalign=0), 2, 0, 1, 1)
+            self.iscale_cb = Gtk.ComboBoxText()
+            for n in range(1, 9):
+                self.iscale_cb.append(str(n), f"{n}x")
+            self.iscale_cb.set_active_id(str(self.cfg["internal_scale"]))
+            self.iscale_cb.connect("changed", self._save_opts)
+            opt.attach(self.iscale_cb, 3, 0, 1, 1)
+
+            opt.attach(Gtk.Label(label="Window scale:", xalign=0), 0, 1, 1, 1)
+            self.scale_cb = Gtk.ComboBoxText()
+            self.scale_cb.append("0", "auto")
+            for n in range(1, 5):
+                self.scale_cb.append(str(n), f"{n}x")
+            self.scale_cb.set_active_id(str(self.cfg["scale"]))
+            self.scale_cb.connect("changed", self._save_opts)
+            opt.attach(self.scale_cb, 1, 1, 1, 1)
+
+            opt.attach(Gtk.Label(label="Window mode:", xalign=0), 2, 1, 1, 1)
+            self.fs_cb = Gtk.ComboBoxText()
+            self.fs_cb.append("auto", "Remember last")
+            self.fs_cb.append("0", "Windowed")
+            self.fs_cb.append("1", "Fullscreen")
+            self.fs_cb.set_active_id(str(self.cfg["fullscreen"]))
+            self.fs_cb.connect("changed", self._save_opts)
+            opt.attach(self.fs_cb, 3, 1, 1, 1)
+
+            self.verbose_chk = Gtk.CheckButton(label="Verbose log (--verbose)")
+            self.verbose_chk.set_active(bool(self.cfg["verbose"]))
+            self.verbose_chk.connect("toggled", self._save_opts)
+            opt.attach(self.verbose_chk, 0, 2, 2, 1)
+
+            self.perf_chk = Gtk.CheckButton(label="Performance metrics (PERF)")
+            self.perf_chk.set_active(bool(self.cfg["perf"]))
+            self.perf_chk.connect("toggled", self._save_opts)
+            opt.attach(self.perf_chk, 2, 2, 1, 1)
+
+            self.audio_chk = Gtk.CheckButton(label="Trace audio")
+            self.audio_chk.set_active(bool(self.cfg["trace_audio"]))
+            self.audio_chk.connect("toggled", self._save_opts)
+            opt.attach(self.audio_chk, 3, 2, 1, 1)
+
+            # Action buttons
+            bar = Gtk.Box(spacing=8)
+            root.pack_start(bar, False, False, 0)
+            self.btn_prepare = Gtk.Button(label="Prepare from disc")
+            self.btn_prepare.connect("clicked", self._on_prepare)
+            bar.pack_start(self.btn_prepare, False, False, 0)
+
+            self.btn_cancel = Gtk.Button(label="Cancel")
+            self.btn_cancel.set_sensitive(False)
+            self.btn_cancel.connect("clicked", lambda *_: self._cancel.set())
+            bar.pack_start(self.btn_cancel, False, False, 0)
+
+            self.btn_play = Gtk.Button(label="Play")
+            self.btn_play.connect("clicked", self._on_play)
+            bar.pack_end(self.btn_play, False, False, 0)
+
+            # Progress + log
+            self.pbar = Gtk.ProgressBar()
+            self.pbar.set_show_text(True)
+            root.pack_start(self.pbar, False, False, 0)
+
+            scroll = Gtk.ScrolledWindow()
+            scroll.set_vexpand(True)
+            self.log_view = Gtk.TextView(editable=False, monospace=True)
+            scroll.add(self.log_view)
+            root.pack_start(scroll, True, True, 0)
+
+            self._refresh_buttons()
+
+        def _current_data(self) -> Path:
+            txt = self.data_entry.get_text().strip()
+            return Path(os.path.expanduser(txt)) if txt else self.data_dir
+
+        def _on_data_changed(self, *_) -> None:
+            self._refresh_buttons()
+
+        def _refresh_buttons(self) -> None:
+            busy = self._worker is not None and self._worker.is_alive()
+            exe = metro_config.game_binary(self._current_data(), metro_edition.DEFAULT)
+            self.btn_prepare.set_sensitive(not busy)
+            self.btn_cancel.set_sensitive(busy)
+            self.btn_play.set_sensitive((not busy) and exe.is_file())
+
+        def _append_log(self, msg: str) -> None:
+            buf = self.log_view.get_buffer()
+            end = buf.get_end_iter()
+            buf.insert(end, msg + "\n")
+            self.log_view.scroll_to_mark(buf.get_insert(), 0.0, False, 0.0, 1.0)
+
+        def _save_opts(self, *_) -> None:
+            self.cfg = metro_config.validate_config({
+                "edition": metro_edition.DEFAULT,
+                "renderer": self.renderer_cb.get_active_id() or "auto",
+                "internal_scale": int(self.iscale_cb.get_active_id() or "1"),
+                "scale": int(self.scale_cb.get_active_id() or "0"),
+                "fullscreen": self.fs_cb.get_active_id() or "auto",
+                "verbose": self.verbose_chk.get_active(),
+                "perf": self.perf_chk.get_active(),
+                "trace_audio": self.audio_chk.get_active(),
+            })
+            try:
+                metro_config.save_config(self._current_data(), self.cfg)
+            except OSError:
+                pass
+
+        def _pick_iso(self, *_) -> None:
+            dlg = Gtk.FileChooserDialog(
+                title="Select PSP disc image",
+                parent=self,
+                action=Gtk.FileChooserAction.OPEN,
+            )
+            dlg.add_buttons(Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL, Gtk.STOCK_OPEN, Gtk.ResponseType.OK)
+            flt = Gtk.FileFilter()
+            flt.set_name("PSP disc images (*.iso, *.chd, *.cso, *.zso)")
+            for pat in ("*.iso", "*.ISO", "*.chd", "*.CHD", "*.cso", "*.CSO", "*.zso", "*.ZSO"):
+                flt.add_pattern(pat)
+            dlg.add_filter(flt)
+            if dlg.run() == Gtk.ResponseType.OK:
+                self.iso_entry.set_text(dlg.get_filename() or "")
+            dlg.destroy()
+
+        def _on_prepare(self, *_) -> None:
+            iso_txt = self.iso_entry.get_text().strip()
+            if not iso_txt:
+                self._append_log("Select a disc image first.")
+                return
+            self._save_opts()
+            self._cancel.clear()
+            opts = metro_pipeline.PipelineOptions(
+                iso=Path(os.path.expanduser(iso_txt)),
+                data_dir=self._current_data(),
+                edition=metro_edition.DEFAULT,
+                jobs=self.jobs,
+            )
+
+            def worker() -> None:
+                try:
+                    pipe = metro_pipeline.Pipeline(
+                        opts,
+                        log=lambda m: GLib.idle_add(self._append_log, m),
+                        progress=lambda f, s: GLib.idle_add(self._set_progress, f, s),
+                        cancelled=self._cancel.is_set,
+                    )
+                    exe = pipe.run()
+                    GLib.idle_add(self._append_log, f"Ready: {exe}")
+                except Exception as e:
+                    GLib.idle_add(self._append_log, f"ERROR: {e}")
+                finally:
+                    GLib.idle_add(self._refresh_buttons)
+
+            self._worker = threading.Thread(target=worker, daemon=True)
+            self._worker.start()
+            self._refresh_buttons()
+
+        def _set_progress(self, frac: float, text: str) -> None:
+            self.pbar.set_fraction(max(0.0, min(1.0, frac)))
+            self.pbar.set_text(text)
+
+        def _on_play(self, *_) -> None:
+            self._save_opts()
+            cmd = metro_config.build_run_cmd(self._current_data(), self.cfg)
+            env = metro_config.build_run_env(self.cfg)
+            self._append_log("$ " + " ".join(cmd))
+            subprocess.Popen(cmd, env=env)
+
+    win = MetroWindow()
+    win.connect("destroy", Gtk.main_quit)
+    win.show_all()
+    Gtk.main()
+    return 0

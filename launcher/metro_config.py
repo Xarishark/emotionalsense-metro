@@ -1,0 +1,145 @@
+"""Launcher configuration (`launcher.json`) and host invocation helpers.
+
+Only exposes options currently supported by `game/host.c`:
+  renderer, scale, internal_scale, fullscreen, fps, verbose, perf, trace_audio, edition.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+from pathlib import Path
+from typing import Mapping, Optional
+
+import metro_edition
+import metro_env
+
+GAME_BIN = "emotionalsense-metro.exe" if sys.platform.startswith("win") else "emotionalsense-metro"
+
+RENDERER_VALUES = ("auto", "vulkan", "software", "null")
+FULLSCREEN_VALUES = ("auto", "1", "0")
+
+CONFIG_DEFAULTS: dict = {
+    "edition": metro_edition.DEFAULT,
+    "renderer": "auto",       # auto (vulkan with software fallback), vulkan, software, null
+    "scale": 0,               # window scale: 0 = auto, 1..8
+    "internal_scale": 1,      # internal render scale: 1..8
+    "fullscreen": "auto",     # auto (remembered by game), 1 (fullscreen), 0 (window)
+    "fps": 0,                 # 0 = default (60), >0 = custom limit
+    "verbose": False,         # --verbose / EMOTIONALSENSE_METRO_LOG=1
+    "perf": False,            # EMOTIONALSENSE_METRO_PERF=1
+    "trace_audio": False,     # EMOTIONALSENSE_METRO_TRACE_AUDIO=1
+}
+
+
+def default_data_dir() -> Path:
+    env = os.environ.get("EMOTIONALSENSE_METRO_DATA", "").strip()
+    if env:
+        return Path(os.path.expanduser(env))
+    if sys.platform.startswith("win"):
+        base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+        return Path(base) / "emotionalsense-metro"
+    xdg = os.environ.get("XDG_DATA_HOME", "").strip()
+    if xdg:
+        return Path(os.path.expanduser(xdg)) / "emotionalsense-metro"
+    return Path.home() / ".local" / "share" / "emotionalsense-metro"
+
+
+def validate_config(raw: Mapping) -> dict:
+    """Return a normalized config dict containing only known valid values."""
+    cfg = dict(CONFIG_DEFAULTS)
+    if "edition" in raw and str(raw["edition"]) in metro_edition.EDITIONS:
+        cfg["edition"] = str(raw["edition"])
+    if "renderer" in raw and str(raw["renderer"]) in RENDERER_VALUES:
+        cfg["renderer"] = str(raw["renderer"])
+    if "scale" in raw:
+        try:
+            v = int(raw["scale"])
+            if 0 <= v <= 8:
+                cfg["scale"] = v
+        except (TypeError, ValueError):
+            pass
+    if "internal_scale" in raw:
+        try:
+            v = int(raw["internal_scale"])
+            if 1 <= v <= 8:
+                cfg["internal_scale"] = v
+        except (TypeError, ValueError):
+            pass
+    if "fullscreen" in raw:
+        v = str(raw["fullscreen"]).lower()
+        if v in ("window", "false"):
+            v = "0"
+        elif v in ("fullscreen", "true"):
+            v = "1"
+        if v in FULLSCREEN_VALUES:
+            cfg["fullscreen"] = v
+    if "fps" in raw:
+        try:
+            v = int(raw["fps"])
+            if v >= 0:
+                cfg["fps"] = v
+        except (TypeError, ValueError):
+            pass
+    for bkey in ("verbose", "perf", "trace_audio"):
+        if bkey in raw:
+            cfg[bkey] = bool(raw[bkey])
+    return cfg
+
+
+def load_config(data_dir: Path) -> dict:
+    path = Path(data_dir) / "launcher.json"
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(raw, dict):
+            return validate_config(raw)
+    except (OSError, ValueError):
+        pass
+    return dict(CONFIG_DEFAULTS)
+
+
+def save_config(data_dir: Path, cfg: Mapping) -> Path:
+    norm = validate_config(cfg)
+    path = Path(data_dir) / "launcher.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(norm, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return path
+
+
+def game_binary(data_dir: Path, edition: str = metro_edition.DEFAULT) -> Path:
+    return metro_edition.edition_dir(Path(data_dir), edition) / "game" / GAME_BIN
+
+
+def build_run_cmd(data_dir: Path, cfg: Mapping, extra_args: Optional[list[str]] = None) -> list[str]:
+    norm = validate_config(cfg)
+    edata = metro_edition.edition_dir(Path(data_dir), norm["edition"])
+    exe = game_binary(Path(data_dir), norm["edition"])
+    cmd = [str(exe), "--data", str(edata), "--edition", norm["edition"]]
+    if norm["renderer"] != "auto":
+        cmd += ["--renderer", norm["renderer"]]
+    if norm["scale"] > 0:
+        cmd += ["--scale", str(norm["scale"])]
+    if norm["internal_scale"] > 1:
+        cmd += ["--internal-scale", str(norm["internal_scale"])]
+    if norm["fullscreen"] != "auto":
+        cmd += ["--fullscreen", norm["fullscreen"]]
+    if norm["fps"] > 0:
+        cmd += ["--fps", str(norm["fps"])]
+    if norm["verbose"]:
+        cmd.append("--verbose")
+    if extra_args:
+        cmd.extend(extra_args)
+    return cmd
+
+
+def build_run_env(cfg: Mapping, base: Optional[Mapping[str, str]] = None) -> dict[str, str]:
+    norm = validate_config(cfg)
+    env = metro_env.game_env(base)
+    if norm["verbose"]:
+        env["EMOTIONALSENSE_METRO_LOG"] = "1"
+    if norm["perf"]:
+        env["EMOTIONALSENSE_METRO_PERF"] = "1"
+    if norm["trace_audio"]:
+        env["EMOTIONALSENSE_METRO_TRACE_AUDIO"] = "1"
+    return env
