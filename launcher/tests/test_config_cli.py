@@ -1,0 +1,104 @@
+"""Tests for metro_config (`launcher.json`), env sanitization, and CLI."""
+
+from __future__ import annotations
+
+import io
+import json
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+
+LAUNCHER_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(LAUNCHER_DIR))
+
+import metro_config  # noqa: E402
+import metro_env  # noqa: E402
+import metro_launcher  # noqa: E402
+import metro_pipeline  # noqa: E402
+from test_cso_iso import build_sfo, build_synthetic_iso  # noqa: E402
+
+
+class TestConfigAndCli(unittest.TestCase):
+    def test_save_and_load_launcher_json(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            metro_config.save_config(
+                d,
+                {
+                    "renderer": "vulkan",
+                    "internal_scale": 3,
+                    "scale": 2,
+                    "fullscreen": "1",
+                    "verbose": True,
+                    "perf": True,
+                    "unknown_option": "ignored",
+                },
+            )
+            loaded = metro_config.load_config(d)
+            self.assertEqual(loaded["renderer"], "vulkan")
+            self.assertEqual(loaded["internal_scale"], 3)
+            self.assertEqual(loaded["scale"], 2)
+            self.assertEqual(loaded["fullscreen"], "1")
+            self.assertTrue(loaded["verbose"])
+            self.assertTrue(loaded["perf"])
+            self.assertNotIn("unknown_option", loaded)
+
+    def test_build_run_cmd_and_env(self):
+        cfg = {
+            "edition": "ce_kr",
+            "renderer": "vulkan",
+            "scale": 2,
+            "internal_scale": 4,
+            "fullscreen": "0",
+            "fps": 60,
+            "verbose": True,
+            "perf": True,
+            "trace_audio": True,
+        }
+        cmd = metro_config.build_run_cmd(Path("/tmp/metro-data"), cfg, ["--frames", "300"])
+        self.assertIn("--renderer", cmd)
+        self.assertIn("vulkan", cmd)
+        self.assertIn("--internal-scale", cmd)
+        self.assertIn("4", cmd)
+        self.assertIn("--verbose", cmd)
+        self.assertEqual(cmd[-2:], ["--frames", "300"])
+
+        env = metro_config.build_run_env(cfg, {"LD_LIBRARY_PATH": "/opt/steam-runtime/lib:/usr/lib"})
+        self.assertEqual(env["EMOTIONALSENSE_METRO_LOG"], "1")
+        self.assertEqual(env["EMOTIONALSENSE_METRO_PERF"], "1")
+        self.assertEqual(env["EMOTIONALSENSE_METRO_TRACE_AUDIO"], "1")
+        self.assertEqual(env["LD_LIBRARY_PATH"], "/usr/lib")
+
+    def test_game_env_strips_steam_overlay(self):
+        env = metro_env.game_env({"LD_PRELOAD": "/usr/lib/gameoverlayrenderer.so /usr/lib/other.so"})
+        self.assertEqual(env["LD_PRELOAD"], "/usr/lib/other.so")
+
+    def test_refuse_psp_files_target(self):
+        with self.assertRaises(metro_pipeline.PipelineError):
+            metro_pipeline.refuse_forbidden_data(Path("/tmp/project/psp-files/out"))
+
+    def test_cli_status_and_check_iso(self):
+        sfo_raw = build_sfo({"DISC_ID": "ULKS46190", "DISC_VERSION": "1.04", "TITLE": "CE CLI"})
+        iso_raw = build_synthetic_iso(sfo_raw, b"FAKE")
+        with tempfile.TemporaryDirectory() as td:
+            iso_path = Path(td) / "disc.iso"
+            iso_path.write_bytes(iso_raw)
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = metro_launcher.main(["--check-iso", str(iso_path)])
+            self.assertEqual(rc, 0)
+            self.assertIn("EDITION: ce_kr", buf.getvalue())
+
+            buf2 = io.StringIO()
+            with redirect_stdout(buf2):
+                rc2 = metro_launcher.main(["--status", "--data", td])
+            self.assertEqual(rc2, 0)
+            st = json.loads(buf2.getvalue())
+            self.assertEqual(st["edition"], "ce_kr")
+            self.assertFalse(st["prepared"])
+
+
+if __name__ == "__main__":
+    unittest.main()
