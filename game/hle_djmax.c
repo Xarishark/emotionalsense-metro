@@ -15,6 +15,7 @@
 #include "edition.h"
 #include "at3_dec.h"
 #include "avc_dec.h"
+#include "font_bitmap.h"
 
 #include <pthread.h>
 #include <stdio.h>
@@ -412,7 +413,10 @@ static void hle_NetAdhocctlGetState(void) {
     psp_ret(SCE_KERNEL_ERROR_OK);
 }
 
-/* ---- sceLibFont (minimal bring-up implementation) ------------------------ */
+/* ---- sceLibFont (clean-room bitmap rasterizer) --------------------------- */
+
+#define METRO_FONT_W  8u
+#define METRO_FONT_H  12u
 
 static int font_trace(void) {
     static int t = -1;
@@ -449,9 +453,34 @@ static void hle_FontGetFontInfo(void) {
             memset(p, 0, 264);
             psp_mem_note_write(info, 264);
         }
-        /* Minimal sane metrics: maxGlyphWidth=16, maxGlyphHeight=16 (at offsets 0x20, 0x22) */
-        psp_write16(info + 0x20, 16);
-        psp_write16(info + 0x22, 16);
+        /* SceFontInfo: 26.6 fixed-point integer metrics at +0x00..+0x24,
+         * matching PSP libfont layout (maxGlyphBaseYI at +0x14 sets baseline). */
+        psp_write32(info + 0x00, METRO_FONT_W << 6);  /* maxGlyphWidthI */
+        psp_write32(info + 0x04, METRO_FONT_H << 6);  /* maxGlyphHeightI */
+        psp_write32(info + 0x08, METRO_FONT_H << 6);  /* maxGlyphAscenderI */
+        psp_write32(info + 0x0C, 0);                  /* maxGlyphDescenderI */
+        psp_write32(info + 0x10, 0);                  /* maxGlyphLeftXI */
+        psp_write32(info + 0x14, METRO_FONT_H << 6);  /* maxGlyphBaseYI */
+        psp_write32(info + 0x18, 0);                  /* minGlyphCenterXI */
+        psp_write32(info + 0x1C, METRO_FONT_H << 6);  /* maxGlyphTopYI */
+        psp_write32(info + 0x20, METRO_FONT_W << 6);  /* maxGlyphAdvanceXI */
+        psp_write32(info + 0x24, METRO_FONT_H << 6);  /* maxGlyphAdvanceYI */
+        /* Float metrics at +0x28..+0x4C and pixel u16 dimensions at +0x50..+0x56. */
+        float fw = (float)METRO_FONT_W, fh = (float)METRO_FONT_H;
+        uint32_t uw, uh;
+        memcpy(&uw, &fw, 4);
+        memcpy(&uh, &fh, 4);
+        psp_write32(info + 0x28, uw);                 /* maxGlyphWidthF */
+        psp_write32(info + 0x2C, uh);                 /* maxGlyphHeightF */
+        psp_write32(info + 0x30, uh);                 /* maxGlyphAscenderF */
+        psp_write32(info + 0x3C, uh);                 /* maxGlyphBaseYF */
+        psp_write32(info + 0x44, uh);                 /* maxGlyphTopYF */
+        psp_write32(info + 0x48, uw);                 /* maxGlyphAdvanceXF */
+        psp_write32(info + 0x4C, uh);                 /* maxGlyphAdvanceYF */
+        psp_write16(info + 0x50, (uint16_t)METRO_FONT_W);
+        psp_write16(info + 0x52, (uint16_t)METRO_FONT_H);
+        psp_write16(info + 0x54, (uint16_t)METRO_FONT_W);
+        psp_write16(info + 0x56, (uint16_t)METRO_FONT_H);
     }
     if (font_trace()) psp_log("font: sceFontGetFontInfo\n");
     psp_ret(SCE_KERNEL_ERROR_OK);
@@ -460,36 +489,120 @@ static void hle_FontGetFontInfo(void) {
 static void hle_FontGetCharInfo(void) {
     uint32_t ch = psp_arg(1);
     uint32_t info = psp_arg(2);
+    uint32_t adv = (ch == 0x20u) ? 6u : METRO_FONT_W;
     if (info) {
         void *p = psp_mem_ptr(info, 60);
         if (p) {
             memset(p, 0, 60);
             psp_mem_note_write(info, 60);
         }
-        psp_write32(info + 0,  8);        /* bitmapWidth */
-        psp_write32(info + 4,  12);       /* bitmapHeight */
-        psp_write32(info + 8,  0);        /* bitmapLeft */
-        psp_write32(info + 12, 12);       /* bitmapTop */
-        psp_write32(info + 16, 8 << 6);   /* sfp26Width */
-        psp_write32(info + 20, 12 << 6);  /* sfp26Height */
-        psp_write32(info + 24, 12 << 6);  /* sfp26Ascender */
-        psp_write32(info + 28, 0);        /* sfp26Descender */
-        psp_write32(info + 32, 0);        /* sfp26BearingHX */
-        psp_write32(info + 36, 12 << 6);  /* sfp26BearingHY */
-        psp_write32(info + 40, 0);        /* sfp26BearingVX */
-        psp_write32(info + 44, 0);        /* sfp26BearingVY */
-        psp_write32(info + 48, 8 << 6);   /* sfp26AdvanceH */
-        psp_write32(info + 52, 12 << 6);  /* sfp26AdvanceV */
+        psp_write32(info + 0,  METRO_FONT_W);      /* bitmapWidth */
+        psp_write32(info + 4,  METRO_FONT_H);      /* bitmapHeight */
+        psp_write32(info + 8,  0);                 /* bitmapLeft */
+        psp_write32(info + 12, METRO_FONT_H);      /* bitmapTop */
+        psp_write32(info + 16, adv << 6);          /* sfp26Width */
+        psp_write32(info + 20, METRO_FONT_H << 6); /* sfp26Height */
+        psp_write32(info + 24, METRO_FONT_H << 6); /* sfp26Ascender */
+        psp_write32(info + 28, 0);                 /* sfp26Descender */
+        psp_write32(info + 32, 0);                 /* sfp26BearingHX */
+        psp_write32(info + 36, METRO_FONT_H << 6); /* sfp26BearingHY */
+        psp_write32(info + 40, 0);                 /* sfp26BearingVX */
+        psp_write32(info + 44, 0);                 /* sfp26BearingVY */
+        psp_write32(info + 48, adv << 6);          /* sfp26AdvanceH */
+        psp_write32(info + 52, METRO_FONT_H << 6); /* sfp26AdvanceV */
     }
     if (font_trace()) psp_log("font: sceFontGetCharInfo ch=0x%X\n", ch);
     psp_ret(SCE_KERNEL_ERROR_OK);
 }
 
 static void hle_FontGetCharGlyphImage(void) {
+    uint32_t ch = psp_arg(1) & 0xFFFFu;
+    uint32_t glyph_ptr = psp_arg(2);
+    if (!glyph_ptr) { psp_ret(SCE_KERNEL_ERROR_OK); return; }
+
+    uint32_t fmt          = psp_read32(glyph_ptr + 0);
+    int32_t  x0           = (int32_t)psp_read32(glyph_ptr + 4) >> 6;
+    int32_t  y0           = (int32_t)psp_read32(glyph_ptr + 8) >> 6;
+    uint32_t buf_w        = psp_read16(glyph_ptr + 12);
+    uint32_t buf_h        = psp_read16(glyph_ptr + 14);
+    uint32_t bytes_per_ln = psp_read16(glyph_ptr + 16);
+    uint32_t buf_addr     = psp_read32(glyph_ptr + 20);
+
     if (font_trace()) {
         static int c;
-        if (c++ < 16) psp_log("font: sceFontGetCharGlyphImage ch=0x%X\n", psp_arg(1));
+        if (c++ < 24)
+            psp_log("font: sceFontGetCharGlyphImage ch=0x%X fmt=%u pos=(%d,%d) buf=%ux%u bpl=%u ptr=0x%08X\n",
+                    ch, fmt, x0, y0, buf_w, buf_h, bytes_per_ln, buf_addr);
     }
+
+    if (!buf_addr || !buf_w || !buf_h || !bytes_per_ln) {
+        psp_ret(SCE_KERNEL_ERROR_OK);
+        return;
+    }
+
+    /* Map Unicode/ASCII codepoint to clean-room 8x8 glyph; fullwidth ASCII (FF01..FF5E) folds to ASCII. */
+    const uint8_t *rows = metro_font_fallback;
+    if (ch >= 0x20u && ch <= 0x7Eu) {
+        rows = metro_font_8x8[ch - 0x20u];
+    } else if (ch >= 0xFF01u && ch <= 0xFF5Eu) {
+        rows = metro_font_8x8[(ch - 0xFF01u) + 1u];
+    } else if (ch == 0x3000u || ch == 0x00A0u || ch < 0x20u) {
+        rows = metro_font_8x8[0]; /* whitespace / control -> blank */
+    }
+
+    uint32_t total_bytes = buf_h * bytes_per_ln;
+    uint8_t *dst = (uint8_t *)psp_mem_ptr(buf_addr, total_bytes);
+    if (!dst) {
+        psp_ret(SCE_KERNEL_ERROR_OK);
+        return;
+    }
+
+    /* Scale 8x8 glyph vertically into METRO_FONT_H (12) rows, keeping 1:1 horizontal crispness. */
+    for (uint32_t gy = 0; gy < METRO_FONT_H; gy++) {
+        int32_t py = y0 + (int32_t)gy;
+        if (py < 0 || (uint32_t)py >= buf_h) continue;
+        uint8_t bits = rows[(gy * 8u) / METRO_FONT_H];
+        if (!bits) continue;
+        uint8_t *line = dst + (uint32_t)py * bytes_per_ln;
+        for (uint32_t gx = 0; gx < METRO_FONT_W; gx++) {
+            if (!(bits & (0x80u >> gx))) continue;
+            int32_t px = x0 + (int32_t)gx;
+            if (px < 0 || (uint32_t)px >= buf_w) continue;
+            uint32_t ux = (uint32_t)px;
+            switch (fmt) {
+            case 0: /* PSP_FONT_PIXELFORMAT_4: even pixel in low nibble, odd in high nibble */
+                if ((ux >> 1) < bytes_per_ln)
+                    line[ux >> 1] |= (ux & 1u) ? 0xF0u : 0x0Fu;
+                break;
+            case 1: /* PSP_FONT_PIXELFORMAT_4_REV: even pixel in high nibble, odd in low nibble */
+                if ((ux >> 1) < bytes_per_ln)
+                    line[ux >> 1] |= (ux & 1u) ? 0x0Fu : 0xF0u;
+                break;
+            case 2: /* PSP_FONT_PIXELFORMAT_8 */
+                if (ux < bytes_per_ln)
+                    line[ux] = 0xFFu;
+                break;
+            case 3: /* PSP_FONT_PIXELFORMAT_24 */
+                if (ux * 3u + 2u < bytes_per_ln) {
+                    line[ux * 3u + 0u] = 0xFFu;
+                    line[ux * 3u + 1u] = 0xFFu;
+                    line[ux * 3u + 2u] = 0xFFu;
+                }
+                break;
+            case 4: /* PSP_FONT_PIXELFORMAT_32 */
+                if (ux * 4u + 3u < bytes_per_ln) {
+                    line[ux * 4u + 0u] = 0xFFu;
+                    line[ux * 4u + 1u] = 0xFFu;
+                    line[ux * 4u + 2u] = 0xFFu;
+                    line[ux * 4u + 3u] = 0xFFu;
+                }
+                break;
+            default:
+                break;
+            }
+        }
+    }
+    psp_mem_note_write(buf_addr, total_bytes);
     psp_ret(SCE_KERNEL_ERROR_OK);
 }
 
