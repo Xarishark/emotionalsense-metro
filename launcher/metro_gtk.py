@@ -238,6 +238,21 @@ def run_gtk(data_dir: Path, initial_iso: Optional[Path] = None, jobs: Optional[i
             opt.attach(tm_lbl, 2, 7, 1, 1)
             opt.attach(self.texmodel_cb, 3, 7, 1, 1)
 
+            ab_lbl = Gtk.Label(label="Audio buf:", xalign=0)
+            self.audiobuf_cb = Gtk.ComboBoxText()
+            for v in metro_config.AUDIO_BUF_VALUES:
+                self.audiobuf_cb.append(v, v)
+            cur_ab = str(self.cfg.get("audio_buf", "auto"))
+            if cur_ab not in metro_config.AUDIO_BUF_VALUES:
+                self.audiobuf_cb.append(cur_ab, cur_ab)
+            self.audiobuf_cb.set_active_id(cur_ab)
+            self.audiobuf_cb.connect("changed", self._save_opts)
+            ab_tip = "Audio prefill/device buffer: auto (32 ms, 512 samples on desktop), low (16 ms), normal (32 ms), high (40 ms), or 5..100 ms. Lower reduces latency; raise if crackling."
+            ab_lbl.set_tooltip_text(ab_tip)
+            self.audiobuf_cb.set_tooltip_text(ab_tip)
+            opt.attach(ab_lbl, 0, 8, 1, 1)
+            opt.attach(self.audiobuf_cb, 1, 8, 1, 1)
+
             # Action buttons
             bar = Gtk.Box(spacing=8)
             root.pack_start(bar, False, False, 0)
@@ -311,6 +326,7 @@ def run_gtk(data_dir: Path, initial_iso: Optional[Path] = None, jobs: Optional[i
                 "tex_pack": self.texpack_cb.get_active_id() or "off",
                 "tex_filter": self.texfilter_cb.get_active_id() or "off",
                 "tex_model": self.texmodel_cb.get_active_id() or "avideo4",
+                "audio_buf": self.audiobuf_cb.get_active_id() or "auto",
             })
             try:
                 metro_config.save_config(self._current_data(), self.cfg)

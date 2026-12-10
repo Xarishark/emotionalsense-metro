@@ -193,6 +193,26 @@ class TestConfigAndCli(unittest.TestCase):
         merged = metro_launcher._apply_cli_overrides(dict(metro_config.CONFIG_DEFAULTS), args)
         self.assertEqual((merged["tex_pack"], merged["tex_filter"], merged["tex_model"]), ("on", "lanczos", "dat2"))
 
+    def test_audio_buf_option(self):
+        self.assertEqual(metro_config.CONFIG_DEFAULTS["audio_buf"], "auto")
+        self.assertTrue(metro_config.is_valid_audio_buf("low"))
+        self.assertTrue(metro_config.is_valid_audio_buf("24"))
+        self.assertFalse(metro_config.is_valid_audio_buf("2"))
+        self.assertFalse(metro_config.is_valid_audio_buf("bad"))
+
+        cfg = metro_config.validate_config({"audio_buf": "low"})
+        self.assertEqual(cfg["audio_buf"], "low")
+        self.assertEqual(metro_config.validate_config({"audio_buf": "bad"})["audio_buf"], "auto")
+
+        cmd = metro_config.build_run_cmd(Path("/tmp/m"), cfg)
+        self.assertEqual(cmd[cmd.index("--audio-buf") + 1], "low")
+        env = metro_config.build_run_env(cfg, {})
+        self.assertEqual(env["EMOTIONALSENSE_METRO_AUDIO_BUF"], "low")
+
+        args = metro_launcher.build_parser().parse_args(["--audio-buf", "20"])
+        merged = metro_launcher._apply_cli_overrides(dict(metro_config.CONFIG_DEFAULTS), args)
+        self.assertEqual(merged["audio_buf"], "20")
+
     def test_game_env_strips_steam_overlay(self):
         env = metro_env.game_env({"LD_PRELOAD": "/usr/lib/gameoverlayrenderer.so /usr/lib/other.so"})
         self.assertEqual(env["LD_PRELOAD"], "/usr/lib/other.so")

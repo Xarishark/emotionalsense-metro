@@ -267,6 +267,7 @@ int main(int argc, char **argv) {
     const char *tex_pack_arg = getenv("EMOTIONALSENSE_METRO_TEX_PACK");
     const char *tex_dump_arg = getenv("EMOTIONALSENSE_METRO_TEX_DUMP");
     const char *tex_filter_arg = getenv("EMOTIONALSENSE_METRO_TEX_FILTER");
+    const char *audio_buf_arg = getenv("EMOTIONALSENSE_METRO_AUDIO_BUF");
     int verbose_flag = 0;
     int scale = 0, max_frames = 0, target_fps = -1, internal_scale = 0;
     if (internal_env && *internal_env) internal_scale = atoi(internal_env);
@@ -298,6 +299,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--tex-pack") && i + 1 < argc)       tex_pack_arg = argv[++i];
         else if (!strcmp(argv[i], "--tex-dump") && i + 1 < argc)       tex_dump_arg = argv[++i];
         else if (!strcmp(argv[i], "--tex-filter") && i + 1 < argc)     tex_filter_arg = argv[++i];
+        else if (!strcmp(argv[i], "--audio-buf") && i + 1 < argc)      audio_buf_arg = argv[++i];
         else if (!strcmp(argv[i], "--verbose") || !strcmp(argv[i], "-v")) { psp_log_enable(1); verbose_flag = 1; }
         else if (!strcmp(argv[i], "--version") || !strcmp(argv[i], "-V")) {
             printf("emotionalsense-metro %s (edition %s, psprecomp %s)\n",
@@ -311,7 +313,8 @@ int main(int argc, char **argv) {
                    "[--score original|respect] [--unlock-all on|off] "
                    "[--buttons playstation|xbox|nintendo|keyboard] [--confirm original|cross] "
                    "[--high-fps auto|off|on|75|90|120|144|...] "
-                   "[--tex-pack off|on|dir] [--tex-dump dir] [--tex-filter off|lanczos] [--verbose] [--version]\n",
+                   "[--tex-pack off|on|dir] [--tex-dump dir] [--tex-filter off|lanczos] "
+                   "[--audio-buf auto|low|normal|high|ms] [--verbose] [--version]\n",
                    argv[0], METRO_EDITION_KEY);
             return 0;
         }
@@ -326,6 +329,7 @@ int main(int argc, char **argv) {
     int hfps_mode = -1, hfps_rate = 0; /* default: auto */
     int tex_filter = 0;
     static char tex_pack_val[1024] = "off";
+    static char audio_buf_val[32] = "auto";
     {
         char jval[1024];
         metro_speed_respect = 0;
@@ -347,6 +351,9 @@ int main(int argc, char **argv) {
             snprintf(tex_pack_val, sizeof tex_pack_val, "%s", jval);
         }
         if (es_json_get(data, "tex_filter", jval, (int)sizeof jval)) parse_tex_filter(jval, "launcher.json:tex_filter", &tex_filter);
+        if (es_json_get(data, "audio_buf", jval, (int)sizeof jval) && jval[0]) {
+            snprintf(audio_buf_val, sizeof audio_buf_val, "%s", jval);
+        }
         parse_mode_respect(speed_arg, "--speed", &metro_speed_respect);
         parse_mode_respect(fever_arg, "--fever", &metro_fever_respect);
         parse_mode_respect(score_arg, "--score", &metro_score_respect);
@@ -360,7 +367,11 @@ int main(int argc, char **argv) {
             snprintf(tex_pack_val, sizeof tex_pack_val, "%s", tex_pack_arg);
         }
         parse_tex_filter(tex_filter_arg, "--tex-filter", &tex_filter);
+        if (audio_buf_arg && *audio_buf_arg) {
+            snprintf(audio_buf_val, sizeof audio_buf_val, "%s", audio_buf_arg);
+        }
     }
+    host_setenv_if_unset("EMOTIONALSENSE_AUDIO_BUF_MS", audio_buf_val);
     psp_render_tex_upscale = tex_filter;
     if (tex_dump_arg && *tex_dump_arg) {
         host_mkdir(tex_dump_arg);
@@ -487,7 +498,7 @@ int main(int argc, char **argv) {
     }
 
     psp_out("render: %s, internal scale %d\n", psp_render_current()->name, psp_render_scale);
-    psp_out("options: speed=%s fever=%s score=%s unlock_all=%s buttons=%s confirm=%s high_fps=%s tex_pack=%s tex_filter=%s\n",
+    psp_out("options: speed=%s fever=%s score=%s unlock_all=%s buttons=%s confirm=%s high_fps=%s tex_pack=%s tex_filter=%s audio_buf=%s\n",
             metro_speed_respect ? "respect" : "original",
             metro_fever_respect ? "respect" : "original",
             metro_score_respect ? "respect" : "original",
@@ -496,7 +507,8 @@ int main(int argc, char **argv) {
             metro_confirm_cross ? "cross" : "original",
             psp_render_high_fps > 0 ? "on" : "off",
             (!strcmp(tex_pack_val, "off") || !strcmp(tex_pack_val, "0")) ? "off" : tex_pack_val,
-            psp_render_tex_upscale ? "lanczos" : "off");
+            psp_render_tex_upscale ? "lanczos" : "off",
+            audio_buf_val);
     psp_out("module: 0x%08X..0x%08X, entry 0x%08X, gp 0x%08X, %d ctors\n",
             m.base, m.mem_end, m.entry, m.gp, m.nctors);
 

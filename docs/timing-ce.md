@@ -24,6 +24,6 @@ Teste determinístico em *Flea* 2B (`3.0x`, `14` notas iniciais pressionadas exa
 - A diferença de `6 ticks` (`~15 ms`) em `vb=1277` deve-se a 1 vblank de diferença no início de `MainGame` (`vb=791` vs `vb=792`) após o carregamento assíncrono no `readThread`, sem drift durante a música.
 
 ## 3. Latência de Áudio e Input (Metro vs P3)
-- **Áudio (`psprecomp/src/hle/audio_hist.c`):** idêntico byte a byte ao P3. Com `.samples = 1024` (`23,2 ms`) no SDL e blocos BGM de `2048` frames (`46,4 ms`) + `JITTER_SAMPLES` (`8 ms`) + `MARGIN_SAMPLES` (`10 ms`), o piso de prefill é `64,4 ms` e o `queue_ms` medido em runtime fica em **`69,7–92,9 ms`** (`underruns=0`).
-- **Impacto percebido:** `69,7–92,9 ms` de atraso de áudio supera em ~2× a semijanela de `MAX 100%` (`±39,7 ms`), fazendo acertos guiados puramente pelo ouvido caírem na faixa de `MAX 70%–80%`.
+- **Áudio antes (`psprecomp/src/hle/audio_hist.c`):** com `want.samples = 1024` (`23,2 ms`) e piso `r->block + 18 ms` (`64,4 ms` para blocos BGM de `2048` frames), o `queue_ms` ficava em **`46,4–92,9 ms`** (`total ~70–116 ms`).
+- **Áudio depois (Rodada 18, `--audio-buf auto`):** no desktop, `want.samples = 512` (**`11,6 ms`**) e `prefill target = 32,0 ms` (`1411` frames, limitando o piso de bloco a `2 * g_dev_samples`) reduzem `queue_ms` em gameplay 75 Hz para **`23,2–69,7 ms`** (`34,8–58,0 ms` típico, total **`~46–70 ms`**) com **`underruns = (+0)`**. Opção `--audio-buf <auto|low|normal|high|ms>` exposta no host, CLI e GTK.
 - **Input (`psprecomp/src/window.c`, `misc.c`):** idêntico ao P3 (`SDL_PollEvent` → `sceCtrlReadBufferPositive` lido a 60 Hz, quantização normal de `0–16,7 ms`).

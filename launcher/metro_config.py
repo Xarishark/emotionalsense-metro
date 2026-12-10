@@ -28,6 +28,18 @@ HIGH_FPS_VALUES = ("auto", "off", "on", "75", "90", "120", "144", "240")
 TEX_PACK_VALUES = ("off", "on")
 TEX_FILTER_VALUES = ("off", "lanczos")
 TEX_MODEL_VALUES = ("avideo4", "dat2")
+AUDIO_BUF_VALUES = ("auto", "low", "normal", "high", "16", "24", "32", "40", "60")
+
+
+def is_valid_audio_buf(v: object) -> bool:
+    s = str(v).strip().lower()
+    if s in ("auto", "low", "normal", "high"):
+        return True
+    try:
+        ms = int(s)
+        return 5 <= ms <= 100
+    except ValueError:
+        return False
 
 
 def is_valid_high_fps(v: object) -> bool:
@@ -60,6 +72,7 @@ CONFIG_DEFAULTS: dict = {
     "tex_pack": "off",        # off | on | <custom path>
     "tex_filter": "off",      # off | lanczos (real-time 4x filter)
     "tex_model": "avideo4",   # avideo4 | dat2 (AI pack upscaler model)
+    "audio_buf": "auto",      # auto (32 ms desktop / 40 ms Android) | low | normal | high | 5..100 ms
 }
 
 
@@ -135,6 +148,8 @@ def validate_config(raw: Mapping) -> dict:
         cfg["tex_filter"] = str(raw["tex_filter"])
     if "tex_model" in raw and str(raw["tex_model"]) in TEX_MODEL_VALUES:
         cfg["tex_model"] = str(raw["tex_model"])
+    if "audio_buf" in raw and is_valid_audio_buf(raw["audio_buf"]):
+        cfg["audio_buf"] = str(raw["audio_buf"]).strip().lower()
     for bkey in ("verbose", "perf", "trace_audio"):
         if bkey in raw:
             cfg[bkey] = bool(raw[bkey])
@@ -194,6 +209,8 @@ def build_run_cmd(data_dir: Path, cfg: Mapping, extra_args: Optional[list[str]] 
         cmd += ["--tex-pack", norm["tex_pack"]]
     if norm["tex_filter"] != "off":
         cmd += ["--tex-filter", norm["tex_filter"]]
+    if norm["audio_buf"] != "auto":
+        cmd += ["--audio-buf", norm["audio_buf"]]
     if norm["verbose"]:
         cmd.append("--verbose")
     if extra_args:
@@ -219,6 +236,8 @@ def build_run_env(cfg: Mapping, base: Optional[Mapping[str, str]] = None) -> dic
         env["EMOTIONALSENSE_METRO_TEX_PACK"] = norm["tex_pack"]
     if norm["tex_filter"] != "off":
         env["EMOTIONALSENSE_METRO_TEX_FILTER"] = norm["tex_filter"]
+    if norm["audio_buf"] != "auto":
+        env["EMOTIONALSENSE_METRO_AUDIO_BUF"] = norm["audio_buf"]
     if norm["verbose"]:
         env["EMOTIONALSENSE_METRO_LOG"] = "1"
     if norm["perf"]:

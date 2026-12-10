@@ -81,6 +81,8 @@ python3 launcher/metro_launcher.py --status --data /caminho/para/dados
 
 # Executar o jogo preparado (argumentos após -- vão direto para o host)
 python3 launcher/metro_launcher.py --run --data /caminho/para/dados --renderer vulkan
+# Ajustar buffer de áudio (auto=32ms/512 frames no desktop, low=16ms, normal=32ms, high=40ms, ou 5..100 ms)
+python3 launcher/metro_launcher.py --run --data /caminho/para/dados --audio-buf auto
 ```
 
 ---

@@ -73,6 +73,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="Real-time 4x texture filter (default: off; Vulkan only)")
     p.add_argument("--tex-model", choices=metro_config.TEX_MODEL_VALUES, default=None,
                    help="AI upscaler model for --process-texqueue (default: avideo4)")
+    p.add_argument("--audio-buf", default=None,
+                   help="Audio prefill/device buffer: auto (32 ms), low (16 ms), normal, high (40 ms), or 5..100 ms")
     p.add_argument("--process-texqueue", action="store_true",
                    help="Upscale pending textures from <data>/texqueue/ into <data>/texpack/")
     p.add_argument("--version", "-V", action="store_true", help="Print launcher version")
@@ -91,7 +93,7 @@ def _apply_cli_overrides(cfg: dict, args: argparse.Namespace) -> dict:
     merged["edition"] = args.edition
     for key in ("renderer", "scale", "internal_scale", "fullscreen", "fps", "verbose", "perf", "trace_audio",
                 *metro_config.RESPECT_KEYS, "unlock_all", "buttons", "confirm", "high_fps",
-                "tex_pack", "tex_filter", "tex_model"):
+                "tex_pack", "tex_filter", "tex_model", "audio_buf"):
         val = getattr(args, key)
         if val is not None:
             merged[key] = val
