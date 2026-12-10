@@ -213,6 +213,29 @@ class TestConfigAndCli(unittest.TestCase):
         merged = metro_launcher._apply_cli_overrides(dict(metro_config.CONFIG_DEFAULTS), args)
         self.assertEqual(merged["audio_buf"], "20")
 
+    def test_audio_offset_option(self):
+        self.assertEqual(metro_config.CONFIG_DEFAULTS["audio_offset"], 0)
+        for ok in (0, 50, -50, 200, -200, "75", " -10 "):
+            self.assertIsNotNone(metro_config.valid_audio_offset(ok), ok)
+        for bad in (201, -201, "x", "1.5", None, True, ""):
+            self.assertIsNone(metro_config.valid_audio_offset(bad), bad)
+
+        cfg = metro_config.validate_config({"audio_offset": -50})
+        self.assertEqual(cfg["audio_offset"], -50)
+        self.assertEqual(metro_config.validate_config({"audio_offset": 999})["audio_offset"], 0)
+        self.assertEqual(metro_config.validate_config({"audio_offset": "bad"})["audio_offset"], 0)
+
+        cmd = metro_config.build_run_cmd(Path("/tmp/m"), cfg)
+        self.assertEqual(cmd[cmd.index("--audio-offset") + 1], "-50")
+        self.assertEqual(metro_config.build_run_env(cfg, {})["EMOTIONALSENSE_METRO_AUDIO_OFFSET"], "-50")
+        dflt = dict(metro_config.CONFIG_DEFAULTS)
+        self.assertNotIn("--audio-offset", metro_config.build_run_cmd(Path("/tmp/m"), dflt))
+        self.assertNotIn("EMOTIONALSENSE_METRO_AUDIO_OFFSET", metro_config.build_run_env(dflt, {}))
+
+        args = metro_launcher.build_parser().parse_args(["--audio-offset", "40"])
+        merged = metro_launcher._apply_cli_overrides(dict(metro_config.CONFIG_DEFAULTS), args)
+        self.assertEqual(merged["audio_offset"], 40)
+
     def test_game_env_strips_steam_overlay(self):
         env = metro_env.game_env({"LD_PRELOAD": "/usr/lib/gameoverlayrenderer.so /usr/lib/other.so"})
         self.assertEqual(env["LD_PRELOAD"], "/usr/lib/other.so")

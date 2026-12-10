@@ -253,6 +253,16 @@ def run_gtk(data_dir: Path, initial_iso: Optional[Path] = None, jobs: Optional[i
             opt.attach(ab_lbl, 0, 8, 1, 1)
             opt.attach(self.audiobuf_cb, 1, 8, 1, 1)
 
+            ao_lbl = Gtk.Label(label="Audio offset (ms):", xalign=0)
+            self.audiooff_sp = Gtk.SpinButton.new_with_range(*metro_config.AUDIO_OFFSET_RANGE, 1)
+            self.audiooff_sp.set_value(int(self.cfg.get("audio_offset", 0)))
+            self.audiooff_sp.connect("value-changed", self._save_opts)
+            ao_tip = "Delays the notes and the judgement against the music, in ms (-200..200, default 0). Positive when the sound reaches your ears late (notes look early), negative for the opposite. Start around the audio latency, e.g. 40-50."
+            ao_lbl.set_tooltip_text(ao_tip)
+            self.audiooff_sp.set_tooltip_text(ao_tip)
+            opt.attach(ao_lbl, 2, 8, 1, 1)
+            opt.attach(self.audiooff_sp, 3, 8, 1, 1)
+
             # Action buttons
             bar = Gtk.Box(spacing=8)
             root.pack_start(bar, False, False, 0)
@@ -327,6 +337,7 @@ def run_gtk(data_dir: Path, initial_iso: Optional[Path] = None, jobs: Optional[i
                 "tex_filter": self.texfilter_cb.get_active_id() or "off",
                 "tex_model": self.texmodel_cb.get_active_id() or "avideo4",
                 "audio_buf": self.audiobuf_cb.get_active_id() or "auto",
+                "audio_offset": self.audiooff_sp.get_value_as_int(),
             })
             try:
                 metro_config.save_config(self._current_data(), self.cfg)

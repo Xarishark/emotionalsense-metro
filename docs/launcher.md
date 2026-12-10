@@ -48,6 +48,7 @@ Apenas opções já suportadas pelo host atual são expostas na CLI e na interfa
 - `high_fps`: `auto` (padrão, liga acima de 62 Hz sem VRR), `off`, `on` ou taxa em Hz (`75`, `90`, `120`, `144`, `240`...); ver [high-fps.md](high-fps.md)
 - `tex_pack`: `off` (padrão), `on` (`<data>/texpack/`) ou caminho de pack de texturas; ver [tex-upscale.md](tex-upscale.md)
 - `tex_filter`: `off` (padrão) ou `lanczos` (filtro 4× em tempo real quando não há arquivo no pack); ver [tex-upscale.md](tex-upscale.md)
+- `audio_offset`: inteiro em ms, `-200`..`200` (padrão `0` = original); `--audio-offset` / `EMOTIONALSENSE_METRO_AUDIO_OFFSET`. Positivo atrasa notas e `Judge` em relação à música; ver [timing-ce.md](timing-ce.md) §4
 - `tex_model`: `avideo4` (padrão, BSD-3) ou `dat2` (CC BY 4.0) para processar `<data>/texqueue/` → `<data>/texpack/`
 
 ---
@@ -83,6 +84,8 @@ python3 launcher/metro_launcher.py --status --data /caminho/para/dados
 python3 launcher/metro_launcher.py --run --data /caminho/para/dados --renderer vulkan
 # Ajustar buffer de áudio (auto=32ms/512 frames no desktop, low=16ms, normal=32ms, high=40ms, ou 5..100 ms)
 python3 launcher/metro_launcher.py --run --data /caminho/para/dados --audio-buf auto
+# Atrasar as notas em 40 ms em relação à música (som chega tarde)
+python3 launcher/metro_launcher.py --run --data /caminho/para/dados --audio-offset 40
 ```
 
 ---

@@ -75,6 +75,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="AI upscaler model for --process-texqueue (default: avideo4)")
     p.add_argument("--audio-buf", default=None,
                    help="Audio prefill/device buffer: auto (32 ms), low (16 ms), normal, high (40 ms), or 5..100 ms")
+    p.add_argument("--audio-offset", type=int, default=None, metavar="MS",
+                   help="Score delay vs the music in ms, -200..200 (default 0; positive when the sound arrives late)")
     p.add_argument("--process-texqueue", action="store_true",
                    help="Upscale pending textures from <data>/texqueue/ into <data>/texpack/")
     p.add_argument("--version", "-V", action="store_true", help="Print launcher version")
@@ -93,7 +95,7 @@ def _apply_cli_overrides(cfg: dict, args: argparse.Namespace) -> dict:
     merged["edition"] = args.edition
     for key in ("renderer", "scale", "internal_scale", "fullscreen", "fps", "verbose", "perf", "trace_audio",
                 *metro_config.RESPECT_KEYS, "unlock_all", "buttons", "confirm", "high_fps",
-                "tex_pack", "tex_filter", "tex_model", "audio_buf"):
+                "tex_pack", "tex_filter", "tex_model", "audio_buf", "audio_offset"):
         val = getattr(args, key)
         if val is not None:
             merged[key] = val
