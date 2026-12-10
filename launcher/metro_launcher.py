@@ -22,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import metro_config  # noqa: E402
 import metro_edition  # noqa: E402
 import metro_pipeline  # noqa: E402
+import metro_texpack  # noqa: E402
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -66,6 +67,14 @@ def build_parser() -> argparse.ArgumentParser:
                    help="Menu confirm button outside active song (default: original)")
     p.add_argument("--high-fps", default=None,
                    help="High-FPS lane extrapolation: auto, off, on, or Hz > 60 (default: auto)")
+    p.add_argument("--tex-pack", default=None,
+                   help="Texture pack: off, on (<data>/texpack), or custom directory (default: off)")
+    p.add_argument("--tex-filter", choices=metro_config.TEX_FILTER_VALUES, default=None,
+                   help="Real-time 4x texture filter (default: off; Vulkan only)")
+    p.add_argument("--tex-model", choices=metro_config.TEX_MODEL_VALUES, default=None,
+                   help="AI upscaler model for --process-texqueue (default: avideo4)")
+    p.add_argument("--process-texqueue", action="store_true",
+                   help="Upscale pending textures from <data>/texqueue/ into <data>/texpack/")
     p.add_argument("--version", "-V", action="store_true", help="Print launcher version")
     return p
 
@@ -81,7 +90,8 @@ def _apply_cli_overrides(cfg: dict, args: argparse.Namespace) -> dict:
     merged = dict(cfg)
     merged["edition"] = args.edition
     for key in ("renderer", "scale", "internal_scale", "fullscreen", "fps", "verbose", "perf", "trace_audio",
-                *metro_config.RESPECT_KEYS, "unlock_all", "buttons", "confirm", "high_fps"):
+                *metro_config.RESPECT_KEYS, "unlock_all", "buttons", "confirm", "high_fps",
+                "tex_pack", "tex_filter", "tex_model"):
         val = getattr(args, key)
         if val is not None:
             merged[key] = val
@@ -129,6 +139,22 @@ def main(argv: Optional[list[str]] = None) -> int:
                 pass
         print(json.dumps(info, indent=2, sort_keys=True))
         return 0
+
+    if args.process_texqueue:
+        cfg = _apply_cli_overrides(metro_config.load_config(data_dir), args)
+        edata = metro_edition.edition_dir(data_dir, args.edition)
+        try:
+            res = metro_texpack.process_queue(
+                edata / "texqueue",
+                edata / "texpack",
+                model=cfg["tex_model"],
+                progress_cb=lambda d, t, k: print(f"[{d}/{t}] {k}", flush=True),
+            )
+            print(json.dumps(res))
+            return 0
+        except Exception as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 1
 
     if args.prepare:
         if args.iso is None:

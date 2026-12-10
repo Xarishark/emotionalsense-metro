@@ -72,6 +72,10 @@ static void bridge_psprecomp_env(void) {
         { "EMOTIONALSENSE_METRO_PERF",        "EMOTIONALSENSE_PERF"        },
         { "EMOTIONALSENSE_METRO_TRACE_AUDIO", "EMOTIONALSENSE_TRACE_AUDIO" },
         { "EMOTIONALSENSE_METRO_HIGH_FPS_RATE", "EMOTIONALSENSE_HIGH_FPS_RATE" },
+        { "EMOTIONALSENSE_METRO_TEX_DUMP",      "EMOTIONALSENSE_TEX_DUMP"      },
+        { "EMOTIONALSENSE_METRO_TEX_QUEUE",     "EMOTIONALSENSE_TEX_QUEUE"     },
+        { "EMOTIONALSENSE_METRO_TEX_PACK_MAX",  "EMOTIONALSENSE_TEX_PACK_MAX"  },
+        { "EMOTIONALSENSE_METRO_TEX_TRACE",     "EMOTIONALSENSE_TEX_TRACE"     },
         { "EMOTIONALSENSE_METRO_TRACE_FPS",   "EMOTIONALSENSE_TRACE_FPS"   },
         { "EMOTIONALSENSE_METRO_TRACE_SAVE",  "EMOTIONALSENSE_TRACE_SAVE"  },
         { "EMOTIONALSENSE_METRO_DEBUG_FB",    "EMOTIONALSENSE_DEBUG_FB"    },
@@ -235,6 +239,14 @@ static int parse_confirm_mode(const char *v, const char *opt_name, int *out) {
     return 0;
 }
 
+static int parse_tex_filter(const char *v, const char *opt_name, int *out) {
+    if (!v || !*v) return 0;
+    if (!strcmp(v, "off") || !strcmp(v, "0")) { *out = 0; return 1; }
+    if (!strcmp(v, "lanczos"))                { *out = 1; return 1; }
+    psp_log("emotionalsense-metro: ignoring invalid %s value '%s' (expected off|lanczos)\n", opt_name, v);
+    return 0;
+}
+
 int main(int argc, char **argv) {
     static char data[1024], elf[1200], ms[1200];
     host_stdio_init();
@@ -252,6 +264,9 @@ int main(int argc, char **argv) {
     const char *buttons_arg = getenv("EMOTIONALSENSE_METRO_BUTTONS");
     const char *confirm_arg = getenv("EMOTIONALSENSE_METRO_CONFIRM");
     const char *hfps_arg = getenv("EMOTIONALSENSE_METRO_HIGH_FPS");
+    const char *tex_pack_arg = getenv("EMOTIONALSENSE_METRO_TEX_PACK");
+    const char *tex_dump_arg = getenv("EMOTIONALSENSE_METRO_TEX_DUMP");
+    const char *tex_filter_arg = getenv("EMOTIONALSENSE_METRO_TEX_FILTER");
     int verbose_flag = 0;
     int scale = 0, max_frames = 0, target_fps = -1, internal_scale = 0;
     if (internal_env && *internal_env) internal_scale = atoi(internal_env);
@@ -280,6 +295,9 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--buttons") && i + 1 < argc)        buttons_arg = argv[++i];
         else if (!strcmp(argv[i], "--confirm") && i + 1 < argc)        confirm_arg = argv[++i];
         else if (!strcmp(argv[i], "--high-fps") && i + 1 < argc)       hfps_arg = argv[++i];
+        else if (!strcmp(argv[i], "--tex-pack") && i + 1 < argc)       tex_pack_arg = argv[++i];
+        else if (!strcmp(argv[i], "--tex-dump") && i + 1 < argc)       tex_dump_arg = argv[++i];
+        else if (!strcmp(argv[i], "--tex-filter") && i + 1 < argc)     tex_filter_arg = argv[++i];
         else if (!strcmp(argv[i], "--verbose") || !strcmp(argv[i], "-v")) { psp_log_enable(1); verbose_flag = 1; }
         else if (!strcmp(argv[i], "--version") || !strcmp(argv[i], "-V")) {
             printf("emotionalsense-metro %s (edition %s, psprecomp %s)\n",
@@ -292,7 +310,9 @@ int main(int argc, char **argv) {
                    "[--fullscreen 1|0|auto] [--speed original|respect] [--fever original|respect] "
                    "[--score original|respect] [--unlock-all on|off] "
                    "[--buttons playstation|xbox|nintendo|keyboard] [--confirm original|cross] "
-                   "[--high-fps auto|off|on|75|90|120|144|...] [--verbose] [--version]\n", argv[0], METRO_EDITION_KEY);
+                   "[--high-fps auto|off|on|75|90|120|144|...] "
+                   "[--tex-pack off|on|dir] [--tex-dump dir] [--tex-filter off|lanczos] [--verbose] [--version]\n",
+                   argv[0], METRO_EDITION_KEY);
             return 0;
         }
     }
@@ -304,8 +324,10 @@ int main(int argc, char **argv) {
 
     /* Optional Respect features: default original; precedence CLI > env > launcher.json > original. */
     int hfps_mode = -1, hfps_rate = 0; /* default: auto */
+    int tex_filter = 0;
+    static char tex_pack_val[1024] = "off";
     {
-        char jval[64];
+        char jval[1024];
         metro_speed_respect = 0;
         metro_fever_respect = 0;
         metro_score_respect = 0;
@@ -321,6 +343,10 @@ int main(int argc, char **argv) {
         if (es_json_get(data, "high_fps", jval, (int)sizeof jval) && !metro_hfps_parse(jval, &hfps_mode, &hfps_rate)) {
             psp_log("emotionalsense-metro: ignoring invalid launcher.json:high_fps value '%s'\n", jval);
         }
+        if (es_json_get(data, "tex_pack", jval, (int)sizeof jval) && jval[0]) {
+            snprintf(tex_pack_val, sizeof tex_pack_val, "%s", jval);
+        }
+        if (es_json_get(data, "tex_filter", jval, (int)sizeof jval)) parse_tex_filter(jval, "launcher.json:tex_filter", &tex_filter);
         parse_mode_respect(speed_arg, "--speed", &metro_speed_respect);
         parse_mode_respect(fever_arg, "--fever", &metro_fever_respect);
         parse_mode_respect(score_arg, "--score", &metro_score_respect);
@@ -329,6 +355,33 @@ int main(int argc, char **argv) {
         parse_confirm_mode(confirm_arg, "--confirm", &metro_confirm_cross);
         if (hfps_arg && *hfps_arg && !metro_hfps_parse(hfps_arg, &hfps_mode, &hfps_rate)) {
             psp_log("emotionalsense-metro: ignoring invalid --high-fps value '%s'\n", hfps_arg);
+        }
+        if (tex_pack_arg && *tex_pack_arg) {
+            snprintf(tex_pack_val, sizeof tex_pack_val, "%s", tex_pack_arg);
+        }
+        parse_tex_filter(tex_filter_arg, "--tex-filter", &tex_filter);
+    }
+    psp_render_tex_upscale = tex_filter;
+    if (tex_dump_arg && *tex_dump_arg) {
+        host_mkdir(tex_dump_arg);
+        host_setenv_if_unset("EMOTIONALSENSE_TEX_DUMP", tex_dump_arg);
+    }
+    {
+        static char pack_dir[1200], queue_dir[1200];
+        if (!strcmp(tex_pack_val, "off") || !strcmp(tex_pack_val, "0")) {
+            snprintf(pack_dir, sizeof pack_dir, "%s/.tex_pack_off", data);
+            host_setenv_if_unset("EMOTIONALSENSE_TEX_PACK", pack_dir);
+        } else {
+            if (!strcmp(tex_pack_val, "on") || !strcmp(tex_pack_val, "1")) {
+                snprintf(pack_dir, sizeof pack_dir, "%s/texpack", data);
+            } else {
+                snprintf(pack_dir, sizeof pack_dir, "%s", tex_pack_val);
+            }
+            host_mkdir(pack_dir);
+            host_setenv_if_unset("EMOTIONALSENSE_TEX_PACK", pack_dir);
+            snprintf(queue_dir, sizeof queue_dir, "%s/texqueue", data);
+            host_mkdir(queue_dir);
+            host_setenv_if_unset("EMOTIONALSENSE_TEX_QUEUE", queue_dir);
         }
     }
     metro_hfps_apply(hfps_mode, hfps_rate);
@@ -430,14 +483,16 @@ int main(int argc, char **argv) {
     }
 
     psp_out("render: %s, internal scale %d\n", psp_render_current()->name, psp_render_scale);
-    psp_out("options: speed=%s fever=%s score=%s unlock_all=%s buttons=%s confirm=%s high_fps=%s\n",
+    psp_out("options: speed=%s fever=%s score=%s unlock_all=%s buttons=%s confirm=%s high_fps=%s tex_pack=%s tex_filter=%s\n",
             metro_speed_respect ? "respect" : "original",
             metro_fever_respect ? "respect" : "original",
             metro_score_respect ? "respect" : "original",
             metro_unlock_all ? "on" : "off",
             metro_buttons_style_name(metro_buttons_style),
             metro_confirm_cross ? "cross" : "original",
-            psp_render_high_fps > 0 ? "on" : "off");
+            psp_render_high_fps > 0 ? "on" : "off",
+            (!strcmp(tex_pack_val, "off") || !strcmp(tex_pack_val, "0")) ? "off" : tex_pack_val,
+            psp_render_tex_upscale ? "lanczos" : "off");
     psp_out("module: 0x%08X..0x%08X, entry 0x%08X, gp 0x%08X, %d ctors\n",
             m.base, m.mem_end, m.entry, m.gp, m.nctors);
 

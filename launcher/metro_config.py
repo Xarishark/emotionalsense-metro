@@ -25,6 +25,9 @@ UNLOCK_VALUES = ("on", "off")
 BUTTONS_VALUES = ("playstation", "xbox", "nintendo", "keyboard")
 CONFIRM_VALUES = ("original", "cross")
 HIGH_FPS_VALUES = ("auto", "off", "on", "75", "90", "120", "144", "240")
+TEX_PACK_VALUES = ("off", "on")
+TEX_FILTER_VALUES = ("off", "lanczos")
+TEX_MODEL_VALUES = ("avideo4", "dat2")
 
 
 def is_valid_high_fps(v: object) -> bool:
@@ -54,6 +57,9 @@ CONFIG_DEFAULTS: dict = {
     "buttons": "playstation", # playstation | xbox | nintendo | keyboard
     "confirm": "original",    # original (Circle) | cross (Cross confirms outside song)
     "high_fps": "auto",       # auto | off | on | 75 | 90 | 120 | 144 | ...
+    "tex_pack": "off",        # off | on | <custom path>
+    "tex_filter": "off",      # off | lanczos (real-time 4x filter)
+    "tex_model": "avideo4",   # avideo4 | dat2 (AI pack upscaler model)
 }
 
 
@@ -121,6 +127,14 @@ def validate_config(raw: Mapping) -> dict:
         cfg["confirm"] = str(raw["confirm"])
     if "high_fps" in raw and is_valid_high_fps(raw["high_fps"]):
         cfg["high_fps"] = str(raw["high_fps"]).strip().lower()
+    if "tex_pack" in raw:
+        v = str(raw["tex_pack"]).strip()
+        if v in TEX_PACK_VALUES or (v and v not in ("auto",)):
+            cfg["tex_pack"] = v
+    if "tex_filter" in raw and str(raw["tex_filter"]) in TEX_FILTER_VALUES:
+        cfg["tex_filter"] = str(raw["tex_filter"])
+    if "tex_model" in raw and str(raw["tex_model"]) in TEX_MODEL_VALUES:
+        cfg["tex_model"] = str(raw["tex_model"])
     for bkey in ("verbose", "perf", "trace_audio"):
         if bkey in raw:
             cfg[bkey] = bool(raw[bkey])
@@ -176,6 +190,10 @@ def build_run_cmd(data_dir: Path, cfg: Mapping, extra_args: Optional[list[str]] 
         cmd += ["--confirm", norm["confirm"]]
     if norm["high_fps"] != "auto":
         cmd += ["--high-fps", norm["high_fps"]]
+    if norm["tex_pack"] != "off":
+        cmd += ["--tex-pack", norm["tex_pack"]]
+    if norm["tex_filter"] != "off":
+        cmd += ["--tex-filter", norm["tex_filter"]]
     if norm["verbose"]:
         cmd.append("--verbose")
     if extra_args:
@@ -197,6 +215,10 @@ def build_run_env(cfg: Mapping, base: Optional[Mapping[str, str]] = None) -> dic
         env["EMOTIONALSENSE_METRO_CONFIRM"] = norm["confirm"]
     if norm["high_fps"] != "auto":
         env["EMOTIONALSENSE_METRO_HIGH_FPS"] = norm["high_fps"]
+    if norm["tex_pack"] != "off":
+        env["EMOTIONALSENSE_METRO_TEX_PACK"] = norm["tex_pack"]
+    if norm["tex_filter"] != "off":
+        env["EMOTIONALSENSE_METRO_TEX_FILTER"] = norm["tex_filter"]
     if norm["verbose"]:
         env["EMOTIONALSENSE_METRO_LOG"] = "1"
     if norm["perf"]:

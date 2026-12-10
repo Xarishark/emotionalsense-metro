@@ -16,6 +16,7 @@ from typing import Optional
 import metro_config
 import metro_edition
 import metro_pipeline
+import metro_texpack
 
 
 def _open_folder(path: Path) -> None:
@@ -198,6 +199,45 @@ def run_gtk(data_dir: Path, initial_iso: Optional[Path] = None, jobs: Optional[i
             opt.attach(hfps_lbl, 0, 6, 1, 1)
             opt.attach(self.hfps_cb, 1, 6, 1, 1)
 
+            tp_lbl = Gtk.Label(label="Tex pack:", xalign=0)
+            self.texpack_cb = Gtk.ComboBoxText()
+            for v in metro_config.TEX_PACK_VALUES:
+                self.texpack_cb.append(v, v)
+            cur_tp = str(self.cfg.get("tex_pack", "off"))
+            if cur_tp not in metro_config.TEX_PACK_VALUES:
+                self.texpack_cb.append(cur_tp, cur_tp)
+            self.texpack_cb.set_active_id(cur_tp)
+            self.texpack_cb.connect("changed", self._save_opts)
+            tp_tip = "Load AI-upscaled textures from <data>/texpack/ and capture missing ones into <data>/texqueue/ (Vulkan)."
+            tp_lbl.set_tooltip_text(tp_tip)
+            self.texpack_cb.set_tooltip_text(tp_tip)
+            opt.attach(tp_lbl, 2, 6, 1, 1)
+            opt.attach(self.texpack_cb, 3, 6, 1, 1)
+
+            tf_lbl = Gtk.Label(label="Tex filter:", xalign=0)
+            self.texfilter_cb = Gtk.ComboBoxText()
+            for v in metro_config.TEX_FILTER_VALUES:
+                self.texfilter_cb.append(v, v)
+            self.texfilter_cb.set_active_id(str(self.cfg.get("tex_filter", "off")))
+            self.texfilter_cb.connect("changed", self._save_opts)
+            tf_tip = "Real-time 4x texture filter when no pack entry exists (Vulkan only; default: off)."
+            tf_lbl.set_tooltip_text(tf_tip)
+            self.texfilter_cb.set_tooltip_text(tf_tip)
+            opt.attach(tf_lbl, 0, 7, 1, 1)
+            opt.attach(self.texfilter_cb, 1, 7, 1, 1)
+
+            tm_lbl = Gtk.Label(label="AI model:", xalign=0)
+            self.texmodel_cb = Gtk.ComboBoxText()
+            for v in metro_config.TEX_MODEL_VALUES:
+                self.texmodel_cb.append(v, v)
+            self.texmodel_cb.set_active_id(str(self.cfg.get("tex_model", "avideo4")))
+            self.texmodel_cb.connect("changed", self._save_opts)
+            tm_tip = "Open-source upscaling model for texqueue -> texpack: avideo4 (BSD-3, default) or dat2 (CC BY 4.0)."
+            tm_lbl.set_tooltip_text(tm_tip)
+            self.texmodel_cb.set_tooltip_text(tm_tip)
+            opt.attach(tm_lbl, 2, 7, 1, 1)
+            opt.attach(self.texmodel_cb, 3, 7, 1, 1)
+
             # Action buttons
             bar = Gtk.Box(spacing=8)
             root.pack_start(bar, False, False, 0)
@@ -209,6 +249,11 @@ def run_gtk(data_dir: Path, initial_iso: Optional[Path] = None, jobs: Optional[i
             self.btn_cancel.set_sensitive(False)
             self.btn_cancel.connect("clicked", lambda *_: self._cancel.set())
             bar.pack_start(self.btn_cancel, False, False, 0)
+
+            self.btn_texup = Gtk.Button(label="Upscale texqueue")
+            self.btn_texup.set_tooltip_text("Upscale pending PNGs in <data>/texqueue/ into <data>/texpack/ (resumable).")
+            self.btn_texup.connect("clicked", self._on_upscale_texqueue)
+            bar.pack_start(self.btn_texup, False, False, 0)
 
             self.btn_play = Gtk.Button(label="Play")
             self.btn_play.connect("clicked", self._on_play)
@@ -238,6 +283,7 @@ def run_gtk(data_dir: Path, initial_iso: Optional[Path] = None, jobs: Optional[i
             busy = self._worker is not None and self._worker.is_alive()
             exe = metro_config.game_binary(self._current_data(), metro_edition.DEFAULT)
             self.btn_prepare.set_sensitive(not busy)
+            self.btn_texup.set_sensitive(not busy)
             self.btn_cancel.set_sensitive(busy)
             self.btn_play.set_sensitive((not busy) and exe.is_file())
 
@@ -262,6 +308,9 @@ def run_gtk(data_dir: Path, initial_iso: Optional[Path] = None, jobs: Optional[i
                 "buttons": self.buttons_cb.get_active_id() or "playstation",
                 "confirm": self.confirm_cb.get_active_id() or "original",
                 "high_fps": self.hfps_cb.get_active_id() or "auto",
+                "tex_pack": self.texpack_cb.get_active_id() or "off",
+                "tex_filter": self.texfilter_cb.get_active_id() or "off",
+                "tex_model": self.texmodel_cb.get_active_id() or "avideo4",
             })
             try:
                 metro_config.save_config(self._current_data(), self.cfg)
@@ -320,6 +369,37 @@ def run_gtk(data_dir: Path, initial_iso: Optional[Path] = None, jobs: Optional[i
         def _set_progress(self, frac: float, text: str) -> None:
             self.pbar.set_fraction(max(0.0, min(1.0, frac)))
             self.pbar.set_text(text)
+
+        def _on_upscale_texqueue(self, *_) -> None:
+            self._save_opts()
+            edata = metro_edition.edition_dir(self._current_data(), metro_edition.DEFAULT)
+            qdir = edata / "texqueue"
+            pdir = edata / "texpack"
+            if not qdir.is_dir():
+                self._append_log(f"No texqueue directory yet: {qdir}")
+                return
+            self._cancel.clear()
+
+            def worker() -> None:
+                try:
+                    res = metro_texpack.process_queue(
+                        qdir,
+                        pdir,
+                        model=self.cfg.get("tex_model", "avideo4"),
+                        cancel=self._cancel,
+                        progress_cb=lambda d, t, k: GLib.idle_add(
+                            self._set_progress, d / max(1, t), f"Upscaling {d}/{t}: {k}"
+                        ),
+                    )
+                    GLib.idle_add(self._append_log, f"Texpack: {res}")
+                except Exception as e:
+                    GLib.idle_add(self._append_log, f"ERROR: {e}")
+                finally:
+                    GLib.idle_add(self._refresh_buttons)
+
+            self._worker = threading.Thread(target=worker, daemon=True)
+            self._worker.start()
+            self._refresh_buttons()
 
         def _on_play(self, *_) -> None:
             self._save_opts()

@@ -123,7 +123,7 @@ run_route() {
 if [ "$#" -gt 0 ]; then
     routes="$*"
 else
-    routes="boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect buttons_xbox hfps_120"
+    routes="boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect buttons_xbox hfps_120 tex_upscale"
 fi
 
 # Keep the SD.BIN produced by boot_title so subsequent routes test save reload
@@ -314,8 +314,30 @@ for r in $routes; do
             }
             echo "PASS [hfps_120]: Arcade 2B gameplay with --high-fps 120"
             ;;
+        tex_upscale)
+            sc="$tmp/sc_tex_upscale"
+            mk_scratch "$sc"
+            if [ -d "$saved_ms/PSP/SAVEDATA" ]; then
+                cp -a "$saved_ms/." "$sc/ms/"
+            elif [ -d "$abs_data/ms/PSP/SAVEDATA" ]; then
+                cp -a "$abs_data/ms/." "$sc/ms/"
+            fi
+            opt_args="--tex-pack on --tex-filter lanczos"
+            run_route tex_upscale 950 "$sc" "" boot_title
+            opt_args=""
+            log="$tmp/tex_upscale.log"
+            grep -q "options: .*tex_pack=on tex_filter=lanczos" "$log" || {
+                echo "FAIL [tex_upscale]: host did not report tex_pack=on tex_filter=lanczos" >&2
+                exit 1
+            }
+            [ -d "$sc/texpack" ] && [ -d "$sc/texqueue" ] || {
+                echo "FAIL [tex_upscale]: missing texpack/ or texqueue/ directory" >&2
+                exit 1
+            }
+            echo "PASS [tex_upscale]: Title reached with --tex-pack on --tex-filter lanczos"
+            ;;
         *)
-            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect buttons_xbox hfps_120)" >&2
+            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect buttons_xbox hfps_120 tex_upscale)" >&2
             exit 2
             ;;
     esac

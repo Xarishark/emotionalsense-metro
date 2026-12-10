@@ -46,6 +46,9 @@ Apenas opções já suportadas pelo host atual são expostas na CLI e na interfa
 - `buttons`: `playstation` (padrão), `xbox`, `nintendo` ou `keyboard` (símbolos de botão nos menus, Vulkan); ver [buttons.md](buttons.md)
 - `confirm`: `original` (padrão, ○ confirma) ou `cross` (✕ confirma fora das músicas); ver [buttons.md](buttons.md)
 - `high_fps`: `auto` (padrão, liga acima de 62 Hz sem VRR), `off`, `on` ou taxa em Hz (`75`, `90`, `120`, `144`, `240`...); ver [high-fps.md](high-fps.md)
+- `tex_pack`: `off` (padrão), `on` (`<data>/texpack/`) ou caminho de pack de texturas; ver [tex-upscale.md](tex-upscale.md)
+- `tex_filter`: `off` (padrão) ou `lanczos` (filtro 4× em tempo real quando não há arquivo no pack); ver [tex-upscale.md](tex-upscale.md)
+- `tex_model`: `avideo4` (padrão, BSD-3) ou `dat2` (CC BY 4.0) para processar `<data>/texqueue/` → `<data>/texpack/`
 
 ---
 

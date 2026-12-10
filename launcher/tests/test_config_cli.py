@@ -172,6 +172,27 @@ class TestConfigAndCli(unittest.TestCase):
         merged = metro_launcher._apply_cli_overrides(dict(metro_config.CONFIG_DEFAULTS), args)
         self.assertEqual(merged["high_fps"], "144")
 
+    def test_tex_options(self):
+        d = metro_config.validate_config({})
+        self.assertEqual((d["tex_pack"], d["tex_filter"], d["tex_model"]), ("off", "off", "avideo4"))
+        self.assertNotIn("--tex-pack", metro_config.build_run_cmd(Path("/tmp/m"), d))
+        self.assertNotIn("--tex-filter", metro_config.build_run_cmd(Path("/tmp/m"), d))
+
+        cfg = metro_config.validate_config({"tex_pack": "on", "tex_filter": "lanczos", "tex_model": "dat2"})
+        self.assertEqual((cfg["tex_pack"], cfg["tex_filter"], cfg["tex_model"]), ("on", "lanczos", "dat2"))
+        self.assertEqual(metro_config.validate_config({"tex_filter": "bad", "tex_model": "bad"})["tex_filter"], "off")
+
+        cmd = metro_config.build_run_cmd(Path("/tmp/m"), cfg)
+        self.assertEqual(cmd[cmd.index("--tex-pack") + 1], "on")
+        self.assertEqual(cmd[cmd.index("--tex-filter") + 1], "lanczos")
+        env = metro_config.build_run_env(cfg, {})
+        self.assertEqual(env["EMOTIONALSENSE_METRO_TEX_PACK"], "on")
+        self.assertEqual(env["EMOTIONALSENSE_METRO_TEX_FILTER"], "lanczos")
+
+        args = metro_launcher.build_parser().parse_args(["--tex-pack", "on", "--tex-filter", "lanczos", "--tex-model", "dat2"])
+        merged = metro_launcher._apply_cli_overrides(dict(metro_config.CONFIG_DEFAULTS), args)
+        self.assertEqual((merged["tex_pack"], merged["tex_filter"], merged["tex_model"]), ("on", "lanczos", "dat2"))
+
     def test_game_env_strips_steam_overlay(self):
         env = metro_env.game_env({"LD_PRELOAD": "/usr/lib/gameoverlayrenderer.so /usr/lib/other.so"})
         self.assertEqual(env["LD_PRELOAD"], "/usr/lib/other.so")
