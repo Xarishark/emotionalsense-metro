@@ -465,6 +465,7 @@ int main(int argc, char **argv) {
         const char *asked = renderer && *renderer ? renderer : "auto";
         psp_report_clear();
         if (!strcmp(psp_render_current()->name, "software")) psp_render_scale = 1;
+        psp_window_report_modes();
         psp_ge_set_async(1);
         if (psp_render_current()->init(480, 272) != 0) {
             const char *failed = psp_render_current()->name;
