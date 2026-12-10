@@ -427,6 +427,8 @@ int main(int argc, char **argv) {
     metro_hle_register();
     psp_io_set_root(data);
     psp_recomp_register();
+    psp_set_scene_source_ptr(0, 0, METRO_SCENE_WORD);
+    psp_set_scene_gameplay_id(METRO_SCENE_MAINGAME);
     {
         const char *ww = getenv("EMOTIONALSENSE_METRO_WATCH_W");
         if (ww && *ww) psp_mem_watch_write((uint32_t)strtoul(ww, NULL, 0));

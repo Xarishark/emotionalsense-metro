@@ -28,3 +28,7 @@ emotionalsense-metro --data ~/.local/share/emotionalsense-metro/ce_kr --renderer
 # ou forçando taxa / log de velocidade:
 EMOTIONALSENSE_METRO_PERF=1 EMOTIONALSENSE_METRO_HFPS_LOG=1 emotionalsense-metro ... --high-fps 144
 ```
+
+## Subpixel na pista e GNOME + VRR (Rodada 13)
+- Em `game/host.c`, `psp_set_scene_source_ptr(0, 0, METRO_SCENE_WORD)` + `psp_set_scene_gameplay_id(METRO_SCENE_MAINGAME)` ativam a precisão subpixel (1/16 px em `psprecomp/src/hle/ge.c`) durante `MainGame` (`0x19`) acima de 1x, eliminando arredondamento de ±1 px na base do journal e quedas para `hold`/`repeat` no Alto FPS (75 Hz e 120 Hz com 0% de presents cruas durante notas ativas e avanço monotônico verificado quadro a quadro).
+- Em monitores **VRR** no GNOME Mutter (Wayland + NVIDIA) onde a tela cheia a 60 Hz apague vídeo/áudio HDMI/DP por *direct scanout*, use `EMOTIONALSENSE_VRR=off` (ou `--high-fps 75` junto de `EMOTIONALSENSE_VRR=off`) para manter a taxa fixa com Alto FPS ativo, ou `SDL_VIDEODRIVER=x11` / `EMOTIONALSENSE_VSYNC=0` (`MAILBOX`) para diagnóstico.
