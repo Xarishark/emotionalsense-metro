@@ -183,6 +183,21 @@ def run_gtk(data_dir: Path, initial_iso: Optional[Path] = None, jobs: Optional[i
             opt.attach(cfm_lbl, 2, 5, 1, 1)
             opt.attach(self.confirm_cb, 3, 5, 1, 1)
 
+            hfps_lbl = Gtk.Label(label="High FPS:", xalign=0)
+            self.hfps_cb = Gtk.ComboBoxText()
+            for v in metro_config.HIGH_FPS_VALUES:
+                self.hfps_cb.append(v, v)
+            cur_hfps = str(self.cfg.get("high_fps", "auto"))
+            if cur_hfps not in metro_config.HIGH_FPS_VALUES:
+                self.hfps_cb.append(cur_hfps, cur_hfps)
+            self.hfps_cb.set_active_id(cur_hfps)
+            self.hfps_cb.connect("changed", self._save_opts)
+            hfps_tip = "High-FPS note extrapolation (Vulkan): auto (on for fixed refresh > 62 Hz), off, on, or target Hz."
+            hfps_lbl.set_tooltip_text(hfps_tip)
+            self.hfps_cb.set_tooltip_text(hfps_tip)
+            opt.attach(hfps_lbl, 0, 6, 1, 1)
+            opt.attach(self.hfps_cb, 1, 6, 1, 1)
+
             # Action buttons
             bar = Gtk.Box(spacing=8)
             root.pack_start(bar, False, False, 0)
@@ -246,6 +261,7 @@ def run_gtk(data_dir: Path, initial_iso: Optional[Path] = None, jobs: Optional[i
                 "unlock_all": "on" if self.unlock_chk.get_active() else "off",
                 "buttons": self.buttons_cb.get_active_id() or "playstation",
                 "confirm": self.confirm_cb.get_active_id() or "original",
+                "high_fps": self.hfps_cb.get_active_id() or "auto",
             })
             try:
                 metro_config.save_config(self._current_data(), self.cfg)

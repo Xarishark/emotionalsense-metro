@@ -148,6 +148,30 @@ class TestConfigAndCli(unittest.TestCase):
         merged = metro_launcher._apply_cli_overrides(dict(metro_config.CONFIG_DEFAULTS), args)
         self.assertEqual((merged["buttons"], merged["confirm"]), ("nintendo", "cross"))
 
+    def test_high_fps_option(self):
+        d = metro_config.validate_config({})
+        self.assertEqual(d["high_fps"], "auto")
+        self.assertNotIn("--high-fps", metro_config.build_run_cmd(Path("/tmp/m"), d))
+        self.assertNotIn("EMOTIONALSENSE_METRO_HIGH_FPS", metro_config.build_run_env(d, {}))
+
+        for valid in ("off", "on", "75", "90", "120", "144", "165", "240"):
+            self.assertEqual(metro_config.validate_config({"high_fps": valid})["high_fps"], valid)
+        for bad in ("60", "30", "bogus", "2000"):
+            self.assertEqual(metro_config.validate_config({"high_fps": bad})["high_fps"], "auto")
+
+        cfg = metro_config.validate_config({"high_fps": "120"})
+        cmd = metro_config.build_run_cmd(Path("/tmp/m"), cfg)
+        self.assertEqual(cmd[cmd.index("--high-fps") + 1], "120")
+        self.assertEqual(metro_config.build_run_env(cfg, {})["EMOTIONALSENSE_METRO_HIGH_FPS"], "120")
+
+        with tempfile.TemporaryDirectory() as td:
+            metro_config.save_config(Path(td), cfg)
+            self.assertEqual(metro_config.load_config(Path(td))["high_fps"], "120")
+
+        args = metro_launcher.build_parser().parse_args(["--high-fps", "144"])
+        merged = metro_launcher._apply_cli_overrides(dict(metro_config.CONFIG_DEFAULTS), args)
+        self.assertEqual(merged["high_fps"], "144")
+
     def test_game_env_strips_steam_overlay(self):
         env = metro_env.game_env({"LD_PRELOAD": "/usr/lib/gameoverlayrenderer.so /usr/lib/other.so"})
         self.assertEqual(env["LD_PRELOAD"], "/usr/lib/other.so")

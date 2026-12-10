@@ -17,6 +17,7 @@
 #include "crash.h"
 #include "crash_scrub.h"
 #include "fever.h"
+#include "hfps.h"
 #include "host_compat.h"
 #include "opt_json.h"
 #include "score.h"
@@ -70,6 +71,7 @@ static void bridge_psprecomp_env(void) {
         { "EMOTIONALSENSE_METRO_GE_ASYNC",    "EMOTIONALSENSE_GE_ASYNC"    },
         { "EMOTIONALSENSE_METRO_PERF",        "EMOTIONALSENSE_PERF"        },
         { "EMOTIONALSENSE_METRO_TRACE_AUDIO", "EMOTIONALSENSE_TRACE_AUDIO" },
+        { "EMOTIONALSENSE_METRO_HIGH_FPS_RATE", "EMOTIONALSENSE_HIGH_FPS_RATE" },
         { "EMOTIONALSENSE_METRO_TRACE_FPS",   "EMOTIONALSENSE_TRACE_FPS"   },
         { "EMOTIONALSENSE_METRO_TRACE_SAVE",  "EMOTIONALSENSE_TRACE_SAVE"  },
         { "EMOTIONALSENSE_METRO_DEBUG_FB",    "EMOTIONALSENSE_DEBUG_FB"    },
@@ -249,6 +251,7 @@ int main(int argc, char **argv) {
     const char *unlock_arg = getenv("EMOTIONALSENSE_METRO_UNLOCK_ALL");
     const char *buttons_arg = getenv("EMOTIONALSENSE_METRO_BUTTONS");
     const char *confirm_arg = getenv("EMOTIONALSENSE_METRO_CONFIRM");
+    const char *hfps_arg = getenv("EMOTIONALSENSE_METRO_HIGH_FPS");
     int verbose_flag = 0;
     int scale = 0, max_frames = 0, target_fps = -1, internal_scale = 0;
     if (internal_env && *internal_env) internal_scale = atoi(internal_env);
@@ -276,6 +279,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--unlock-all") && i + 1 < argc)     unlock_arg = argv[++i];
         else if (!strcmp(argv[i], "--buttons") && i + 1 < argc)        buttons_arg = argv[++i];
         else if (!strcmp(argv[i], "--confirm") && i + 1 < argc)        confirm_arg = argv[++i];
+        else if (!strcmp(argv[i], "--high-fps") && i + 1 < argc)       hfps_arg = argv[++i];
         else if (!strcmp(argv[i], "--verbose") || !strcmp(argv[i], "-v")) { psp_log_enable(1); verbose_flag = 1; }
         else if (!strcmp(argv[i], "--version") || !strcmp(argv[i], "-V")) {
             printf("emotionalsense-metro %s (edition %s, psprecomp %s)\n",
@@ -287,7 +291,8 @@ int main(int argc, char **argv) {
                    "[--renderer vulkan|software|null] [--fps N] [--frames N] [--capture file.ppm] "
                    "[--fullscreen 1|0|auto] [--speed original|respect] [--fever original|respect] "
                    "[--score original|respect] [--unlock-all on|off] "
-                   "[--buttons playstation|xbox|nintendo|keyboard] [--confirm original|cross] [--verbose] [--version]\n", argv[0], METRO_EDITION_KEY);
+                   "[--buttons playstation|xbox|nintendo|keyboard] [--confirm original|cross] "
+                   "[--high-fps auto|off|on|75|90|120|144|...] [--verbose] [--version]\n", argv[0], METRO_EDITION_KEY);
             return 0;
         }
     }
@@ -298,6 +303,7 @@ int main(int argc, char **argv) {
     }
 
     /* Optional Respect features: default original; precedence CLI > env > launcher.json > original. */
+    int hfps_mode = -1, hfps_rate = 0; /* default: auto */
     {
         char jval[64];
         metro_speed_respect = 0;
@@ -312,13 +318,20 @@ int main(int argc, char **argv) {
         if (es_json_get(data, "unlock_all", jval, (int)sizeof jval)) parse_on_off(jval, "launcher.json:unlock_all", &metro_unlock_all);
         if (es_json_get(data, "buttons", jval, (int)sizeof jval)) parse_button_style(jval, "launcher.json:buttons", &metro_buttons_style);
         if (es_json_get(data, "confirm", jval, (int)sizeof jval)) parse_confirm_mode(jval, "launcher.json:confirm", &metro_confirm_cross);
+        if (es_json_get(data, "high_fps", jval, (int)sizeof jval) && !metro_hfps_parse(jval, &hfps_mode, &hfps_rate)) {
+            psp_log("emotionalsense-metro: ignoring invalid launcher.json:high_fps value '%s'\n", jval);
+        }
         parse_mode_respect(speed_arg, "--speed", &metro_speed_respect);
         parse_mode_respect(fever_arg, "--fever", &metro_fever_respect);
         parse_mode_respect(score_arg, "--score", &metro_score_respect);
         parse_on_off(unlock_arg, "--unlock-all", &metro_unlock_all);
         parse_button_style(buttons_arg, "--buttons", &metro_buttons_style);
         parse_confirm_mode(confirm_arg, "--confirm", &metro_confirm_cross);
+        if (hfps_arg && *hfps_arg && !metro_hfps_parse(hfps_arg, &hfps_mode, &hfps_rate)) {
+            psp_log("emotionalsense-metro: ignoring invalid --high-fps value '%s'\n", hfps_arg);
+        }
     }
+    metro_hfps_apply(hfps_mode, hfps_rate);
     metro_speed_set_dir(data);
     metro_score_set_dir(data);
 
@@ -417,13 +430,14 @@ int main(int argc, char **argv) {
     }
 
     psp_out("render: %s, internal scale %d\n", psp_render_current()->name, psp_render_scale);
-    psp_out("options: speed=%s fever=%s score=%s unlock_all=%s buttons=%s confirm=%s\n",
+    psp_out("options: speed=%s fever=%s score=%s unlock_all=%s buttons=%s confirm=%s high_fps=%s\n",
             metro_speed_respect ? "respect" : "original",
             metro_fever_respect ? "respect" : "original",
             metro_score_respect ? "respect" : "original",
             metro_unlock_all ? "on" : "off",
             metro_buttons_style_name(metro_buttons_style),
-            metro_confirm_cross ? "cross" : "original");
+            metro_confirm_cross ? "cross" : "original",
+            psp_render_high_fps > 0 ? "on" : "off");
     psp_out("module: 0x%08X..0x%08X, entry 0x%08X, gp 0x%08X, %d ctors\n",
             m.base, m.mem_end, m.entry, m.gp, m.nctors);
 

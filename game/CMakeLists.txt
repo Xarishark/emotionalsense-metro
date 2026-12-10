@@ -44,6 +44,8 @@ set(_game_srcs
     score.c
     unlock.c
     buttons.c
+    hfps.c
+    hfps_calc.c
     at3_dec.c
     avc_dec.c
     avc_csc.c

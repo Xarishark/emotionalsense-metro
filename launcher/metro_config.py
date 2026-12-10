@@ -24,6 +24,18 @@ RESPECT_KEYS = ("speed", "fever", "score")
 UNLOCK_VALUES = ("on", "off")
 BUTTONS_VALUES = ("playstation", "xbox", "nintendo", "keyboard")
 CONFIRM_VALUES = ("original", "cross")
+HIGH_FPS_VALUES = ("auto", "off", "on", "75", "90", "120", "144", "240")
+
+
+def is_valid_high_fps(v: object) -> bool:
+    s = str(v).strip().lower()
+    if s in ("auto", "off", "on"):
+        return True
+    try:
+        hz = int(s)
+        return 60 < hz <= 1000
+    except ValueError:
+        return False
 
 CONFIG_DEFAULTS: dict = {
     "edition": metro_edition.DEFAULT,
@@ -41,6 +53,7 @@ CONFIG_DEFAULTS: dict = {
     "unlock_all": "on",       # on | off (unlock all songs/modes/items; preserves SD.BIN records)
     "buttons": "playstation", # playstation | xbox | nintendo | keyboard
     "confirm": "original",    # original (Circle) | cross (Cross confirms outside song)
+    "high_fps": "auto",       # auto | off | on | 75 | 90 | 120 | 144 | ...
 }
 
 
@@ -106,6 +119,8 @@ def validate_config(raw: Mapping) -> dict:
         cfg["buttons"] = str(raw["buttons"])
     if "confirm" in raw and str(raw["confirm"]) in CONFIRM_VALUES:
         cfg["confirm"] = str(raw["confirm"])
+    if "high_fps" in raw and is_valid_high_fps(raw["high_fps"]):
+        cfg["high_fps"] = str(raw["high_fps"]).strip().lower()
     for bkey in ("verbose", "perf", "trace_audio"):
         if bkey in raw:
             cfg[bkey] = bool(raw[bkey])
@@ -159,6 +174,8 @@ def build_run_cmd(data_dir: Path, cfg: Mapping, extra_args: Optional[list[str]] 
         cmd += ["--buttons", norm["buttons"]]
     if norm["confirm"] != "original":
         cmd += ["--confirm", norm["confirm"]]
+    if norm["high_fps"] != "auto":
+        cmd += ["--high-fps", norm["high_fps"]]
     if norm["verbose"]:
         cmd.append("--verbose")
     if extra_args:
@@ -178,6 +195,8 @@ def build_run_env(cfg: Mapping, base: Optional[Mapping[str, str]] = None) -> dic
         env["EMOTIONALSENSE_METRO_BUTTONS"] = norm["buttons"]
     if norm["confirm"] != "original":
         env["EMOTIONALSENSE_METRO_CONFIRM"] = norm["confirm"]
+    if norm["high_fps"] != "auto":
+        env["EMOTIONALSENSE_METRO_HIGH_FPS"] = norm["high_fps"]
     if norm["verbose"]:
         env["EMOTIONALSENSE_METRO_LOG"] = "1"
     if norm["perf"]:

@@ -54,6 +54,11 @@ if(NOT CMAKE_CROSSCOMPILING)
     target_link_libraries(test_respect_calc PRIVATE m)
     add_test(NAME respect_calc COMMAND test_respect_calc)
 
+    add_executable(test_hfps tests/test_hfps.c game/hfps_calc.c)
+    target_include_directories(test_hfps PRIVATE game psprecomp/include)
+    target_compile_definitions(test_hfps PRIVATE "METRO_EDITION_HEADER=\"editions/${METRO_EDITION}.h\"")
+    add_test(NAME hfps COMMAND test_hfps)
+
     if(PSPRECOMP_SDL2)
         add_executable(test_keymap ${PSPRECOMP_DIR}/tests/test_keymap.c)
         target_link_libraries(test_keymap PRIVATE psprecomp)

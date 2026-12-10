@@ -123,7 +123,7 @@ run_route() {
 if [ "$#" -gt 0 ]; then
     routes="$*"
 else
-    routes="boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect buttons_xbox"
+    routes="boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect buttons_xbox hfps_120"
 fi
 
 # Keep the SD.BIN produced by boot_title so subsequent routes test save reload
@@ -291,8 +291,31 @@ for r in $routes; do
             }
             echo "PASS [buttons_xbox]: reached Title with buttons=xbox confirm=cross"
             ;;
+        hfps_120)
+            sc="$tmp/sc_hfps_120"
+            mk_scratch "$sc"
+            if [ -d "$saved_ms/PSP/SAVEDATA" ]; then
+                cp -a "$saved_ms/." "$sc/ms/"
+            elif [ -d "$abs_data/ms/PSP/SAVEDATA" ]; then
+                cp -a "$abs_data/ms/." "$sc/ms/"
+            fi
+            opt_args="--high-fps 120"
+            run_route hfps_120 1300 "$sc" "" arcade_2b_play
+            opt_args=""
+            log="$tmp/hfps_120.log"
+            grep -q "options: .*high_fps=on" "$log" || {
+                echo "FAIL [hfps_120]: host did not report high_fps=on" >&2
+                exit 1
+            }
+            grep -q "\[TIME CHECK:MainGame - Start\]" "$log" || {
+                echo "FAIL [hfps_120]: did not reach [TIME CHECK:MainGame - Start]" >&2
+                tail -n 30 "$log" >&2
+                exit 1
+            }
+            echo "PASS [hfps_120]: Arcade 2B gameplay with --high-fps 120"
+            ;;
         *)
-            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect buttons_xbox)" >&2
+            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect buttons_xbox hfps_120)" >&2
             exit 2
             ;;
     esac

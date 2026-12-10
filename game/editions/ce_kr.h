@@ -174,3 +174,7 @@
 #define METRO_UNLOCK_EFFECTORS_COUNT   22u
 
 #define METRO_GLYPH_RULES_INC          "editions/ce_kr_glyphs.inc"
+
+/* High-FPS lane extrapolation constants (measured in 2 songs @ 1x/2x, 480x272) */
+#define METRO_LANE_K                   48.0f        /* pixels per beat at speed 1.0x */
+#define METRO_LANE_LINE_Y              199.0f       /* judgment line Y in 480x272 */

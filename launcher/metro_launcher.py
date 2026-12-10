@@ -64,6 +64,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="Button glyph style in menus (default: playstation; Vulkan renderer only)")
     p.add_argument("--confirm", choices=metro_config.CONFIRM_VALUES, default=None,
                    help="Menu confirm button outside active song (default: original)")
+    p.add_argument("--high-fps", default=None,
+                   help="High-FPS lane extrapolation: auto, off, on, or Hz > 60 (default: auto)")
     p.add_argument("--version", "-V", action="store_true", help="Print launcher version")
     return p
 
@@ -79,7 +81,7 @@ def _apply_cli_overrides(cfg: dict, args: argparse.Namespace) -> dict:
     merged = dict(cfg)
     merged["edition"] = args.edition
     for key in ("renderer", "scale", "internal_scale", "fullscreen", "fps", "verbose", "perf", "trace_audio",
-                *metro_config.RESPECT_KEYS, "unlock_all", "buttons", "confirm"):
+                *metro_config.RESPECT_KEYS, "unlock_all", "buttons", "confirm", "high_fps"):
         val = getattr(args, key)
         if val is not None:
             merged[key] = val
