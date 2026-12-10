@@ -13,6 +13,7 @@
  */
 
 #include "edition.h"
+#include "av_offset.h"
 #include "buttons.h"
 #include "crash.h"
 #include "crash_scrub.h"
@@ -268,6 +269,7 @@ int main(int argc, char **argv) {
     const char *tex_dump_arg = getenv("EMOTIONALSENSE_METRO_TEX_DUMP");
     const char *tex_filter_arg = getenv("EMOTIONALSENSE_METRO_TEX_FILTER");
     const char *audio_buf_arg = getenv("EMOTIONALSENSE_METRO_AUDIO_BUF");
+    const char *audio_offset_arg = getenv("EMOTIONALSENSE_METRO_AUDIO_OFFSET");
     int verbose_flag = 0;
     int scale = 0, max_frames = 0, target_fps = -1, internal_scale = 0;
     if (internal_env && *internal_env) internal_scale = atoi(internal_env);
@@ -300,6 +302,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--tex-dump") && i + 1 < argc)       tex_dump_arg = argv[++i];
         else if (!strcmp(argv[i], "--tex-filter") && i + 1 < argc)     tex_filter_arg = argv[++i];
         else if (!strcmp(argv[i], "--audio-buf") && i + 1 < argc)      audio_buf_arg = argv[++i];
+        else if (!strcmp(argv[i], "--audio-offset") && i + 1 < argc)   audio_offset_arg = argv[++i];
         else if (!strcmp(argv[i], "--verbose") || !strcmp(argv[i], "-v")) { psp_log_enable(1); verbose_flag = 1; }
         else if (!strcmp(argv[i], "--version") || !strcmp(argv[i], "-V")) {
             printf("emotionalsense-metro %s (edition %s, psprecomp %s)\n",
@@ -314,7 +317,7 @@ int main(int argc, char **argv) {
                    "[--buttons playstation|xbox|nintendo|keyboard] [--confirm original|cross] "
                    "[--high-fps auto|off|on|75|90|120|144|...] "
                    "[--tex-pack off|on|dir] [--tex-dump dir] [--tex-filter off|lanczos] "
-                   "[--audio-buf auto|low|normal|high|ms] [--verbose] [--version]\n",
+                   "[--audio-buf auto|low|normal|high|ms] [--audio-offset -200..200] [--verbose] [--version]\n",
                    argv[0], METRO_EDITION_KEY);
             return 0;
         }
@@ -369,6 +372,13 @@ int main(int argc, char **argv) {
         parse_tex_filter(tex_filter_arg, "--tex-filter", &tex_filter);
         if (audio_buf_arg && *audio_buf_arg) {
             snprintf(audio_buf_val, sizeof audio_buf_val, "%s", audio_buf_arg);
+        }
+        metro_audio_offset_ms = 0;
+        if (es_json_get(data, "audio_offset", jval, (int)sizeof jval) && !metro_audio_offset_parse(jval, &metro_audio_offset_ms))
+            psp_log("emotionalsense-metro: ignoring invalid launcher.json:audio_offset value '%s'\n", jval);
+        if (audio_offset_arg && *audio_offset_arg && !metro_audio_offset_parse(audio_offset_arg, &metro_audio_offset_ms)) {
+            metro_audio_offset_ms = 0;
+            psp_log("emotionalsense-metro: ignoring invalid --audio-offset value '%s', using 0\n", audio_offset_arg);
         }
     }
     host_setenv_if_unset("EMOTIONALSENSE_AUDIO_BUF_MS", audio_buf_val);
@@ -498,7 +508,7 @@ int main(int argc, char **argv) {
     }
 
     psp_out("render: %s, internal scale %d\n", psp_render_current()->name, psp_render_scale);
-    psp_out("options: speed=%s fever=%s score=%s unlock_all=%s buttons=%s confirm=%s high_fps=%s tex_pack=%s tex_filter=%s audio_buf=%s\n",
+    psp_out("options: speed=%s fever=%s score=%s unlock_all=%s buttons=%s confirm=%s high_fps=%s tex_pack=%s tex_filter=%s audio_buf=%s audio_offset=%d\n",
             metro_speed_respect ? "respect" : "original",
             metro_fever_respect ? "respect" : "original",
             metro_score_respect ? "respect" : "original",
@@ -508,7 +518,7 @@ int main(int argc, char **argv) {
             psp_render_high_fps > 0 ? "on" : "off",
             (!strcmp(tex_pack_val, "off") || !strcmp(tex_pack_val, "0")) ? "off" : tex_pack_val,
             psp_render_tex_upscale ? "lanczos" : "off",
-            audio_buf_val);
+            audio_buf_val, metro_audio_offset_ms);
     psp_out("module: 0x%08X..0x%08X, entry 0x%08X, gp 0x%08X, %d ctors\n",
             m.base, m.mem_end, m.entry, m.gp, m.nctors);
 

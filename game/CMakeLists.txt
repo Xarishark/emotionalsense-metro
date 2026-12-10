@@ -42,6 +42,7 @@ set(_game_srcs
     respect_calc.c
     fever.c
     score.c
+    av_offset.c
     unlock.c
     buttons.c
     hfps.c

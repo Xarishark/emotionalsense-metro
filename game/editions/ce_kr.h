@@ -130,12 +130,22 @@
 #define METRO_ADDR_RIJNDAEL_DECRYPT    0x000E31B0u  /* .TPA/.TPK Rijndael buffer decrypt */
 #define METRO_ADDR_RIJNDAEL_KEY_SETUP  0x000E3464u  /* .TPA/.TPK Rijndael key schedule */
 
+/* ScorePlayer timer (delta-driven, stepped by a 1 ms thread at 0x0005EE88): ScorePlayer + 8 is the timer object,
+ * +16 f32 ms left until the next tick, +20 u32 last clock ms. ScorePlayer::Start(sp, tick) at 0x0005D818 resets both.
+ * The BGM is not started by the score (ATRAC pump 0x0000FF10..0x00010070, MainGame 0x00044AAC), so only the timer is
+ * shifted (docs/timing-ce.md). */
+#define METRO_SP_OFF_STARTED           9600u        /* u32 ScorePlayer: 1 once Start ran */
+#define METRO_SP_OFF_TIMER             8u
+#define METRO_TIMER_OFF_LEFT           16u
+#define METRO_TIMER_OFF_LAST_MS        20u
+
 /* ---- Linker --wrap targets (read by game/CMakeLists.txt via METRO_FN_* regex) ---- */
 #define METRO_FN_SPEED_DOWN            00051FE8
 #define METRO_FN_SPEED_UP              00052074
 #define METRO_FN_PANEL_SET_SPD_IDX     00052108
 #define METRO_FN_JUDGE_CALC_RESULT     00050890
 #define METRO_FN_RESULT_RENDER         00063ED4
+#define METRO_FN_SCORE_START           0005D818
 
 /* Return addresses inside Fever (metro_funcs_043.c) calling Panel::SetSpeedIndex (0x00052108) */
 #define METRO_RA_FEVER_SPEED_END       0x0004CC1Cu  /* Fever::End restores saved speed index */
