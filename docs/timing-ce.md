@@ -3,7 +3,7 @@
 Medições realizadas na Rodada 17 em **DJMAX Portable Clazziquai Edition (`ULKS-46190`, `ce_kr`)**, comparando `--high-fps off` (60 Hz) e `--high-fps 75` (75 Hz) em *Flea* 2B (`126 BPM`, `3.0x`), e comparando o código HLE/host com o EmotionalSense-P3.
 
 ## 1. Como o `Judge` e o `ScorePlayer` medem o tempo
-- **Relógio (`0x000E8CF8`):** lê `sceKernelGetSystemTimeWide()`, converte para ms (`0x00104064`) e alimenta o `ScorePlayer` (`ScorePlayer + 9580`, `0x0005DB94`).
+- **Relógio (`0x000E8CF8`):** lê `sceKernelGetSystemTimeWide()` e converte para ms (`0x00104064`). O fio de timer do `ScorePlayer` (`0x0005EE88`) soma os deltas desse relógio e avança os ticks (`ScorePlayer + 9580`, getter `0x0005DB94`); ver §4.
 - **Ticks de partitura:** `192 ticks/beat` (`192 * BPM / 60000` ticks/ms). Em *Flea* (`126 BPM`), equivale a `0,4032 ticks/ms` (**`1 tick = 2,480 ms`**).
 - **Janelas do `Judge` (`0x0004EB6C` → `0x0004F888`, `*0x00134240 + 0x343AC`):**
   Tabela `Judge + 4..48` = `[64, 58, 52, 50, 46, 42, 40, 38, 34, 30, 26, 15, 10]` multiplicada por `*(float *)(Judge + 440) = 1,1000` (`trunc.w.s`):
