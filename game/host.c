@@ -445,6 +445,7 @@ int main(int argc, char **argv) {
     } else {
         psp_render_select("vulkan");
     }
+    host_setenv_if_unset("EMOTIONALSENSE_VK_PRESENT", "direct");
 
     {
         static char state[1200];
