@@ -12,6 +12,9 @@ int metro_club_tour_active(void);
 /* Configure data directory for <data>/metro_speed.json persistence. */
 void metro_speed_set_dir(const char *dir);
 
+/* Registers the host overlay of the selection's speed box (the window may not exist: then a no-op). */
+void metro_speed_init(void);
+
 /* Called once per vblank from host.c. */
 void metro_speed_tick(void);
 

@@ -561,6 +561,7 @@ int main(int argc, char **argv) {
     metro_buttons_init();
     metro_texfix_init();
     metro_tribute_init();
+    metro_speed_init();
     metro_dialog_init(data);
     metro_dialog_seed("speed", metro_speed_respect ? "respect" : "original");
     metro_dialog_seed("fever", metro_fever_respect ? "respect" : "original");

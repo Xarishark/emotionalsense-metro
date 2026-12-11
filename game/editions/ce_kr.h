@@ -50,6 +50,10 @@
 #define METRO_SCENE_SELECT_MUSIC       0x0Cu        /* FreeSelectMusic / Arcade song select */
 #define METRO_SCENE_NETWORK            0x0Du        /* Network / AdHoc */
 #define METRO_SCENE_CLUB_TOUR          0x10u        /* Club Tour map/menu */
+#define METRO_SPEED_BOX_X0 361 /* the selection's speed box ("3.0x") in 480x272 units, border included, widest of its animation */
+#define METRO_SPEED_BOX_Y0 16
+#define METRO_SPEED_BOX_X1 422
+#define METRO_SPEED_BOX_Y1 31
 #define METRO_SCENE_MAINGAME           0x19u        /* 25: active gameplay (MainGame) */
 
 /* The title scene (METRO_SCENE_TITLE) draws two things with one object: the logo with the CLUB TOUR / ARCADE carousel and
@@ -175,6 +179,7 @@
 #define METRO_FN_SPEED_DOWN            00051FE8
 #define METRO_FN_SPEED_UP              00052074
 #define METRO_FN_PANEL_SET_SPD_IDX     00052108
+#define METRO_FN_SELECT_SPEED_STEP     000B18D0     /* (obj, dir): the selection's L (dir != 0) and R (dir == 0) step of the speed byte */
 #define METRO_FN_JUDGE_CALC_RESULT     00050890
 #define METRO_FN_RESULT_RENDER         00063ED4
 #define METRO_FN_SCORE_START           0005D818

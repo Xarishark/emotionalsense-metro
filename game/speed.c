@@ -16,6 +16,8 @@
 
 #include "edition.h"
 #include "speed.h"
+#include "mfont.h"
+#include "overlay.h"
 
 #include <psprecomp/cpu.h>
 #include <psprecomp/hle.h>
@@ -218,6 +220,7 @@ void metro_speed_tick(void) {
     if (!metro_speed_respect) return;
 
     uint32_t scene = psp_read32(METRO_SCENE_WORD);
+    if (scene == METRO_SCENE_SELECT_MUSIC && !metro_club_tour_active()) lazy_init();   /* the box shows g_v from the first frame */
     if (scene != METRO_SCENE_MAINGAME) {
         g_song_app = 0;
         g_song_applied = 0;
@@ -294,9 +297,9 @@ void METRO_WRAP(METRO_FN_SPEED_UP)(void) {
     float tgt = 0.0f, bpm = 0.0f;
     if (apply_to_panel(panel, 0, &tgt, &bpm)) {
         if (trace_speed() || 1) {
-            psp_log("speed: R -> AV %d.%d (+%d.%d fever) tgt=%.4f bpm=%.3f\n",
+            psp_log("speed: R -> AV %d.%d (+%d.%d fever) tgt=%.4f bpm=%.3f vb=%llu\n",
                     g_v / 10, g_v % 10, g_fever_boost / 10, g_fever_boost % 10,
-                    (double)tgt, (double)bpm);
+                    (double)tgt, (double)bpm, (unsigned long long)psp_display_vblanks());
         }
     }
 }
@@ -318,9 +321,9 @@ void METRO_WRAP(METRO_FN_SPEED_DOWN)(void) {
     float tgt = 0.0f, bpm = 0.0f;
     if (apply_to_panel(panel, 0, &tgt, &bpm)) {
         if (trace_speed() || 1) {
-            psp_log("speed: L -> AV %d.%d (+%d.%d fever) tgt=%.4f bpm=%.3f\n",
+            psp_log("speed: L -> AV %d.%d (+%d.%d fever) tgt=%.4f bpm=%.3f vb=%llu\n",
                     g_v / 10, g_v % 10, g_fever_boost / 10, g_fever_boost % 10,
-                    (double)tgt, (double)bpm);
+                    (double)tgt, (double)bpm, (unsigned long long)psp_display_vblanks());
         }
     }
 }
@@ -376,4 +379,54 @@ void METRO_WRAP(METRO_FN_PANEL_SET_SPD_IDX)(void) {
                     ra, g_v / 10, g_v % 10, (double)tgt, (double)bpm, snap);
         }
     }
+}
+
+/* ---- Selection (FreeSelectMusic): L / R in steps of 0.1 and the speed box showing the tenths ----
+ * 0xB18D0(obj, dir) is the selection's step of the speed byte (one index, 0.5 up to 4.0x). Respect lets it run, then takes
+ * a 0.1 step of g_v and writes the valid index of the new speed back, so the SD.BIN keeps a legal value. The box is the game's
+ * own sprite ("3.0x", its width animates); a host overlay covers it with a box of the widest size showing the tenths. */
+void METRO_REAL(METRO_FN_SELECT_SPEED_STEP)(void);
+void METRO_WRAP(METRO_FN_SELECT_SPEED_STEP)(void) {
+    const int down = (psp_cpu.r[PSP_REG_A1] & 0xFFu) != 0;
+    METRO_REAL(METRO_FN_SELECT_SPEED_STEP)();
+    if (!speed_active()) return;
+    lazy_init();
+    int nv = g_v + (down ? -1 : 1);
+    nv = nv < MIN_T ? MIN_T : nv > MAX_T ? MAX_T : nv;
+    if (nv != g_v) {
+        g_v = nv;
+        mark_dirty();
+    }
+    psp_write8(METRO_OPT_SPEED_BYTE, opt_idx_from_tenths(g_v));
+    psp_log("speed: selection %s -> AV %d.%d (byte %u) vb=%llu\n", down ? "L" : "R", g_v / 10, g_v % 10, (unsigned)opt_idx_from_tenths(g_v), (unsigned long long)psp_display_vblanks());
+}
+
+static int box_visible(void) {
+    return g_inited && speed_active() && psp_read32(METRO_SCENE_WORD) == METRO_SCENE_SELECT_MUSIC;
+}
+
+static uint64_t box_gen(void) {
+    return box_visible() ? (uint64_t)g_v + 1u : 0u;
+}
+
+static int box_draw(uint32_t *px, int w, int h) {
+    if (!box_visible()) return 0;
+    const float s = (float)w / 480.0f;
+    const int x0 = (int)(METRO_SPEED_BOX_X0 * s), x1 = (int)((METRO_SPEED_BOX_X1 + 1) * s);
+    const int y0 = (int)(METRO_SPEED_BOX_Y0 * s), y1 = (int)((METRO_SPEED_BOX_Y1 + 1) * s);
+    for (int y = y0; y < y1 && y < h; y++)
+        for (int x = x0; x < x1 && x < w; x++) {
+            const int edge = y < y0 + (int)s || y >= y1 - (int)s || x < x0 + (int)s || x >= x1 - (int)s;
+            px[(size_t)y * (size_t)w + (size_t)x] = edge ? 0xFFB4B4B4u : 0xFF000000u;   /* the game's own box has a light frame */
+        }
+    char t[8];
+    snprintf(t, sizeof t, "%d.%dx", g_v / 10, g_v % 10);
+    const float em = 12.5f * s;
+    const float tw = mfont_width(t, 1, em);
+    mfont_draw(px, w, h, t, 1, em, (float)(x0 + x1) * 0.5f - tw * 0.5f, 28.6f * s, 0xE8E8E8u, 1.0f);
+    return 1;
+}
+
+void metro_speed_init(void) {
+    metro_overlay_add(box_draw, box_gen);
 }
