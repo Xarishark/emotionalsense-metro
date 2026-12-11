@@ -37,7 +37,7 @@ marker  <data>/texpack/.metro-complete = {"textures": N, "model": "..."}
   não é carregado (`--tex-pack` recebe uma pasta inexistente: `texpack-disabled`); a fila `texqueue/` continua sendo coletada.
 - **Fila:** `--process-texqueue` (ou **Upscale texqueue**) passa a fila pelo mesmo construtor, com o modelo do pack, comprime e esvazia a fila.
 - **Prioridade baixa:** o `realesrgan-ncnn-vulkan` roda em `nice 19`; o ONNX Runtime em thread com `nice 19` (Linux).
-- **dat2:** TextureDAT2 em todas as texturas (janelas de 512 px com margem de 16, contexto refletido de 8 px, múltiplo de 32). O P3 mistura por classe (pista/interface/ilustração com waifu2x); o Metro ainda não classifica.
+- **dat2:** TextureDAT2 em todas as texturas (janelas de 512 px com margem de 16, contexto refletido de 8 px, múltiplo de 32). O P3 mistura por classe (pista/interface/ilustração com waifu2x); o Metro só separa `sprite` e `text` (Lanczos), ver Rodada 21b.
 - **Atribuição (também na GUI e no README):** Real-ESRGAN, realesr-animevideov3 e realesrgan-ncnn-vulkan (BSD-3-Clause, Xintao Wang); ncnn (BSD-3-Clause, Tencent);
   ONNX Runtime (MIT, Microsoft); 4xTextureDAT2_otf, Philip Hofmann (CC BY 4.0, <https://github.com/Phhofm/models>).
 - **Tratamento de borda e alfa:** lado `<= 8 px` reflete 8 px antes e recorta depois (o `realesrgan-ncnn-vulkan` devolve preto nessas texturas); a cor dos texels transparentes
@@ -65,8 +65,34 @@ carregado em 0,02 s em 3 threads em segundo plano). Tempo até o primeiro quadro
   1259 px magenta da captura original para 2062). Correção no builder (`_bleed`): área de `#FF00FF` opaco >= 10 % da textura é tratada como preenchimento e sangrada a partir dos vizinhos (alfa continua 255); magenta isolado na arte permanece. Captura de gameplay 1920x1088: pixels magenta
   **original 1259 / pack antes 2240 / pack depois 1** (região x 600-720: 378 / 815 / 0).
 
+### Regras de sprite/texto e mips (Rodada 21b)
+Estudo (pack dat2 de 168 texturas, teste do usuário): (1) **nota longa escura**: a textura `e87186f1…` (atlas de nota, 256x32, alfa binário) tem o degradê cinza do corpo do hold afundado
+em 25 a 60 níveis de luminância pelos dois modelos; o Lanczos 4x com o mesmo bleed reproduz o original (não é `_bleed`, `bleed_rgb` nem o magenta). (2) **texto da seleção borrado**: as listas de títulos sozinhas saem legíveis;
+o dano é a soma de várias texturas de UI e, sobretudo, a amostragem: o motor lia o pack 4x com `texelFetch` no nível 0 (1 texel em 16 na escala interna 1).
+
+- **Regras (`metro_texpack.classify`, pelos pixels, sem lista de chaves):** `sprite` = lado menor <= 32 px e alfa só 0/255; `text` = lado <= 256 px, <= 16 cores (4 bits por canal), >= 80 % dos pixels visíveis quase brancos ou quase
+  pretos, menos de 90 % opaca e borda de alfa dura (média de |dA| entre vizinhos >= 30; um brilho com alfa suave fica com o modelo). As duas classes saem por **Lanczos 4x** (mesmo bleed/borda); o resto, pelo modelo.
+  O marcador ganha `"rules": 1` (`RULES_VERSION`); pack sem a versão atual é refeito (`needs_rebuild`). O log do build mostra as contagens.
+- **As 168 texturas do dump:** 31 `sprite`, 17 `text`, 120 pelo modelo. `e87186f1…` é `sprite`; as chaves de texto do estudo (`018394e2`, `0a56200a`, `a84dda67`, `d3cf78f0`, `e5384abc`, `82715750`, `a758bce6`, `7e33a8f6`) são `text`;
+  nenhuma capa nem ilustração entrou. Miniaturas conferidas em `~/.cache/metro-study/r21b/classes_{sprite,text}.png`. Limite conhecido: os `sprite` incluem tiras e quadrados 8x8 sólidos (inofensivo: Lanczos de cor chapada) e a lista de títulos `817b1f91` (512x32, 5 cores, alfa suave) fica com o modelo.
+- **Mips (`psprecomp`, `EMOTIONALSENSE_PACK_MIPS=1`, ligado pelo host do Metro; o P3 fica sem):** cadeia completa por textura do pack na thread de carga (RGBA: filtro de caixa; BC7: decodifica, reduz e recodifica cada nível; o `.estx` em disco não muda, então pack antigo segue valendo; ASTC sem mips) e
+  amostragem pelo sampler (`F_MIPS`). **Escolha para `.estx`:** gerar na carga, não gravar no arquivo (formato e conversor intactos, 1,8 s de CPU em segundo plano para as 168 texturas; gravar no build poderia ser feito depois se o tempo de carga incomodar). Detalhes em `psprecomp/docs/RENDERER.md`.
+- **Medidas** (seleção de música, rota `menus` quadro 1100, RMSE do recorte x >= 150 contra o original; 168 texturas):
+
+| escala interna | modelo | pack anterior sem mips | pack novo sem mips | pack novo com mips |
+|---|---|---|---|---|
+| 1 | avideo4 | 10,28 | 9,85 | **8,17** |
+| 1 | dat2 | 12,28 | 11,86 | **8,03** |
+| 2 | avideo4 | 12,60 | 11,81 | **10,56** |
+| 2 | dat2 | 15,09 | 14,47 | **12,18** |
+
+  Linha de luminância do hold (y 100, x 330..430 passo 6; escala 2): original `73 76 172 197 82 102 88 174 192 124 45`; dat2 anterior `49 67 128 145 87 108 89 137 141 105 45`; **dat2 novo `44 77 174 196 85 104 91 186 192 127 48`**.
+  RAM do pack (dat2, 168 texturas): 72,8 MiB sem mips, 97,1 MiB com mips (+33 %); GPU idem pela conta dos formatos; pack pronto em 0,02 s sem mips e **0,62 s** com (1,79 s de CPU em 3 threads de fundo); sem quadro acima de 100 ms causado pelo pack
+  (os picos de 96 a 243 ms da rota aparecem igualmente com e sem mips: transições do jogo).
+- **P3 intacto:** o P3 compilado numa cópia contra o `psprecomp` novo: `ctest` 11/11; mesma rota (`gameplay_fast`, Vulkan, pack de 272 texturas): "tex pack: ready ... 272 textures, 682,7 MiB" idêntico com e sem a mudança e cena 3 alcançada nos dois.
+
 ### Pendências conhecidas
-- Franja corrigida só para o avideo4 (o dat2 passa pelo mesmo `_bleed`, mas não foi refeito nem capturado).
+- A franja magenta foi corrigida para o avideo4; o dat2 passa pelo mesmo `_bleed` e foi refeito na Rodada 21b.
 - `menus` e `season2` acabam entrando numa música (provável demo).
 
 ## Licenças

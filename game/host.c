@@ -431,6 +431,7 @@ int main(int argc, char **argv) {
             }
             host_mkdir(pack_dir);
             host_setenv_if_unset("EMOTIONALSENSE_TEX_PACK", pack_dir);
+            host_setenv_if_unset("EMOTIONALSENSE_PACK_MIPS", "1");   /* mip chain for the 4x textures (the P3 leaves it off) */
             snprintf(queue_dir, sizeof queue_dir, "%s/texqueue", data);
             host_mkdir(queue_dir);
             host_setenv_if_unset("EMOTIONALSENSE_TEX_QUEUE", queue_dir);
