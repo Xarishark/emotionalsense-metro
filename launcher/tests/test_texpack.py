@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import http.server
 import json
+import random
 import os
 import subprocess
 import sys
@@ -159,10 +160,16 @@ class TestImages(unittest.TestCase):
             d.rectangle((x, 10, x + 2, 50), fill=(255, 255, 255, 255))
             d.rectangle((x + 3, 10, x + 3, 50), fill=(255, 255, 255, 120))
         self.assertEqual(tp.classify(text), "text")
-        glow = Image.new("RGBA", (128, 128))                                 # soft white glow: smooth alpha, stays with the model
-        glow.putdata([(255, 255, 255, max(0, 255 - int(((x - 64) ** 2 + (y - 64) ** 2) ** 0.5 * 4))) for y in range(128) for x in range(128)])
-        self.assertIsNone(tp.classify(glow))
-        art = Image.effect_noise((128, 128), 60).convert("RGBA")             # a cover: many colours, opaque
+        glow = Image.new("RGBA", (100, 100))                                 # soft white glow: not an illustration
+        glow.putdata([(255, 255, 255, max(0, 255 - int(((x - 50) ** 2 + (y - 50) ** 2) ** 0.5 * 4))) for y in range(100) for x in range(100)])
+        self.assertEqual(tp.classify(glow), "interface")
+        label = Image.new("RGBA", (128, 64), (230, 230, 230, 255))        # grey labels on a light gradient panel (118 colours)
+        ImageDraw.Draw(label).text((4, 20), "HIGH SCORE", fill=(90, 90, 90, 255))
+        self.assertEqual(tp.classify(label), "interface")
+        import random
+        rnd = random.Random(1)
+        art = Image.new("RGBA", (128, 128))                                  # a cover: many colours
+        art.putdata([(rnd.randrange(256), rnd.randrange(256), rnd.randrange(256), 255) for _ in range(128 * 128)])
         self.assertIsNone(tp.classify(art))
         self.assertIsNone(tp.classify(Image.new("RGBA", (64, 64), (0, 0, 0, 0))))
 
@@ -175,14 +182,17 @@ class TestImages(unittest.TestCase):
             strip = Image.new("RGBA", (64, 16), (0, 0, 0, 0))
             ImageDraw.Draw(strip).rectangle((8, 2, 40, 12), fill=(9, 9, 9, 255))
             strip.save(q / "0001.png")
-            art = Image.effect_noise((64, 64), 60).convert("RGBA")
+            import random
+            rnd = random.Random(2)
+            art = Image.new("RGBA", (64, 64))
+            art.putdata([(rnd.randrange(256), rnd.randrange(256), rnd.randrange(256), 255) for _ in range(64 * 64)])
             art.save(q / "0002.png")
             seen = []
             logs = []
             tp.build_pack(q, Path(td) / "out", lambda b: (seen.append(sorted(b)), fake_backend(b))[1], log=logs.append)
             self.assertEqual(seen, [["0002.png"]])                              # the strip never reached the model
             self.assertTrue((Path(td) / "out" / "0001.png").is_file())
-            self.assertIn("1 sprite and 0 text", logs[0])
+            self.assertIn("1 sprite, 0 text and 0 interface", logs[0])
 
     def test_opaque_texture_has_no_alpha_pass(self):
         from PIL import Image
@@ -207,8 +217,11 @@ class TestBuild(unittest.TestCase):
 
         q = root / "q"
         q.mkdir(exist_ok=True)
-        for n in names:
-            Image.new("RGBA", size, (10, 20, 30, alpha)).save(q / n)
+        rnd = random.Random(3)
+        for n in names:   # many colours: an illustration, so the model (the fake one) sees it
+            im = Image.new("RGBA", size)
+            im.putdata([(rnd.randrange(256), rnd.randrange(256), rnd.randrange(256), alpha) for _ in range(size[0] * size[1])])
+            im.save(q / n)
         return q
 
     def test_build_resumable_and_estx_counts_as_present(self):

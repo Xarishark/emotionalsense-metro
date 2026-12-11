@@ -91,6 +91,15 @@ o dano é a soma de várias texturas de UI e, sobretudo, a amostragem: o motor l
   (os picos de 96 a 243 ms da rota aparecem igualmente com e sem mips: transições do jogo).
 - **P3 intacto:** o P3 compilado numa cópia contra o `psprecomp` novo: `ctest` 11/11; mesma rota (`gameplay_fast`, Vulkan, pack de 272 texturas): "tex pack: ready ... 272 textures, 682,7 MiB" idêntico com e sem a mudança e cena 3 alcançada nos dois.
 
+### Classe "interface" (Rodada 21c, regras v2)
+Teste do usuário com o pack de 21b: os rótulos cinza do painel de recordes da seleção ("HIGH COMBO", "CURRENT COMBO", "HIGH SCORE") e os da tela de resultado ("BREAK", "1%", "10~50%", "MAX", "JUD.") continuavam deformados.
+Chaves: `475b91c8` (256x256, painel de recordes, 118 cores, 82 % visível, alfa suave) e `8368fee9` (512x256, painéis do resultado + "STAGE CLEARED!", 328 cores, cinza). As regras v1 não pegaram: `text` exige <= 16 cores e quase só branco/preto; `sprite` exige lado menor <= 32 px e alfa binário.
+- **Regra v2:** só **ilustração** vai pelo modelo: >= 300 cores (4 bits por canal) **e** croma médio >= 40 (capa, foto, arte colorida), ou disco 128x128 (70 a 85 % visível: capa com poucas cores). Tudo o mais é `interface` e sai por Lanczos 4x, além de `sprite` e `text`. `RULES_VERSION = 2` (pack v1 é refeito).
+  O croma separa `8368fee9` (26) das capas (57 a 68). Limite conhecido: foto pouco saturada (`7cc23555`, retrato 512x256) cai em `interface`.
+- **Contagens nas 168 texturas:** 31 sprite, 17 text, **101 interface**, **19 modelo** (v1: 31 / 17 / 0 / 120). Ficam no modelo: capas, discos, atlas coloridos de UI (números de combo, fases, menus). Miniaturas em `~/.cache/metro-study/r21b/classes_interface_new.png` e `classes_illustration.png`.
+- **Medidas (dat2, escala 2, RMSE contra o original):** painel de recordes da seleção (x < 130): v1 7,59, **v2 5,78**; seleção toda (x >= 150): 12,18 -> 11,22; rótulos da tela de resultado (rota `play_4b` com autoplay, recorte 520x82): v1 26,78, **v2 5,53**. Comparações em `r21b/panel_cmp.png` e `result_cmp.png`.
+- Consequência: o modelo agora só trata ~11 % das texturas do dump; as capas que chegam pela fila continuam indo por ele.
+
 ### Pendências conhecidas
 - A franja magenta foi corrigida para o avideo4; o dat2 passa pelo mesmo `_bleed` e foi refeito na Rodada 21b.
 - `menus` e `season2` acabam entrando numa música (provável demo).

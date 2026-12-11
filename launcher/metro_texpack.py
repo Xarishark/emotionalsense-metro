@@ -37,7 +37,7 @@ CONTEXT, MULTIPLE = 8, 32     # dat2: reflected border (source px) and the windo
 ALPHA_FLOOR = 4               # upscaled alpha below this (of 255) is zero
 SCALE = 4
 FILLER_MIN = 0.10             # share of opaque #FF00FF that makes it padding, not art
-RULES_VERSION = 1             # the sprite/text rules below: a pack made with other rules is rebuilt
+RULES_VERSION = 2             # the sprite/text rules below: a pack made with other rules is rebuilt
 COMPLETE_MARKER = ".metro-complete"   # inside texpack/: the pack finished
 DISABLED_DIR = "texpack-disabled"     # a folder that does not exist: the game then loads no pack
 PACK_DIR, QUEUE_DIR = "texpack", "texqueue"
@@ -139,10 +139,12 @@ def finish_upscale(rgb_up, alpha_up, orig_w: int, orig_h: int, scale: int, pad: 
 
 
 def classify(img) -> Optional[str]:
-    """Textures the models spoil and Lanczos 4x keeps (measured, round 21b); decided from the pixels, on the player's machine:
-    "sprite": short side <= 32 px, binary alpha (an effect strip or atlas: the models sink its soft gradients, e.g. the hold body);
-    "text": <= 256 px, <= 16 colours (4 bits a channel), mostly near-white/black, not opaque, and a sharp alpha edge (a soft glow
-    has a smooth alpha; text does not). Everything else (covers, illustrations, panels) goes through the model."""
+    """Which textures the models spoil and Lanczos 4x keeps (measured, rounds 21b/21c); decided from the pixels, on the player's machine.
+    "sprite": short side <= 32 px, binary alpha (an effect strip or atlas: the models sink soft gradients, e.g. the hold body).
+    "text": <= 256 px, <= 16 colours (4 bits a channel), mostly near-white/black, not opaque, sharp alpha edge.
+    "interface": everything else that is not an illustration. Only illustrations go through the model: many colours (>= 300 at
+    4 bits a channel) and colourful (mean chroma >= 40: covers, photos, art) or a 128x128 disc (a cover with a few colours: 70-85 % visible). The grey labels on the
+    record panel (118 colours) and the result screen's labels (328 colours, grey) were distorted by the model, which is why the rule is "not an illustration" and not a list of text."""
     import numpy as np
 
     a = np.asarray(img.convert("RGBA")).astype(int)
@@ -152,15 +154,18 @@ def classify(img) -> Optional[str]:
         return None
     if min(w, h) <= 32 and np.isin(alpha, (0, 255)).all():
         return "sprite"
-    if max(w, h) > 256 or vis.mean() >= 0.9:
-        return None
     px = a[..., :3][vis]
-    lum = px.mean(1)
-    if len({tuple(p) for p in (px >> 4)}) > 16 or ((lum >= 225) | (lum <= 30)).mean() < 0.8:
+    ncol = len({tuple(p) for p in (px >> 4)})
+    if max(w, h) <= 256 and vis.mean() < 0.9:
+        lum = px.mean(1)
+        dx = abs(np.diff(alpha, axis=1))
+        edge = dx[(alpha[:, 1:] > 0) | (alpha[:, :-1] > 0)]
+        if ncol <= 16 and ((lum >= 225) | (lum <= 30)).mean() >= 0.8 and edge.size and edge.mean() >= 30:
+            return "text"
+    chroma = (px.max(1) - px.min(1)).mean()                   # grey UI panels have little; covers and art have a lot
+    if (ncol >= 300 and chroma >= 40) or (w == h == 128 and 0.7 <= vis.mean() <= 0.85):
         return None
-    dx = abs(np.diff(alpha, axis=1))
-    edge = dx[(alpha[:, 1:] > 0) | (alpha[:, :-1] > 0)]
-    return "text" if edge.size and edge.mean() >= 30 else None
+    return "interface"
 
 
 def lanczos(batch: Dict[str, object]) -> Dict[str, object]:
@@ -340,7 +345,7 @@ def build_pack(src: Path, out: Path, backend: Callable, cancelled: Callable[[], 
 
     out.mkdir(parents=True, exist_ok=True)
     todo = sorted(n for n in os.listdir(src) if n.endswith(".png") and not _in_pack(out, n))
-    done, classes = 0, {"sprite": 0, "text": 0}
+    done, classes = 0, {"sprite": 0, "text": 0, "interface": 0}
     progress(0, len(todo))
     for i in range(0, len(todo), chunk):
         if cancelled():
@@ -366,7 +371,7 @@ def build_pack(src: Path, out: Path, backend: Callable, cancelled: Callable[[], 
             done += 1
         progress(done, len(todo))
     if done:
-        log(f"{classes['sprite']} sprite and {classes['text']} text textures by Lanczos 4x, {done - classes['sprite'] - classes['text']} by the model")
+        log(f"{classes['sprite']} sprite, {classes['text']} text and {classes['interface']} interface textures by Lanczos 4x, {done - sum(classes.values())} (illustrations) by the model")
     return done
 
 
