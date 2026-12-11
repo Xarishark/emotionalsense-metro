@@ -52,6 +52,13 @@
 #define METRO_SCENE_CLUB_TOUR          0x10u        /* Club Tour map/menu */
 #define METRO_SCENE_MAINGAME           0x19u        /* 25: active gameplay (MainGame) */
 
+/* The title scene (METRO_SCENE_TITLE) draws two things with one object: the logo with the CLUB TOUR / ARCADE carousel and
+ * "PRESS START BUTTON" (the title proper), and, after START, the mode list of the chosen game (cancel there goes back to the
+ * title). Measured in Round 23 (docs/options-dialog.md): the object's vtable is 0x00137124 and the byte at +0xB7 is 1 on the
+ * title proper, 0 in the mode list. */
+#define METRO_TITLE_CLASS              0x00137124u
+#define METRO_TITLE_FLAG_OFF           0x000000B7u
+
 /* MainGame sub-object offsets from *METRO_APP_PTR (valid only when METRO_SCENE_WORD == METRO_SCENE_MAINGAME) */
 #define METRO_MG_OFF_BPM_BASE          0x0000009Cu  /* f32 song base BPM */
 #define METRO_MG_OFF_BPM_CUR           0x00030D1Cu  /* f32 current BPM (ScorePlayer) */

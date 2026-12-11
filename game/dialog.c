@@ -1,0 +1,472 @@
+/* dialog.c -- the host's dialogs on the title screen (Round 23, docs/options-dialog.md).
+ *
+ * Cancel (the game's cross in a menu; circle with --confirm cross) or Esc on the title asks "Quit the game?". SELECT opens the
+ * options of the recomp. Both are drawn by the host over the presented frame (overlay.c) in the look of the game's own question
+ * box: a light grey panel with rounded corners and a thin gold border, dark text, the chosen answer on a red bar with white text.
+ * Shapes are distance functions, texts are Noto Sans through mfont.c at run time: nothing of the game's art is used or read.
+ * While a dialog is open the game reads no button at all.
+ *
+ * The title is told by the scene machine: scene METRO_SCENE_TITLE, whose object (vtable METRO_TITLE_CLASS) has a byte at
+ * METRO_TITLE_FLAG_OFF that is 1 on the title proper and 0 in the mode list after START (cancel there goes back by itself). */
+
+#include "dialog.h"
+
+#include "buttons.h"
+#include "edition.h"
+#include "fever.h"
+#include "mfont.h"
+#include "opt_json.h"
+#include "overlay.h"
+#include "score.h"
+#include "speed.h"
+#include "version.h"
+
+#include <psprecomp/hle.h>
+#include <psprecomp/log.h>
+#include <psprecomp/mem.h>
+#include <psprecomp/window.h>
+
+#include <math.h>
+#include <stdatomic.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define PAD_SELECT 0x0001u
+#define PAD_UP     0x0010u
+#define PAD_RIGHT  0x0020u
+#define PAD_DOWN   0x0040u
+#define PAD_LEFT   0x0080u
+#define PAD_LT     0x0100u
+#define PAD_RT     0x0200u
+/* the filter sees the pad after the face swap: the game's own "OK" and "Cancel" */
+#define PAD_CONFIRM (METRO_NATIVE_CONFIRM_CROSS ? 0x4000u : 0x2000u)
+#define PAD_CANCEL  (METRO_NATIVE_CONFIRM_CROSS ? 0x2000u : 0x4000u)
+#define ARM_FRAMES  20          /* the title steady for this many reads before a press counts */
+
+/* ---- the options: only what the recomp has and can change with the game open (or by restarting it) ---- */
+enum { LIVE_NO, LIVE_YES };
+typedef struct { const char *key, *label; int tab, live, n; const char *val[8], *str[8]; } opt_def;
+static const char *const k_tabs[] = { "Game", "Controls", "Video and audio" };
+#define NTABS 3
+static const opt_def k_opt[] = {
+    { "speed", "Auto velocity", 0, LIVE_YES, 2, { "original", "respect" }, { "Original", "Respect" } },
+    { "fever", "Auto fever", 0, LIVE_YES, 2, { "original", "respect" }, { "Original", "Respect" } },
+    { "score", "Score (1,000,000 points)", 0, LIVE_YES, 2, { "original", "respect" }, { "Original", "Respect" } },
+    { "unlock_all", "Unlock everything", 0, LIVE_NO, 2, { "on", "off" }, { "On", "Off" } },
+    { "buttons", "Button symbols", 1, LIVE_NO, 4, { "playstation", "xbox", "nintendo", "keyboard" }, { "PlayStation", "Xbox", "Nintendo", "Keyboard" } },
+    { "confirm", "Confirm button", 1, LIVE_NO, 2, { "original", "cross" }, { "Circle (original)", "Cross" } },
+    { "high_fps", "High frame rate", 2, LIVE_NO, 8, { "auto", "off", "on", "75", "90", "120", "144", "240" },
+      { "Auto", "Off", "On", "75 Hz", "90 Hz", "120 Hz", "144 Hz", "240 Hz" } },
+    { "tex_pack", "AI texture pack", 2, LIVE_NO, 2, { "off", "on" }, { "Off", "On" } },
+    { "tex_filter", "Texture filter", 2, LIVE_NO, 2, { "off", "lanczos" }, { "Off", "Lanczos 4x" } },
+    { "audio_buf", "Audio buffer", 2, LIVE_NO, 4, { "auto", "low", "normal", "high" }, { "Auto", "Low", "Normal", "High" } },
+};
+#define NOPT ((int)(sizeof k_opt / sizeof k_opt[0]))
+#define OPT_ROWS 6
+
+static atomic_int g_open;           /* the yes/no box */
+static atomic_int g_sel;            /* 0 yes, 1 no */
+static atomic_int g_opt_open;       /* the options */
+static atomic_int g_on_title;
+static int g_restart;               /* the yes/no box was opened from the options: 1 "Restart the game?" */
+static int g_enabled = 1;
+static int g_tab, g_row, g_top;
+static int g_vis[NOPT], g_nvis;     /* option indexes of the current tab */
+static int g_launcher_row;          /* "Restart the game" and "Open the launcher" end every tab, when a launcher started the game */
+static int g_val[NOPT];             /* current value index; -1 until the first open */
+static int g_val_init;
+static const char *g_seed[NOPT];
+static char g_root[1100];
+static int g_exit_code;
+
+int metro_dialog_exit_code(void) { return g_exit_code; }
+
+static int opt_find(int o, const char *v) {
+    for (int i = 0; v && i < k_opt[o].n; i++) if (!strcmp(k_opt[o].val[i], v)) return i;
+    return -1;
+}
+
+void metro_dialog_seed(const char *key, const char *val) {
+    for (int o = 0; o < NOPT; o++) if (!strcmp(k_opt[o].key, key)) g_seed[o] = (val && *val) ? val : NULL;
+}
+
+static void select_tab(int t) {
+    g_tab = t; g_row = 0; g_top = 0; g_nvis = 0;
+    for (int o = 0; o < NOPT; o++) if (k_opt[o].tab == t) g_vis[g_nvis++] = o;
+}
+
+static int rows_total(void) { return g_nvis + 2 * g_launcher_row; }
+
+/* the values come from what the game started with, then launcher.json, then the first one (the launcher's default); once the
+ * dialog has been open they stay as the player left them */
+static void open_options(void) {
+    if (!g_val_init) {
+        char buf[64];
+        for (int o = 0; o < NOPT; o++) {
+            int i = opt_find(o, g_seed[o]);
+            if (i < 0 && g_root[0] && es_json_get(g_root, k_opt[o].key, buf, sizeof buf)) i = opt_find(o, buf);
+            g_val[o] = i < 0 ? 0 : i;
+        }
+        g_val_init = 1;
+    }
+    select_tab(0);
+    atomic_store(&g_opt_open, 1);
+    psp_log("options: dialog opened at vblank %llu\n", (unsigned long long)psp_display_vblanks());
+}
+
+/* writes the value to launcher.json and applies it when the option is live */
+static void opt_set(int o, int i) {
+    const opt_def *d = &k_opt[o];
+    g_val[o] = i;
+    int w = g_root[0] ? es_json_set(g_root, d->key, d->val[i]) : -1;
+    if (!strcmp(d->key, "speed")) metro_speed_respect = i;
+    else if (!strcmp(d->key, "fever")) metro_fever_respect = i;
+    else if (!strcmp(d->key, "score")) metro_score_respect = i;
+    psp_log("options: %s = %s (%s, %s)\n", d->key, d->val[i], d->live ? "live" : "after a restart", w == 0 ? "saved" : "not saved");
+}
+
+static void opt_change(int row, int dir) {
+    if (row >= g_nvis) return;
+    const int o = g_vis[row], n = k_opt[o].n;
+    opt_set(o, (g_val[o] + dir + n) % n);
+}
+
+static int on_title(void) {
+    if (psp_read32(METRO_SCENE_WORD) != METRO_SCENE_TITLE) return 0;
+    const uint32_t app = psp_read32(METRO_APP_PTR);
+    if (app < 0x08000000u || app >= 0x0A000000u) return 0;
+    return psp_read32(app) == METRO_TITLE_CLASS && psp_read8(app + METRO_TITLE_FLAG_OFF) == 1u;
+}
+
+static void open_dialog(int restart) {
+    g_restart = restart;
+    atomic_store(&g_sel, 1);        /* default: No */
+    atomic_store(&g_open, 1);
+    psp_log("exit: %s opened\n", restart ? "restart confirmation" : "confirmation");
+}
+
+/* Called by psprecomp for every read of the pad; returns what the game sees. */
+static uint32_t dialog_filter(uint32_t btns) {
+    static int title_reads, prev_cancel, prev_dir, prev_confirm, prev_select, prev_lr, hold_mask;
+    const int esc = psp_window_take_escape() > 0;
+    const uint32_t cancel = btns & PAD_CANCEL;
+    const int dir = (int)(btns & (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT)), nd = dir & ~prev_dir;
+    const int sel = (btns & PAD_SELECT) != 0, cf = (btns & PAD_CONFIRM) != 0 && !prev_confirm;
+
+    if (atomic_load(&g_opt_open)) {       /* the options: the game sees nothing */
+        const int lr = (int)(btns & (PAD_LT | PAD_RT)), nlr = lr & ~prev_lr;
+        prev_lr = lr;
+        if (nlr) {
+            select_tab((g_tab + ((nlr & PAD_RT) ? 1 : NTABS - 1)) % NTABS);
+            psp_log("options: tab %d\n", g_tab);
+        }
+        if (nd & PAD_UP) g_row = (g_row + rows_total() - 1) % rows_total();
+        if (nd & PAD_DOWN) g_row = (g_row + 1) % rows_total();
+        if (nd & PAD_LEFT) opt_change(g_row, -1);
+        if (nd & PAD_RIGHT) opt_change(g_row, 1);
+        if (g_row < g_top) g_top = g_row;
+        if (g_row >= g_top + OPT_ROWS) g_top = g_row - OPT_ROWS + 1;
+        if (cf && g_launcher_row && g_row == g_nvis) {            /* "Restart the game": the yes/no box first */
+            atomic_store(&g_opt_open, 0);
+            open_dialog(1);
+        } else if (cf && g_launcher_row && g_row == g_nvis + 1) {   /* "Open the launcher": a clean exit with its own code */
+            psp_log("options: open the launcher (exit code %d)\n", METRO_EXIT_OPEN_LAUNCHER);
+            g_exit_code = METRO_EXIT_OPEN_LAUNCHER;
+            atomic_store(&g_opt_open, 0);
+            psp_window_request_close();
+        } else if ((sel && !prev_select) || (cancel && !prev_cancel) || esc) {
+            psp_log("options: dialog closed at vblank %llu\n", (unsigned long long)psp_display_vblanks());
+            atomic_store(&g_opt_open, 0);
+            title_reads = 0;
+            hold_mask = (int)btns;
+        }
+        prev_dir = dir; prev_select = sel; prev_cancel = cancel != 0; prev_confirm = (btns & PAD_CONFIRM) != 0;
+        return 0;
+    }
+    if (!atomic_load(&g_open)) {
+        if (hold_mask) {                      /* just closed: hide the keys still held */
+            hold_mask &= (int)btns;
+            btns &= ~(uint32_t)(PAD_CANCEL | PAD_CONFIRM | PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT | PAD_SELECT);
+            if (hold_mask) btns &= ~(uint32_t)hold_mask;
+        }
+        const int title = on_title() && g_enabled;
+        if (title != atomic_load(&g_on_title)) psp_log("title: %s at vblank %llu\n", title ? "shown" : "left", (unsigned long long)psp_display_vblanks());
+        atomic_store(&g_on_title, title);
+        title_reads = title ? title_reads + 1 : 0;
+        prev_confirm = (btns & PAD_CONFIRM) != 0;
+        if (title_reads >= ARM_FRAMES && sel && !prev_select) {
+            open_options();
+            prev_select = 1; prev_cancel = cancel != 0; prev_dir = dir;
+            return btns & ~(uint32_t)PAD_SELECT;
+        }
+        prev_select = sel;
+        if (title_reads >= ARM_FRAMES && ((cancel && !prev_cancel) || esc)) {
+            open_dialog(0);
+            prev_cancel = cancel != 0; prev_dir = dir;
+            return btns & ~(uint32_t)PAD_CANCEL;
+        }
+        prev_cancel = cancel != 0; prev_dir = dir;
+        return btns;
+    }
+
+    /* the yes/no box: the game sees nothing */
+    int s = atomic_load(&g_sel);
+    if (nd & (PAD_LEFT | PAD_UP)) s = 0;
+    if (nd & (PAD_RIGHT | PAD_DOWN)) s = 1;
+    atomic_store(&g_sel, s);
+    const int cancel_edge = (cancel && !prev_cancel) || esc;
+    prev_dir = dir; prev_confirm = (btns & PAD_CONFIRM) != 0; prev_cancel = cancel != 0;
+    if (cf && s == 0) {
+        psp_log("exit: yes, closing the game%s\n", g_restart ? " to restart it (exit code 76)" : "");
+        if (g_restart) g_exit_code = METRO_EXIT_RESTART;
+        atomic_store(&g_open, 0);
+        psp_window_request_close();
+        return 0;
+    }
+    if ((cf && s == 1) || cancel_edge) {
+        psp_log("exit: dialog closed, staying\n");
+        atomic_store(&g_open, 0);
+        if (g_restart) { g_restart = 0; atomic_store(&g_opt_open, 1); return 0; }   /* back to the options */
+        title_reads = 0;                      /* wait for a steady title again */
+        hold_mask = (int)btns;
+    }
+    return 0;
+}
+
+/* ---- drawing ------------------------------------------------------------------------------------------------------
+ * All sizes are in 480 x 272 units times the scale `S` (the overlay also runs on a larger internal frame). The look is measured
+ * on the game's own question box (docs/options-dialog.md): panel 449 x 141 units, #EEEEEE, radius 6, a gold border about 1.5
+ * units wide (dark at the top left, bright at the bottom right) that fades into the grey; answers on bars of 97 x 25 units whose
+ * ends fade out over 23 units, red #990000, the chosen text white, the other black. */
+
+static float clampf(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+static void put(uint32_t *px, int w, int x, int y, float r, float g, float b, float a) {
+    if (a <= 0.0f) return;
+    if (a > 1.0f) a = 1.0f;
+    const uint32_t o = px[y * w + x];
+    const float orr = (float)(o & 255), og = (float)((o >> 8) & 255), ob = (float)((o >> 16) & 255);
+    px[y * w + x] = 0xFF000000u | ((uint32_t)(b * a + ob * (1 - a) + 0.5f) << 16) | ((uint32_t)(g * a + og * (1 - a) + 0.5f) << 8) |
+                    (uint32_t)(r * a + orr * (1 - a) + 0.5f);
+}
+
+static float sd_rrect(float x, float y, float hx, float hy, float r) {
+    const float qx = fabsf(x) - (hx - r), qy = fabsf(y) - (hy - r);
+    const float ox = qx > 0 ? qx : 0, oy = qy > 0 ? qy : 0, in = qx > qy ? qx : qy;
+    return sqrtf(ox * ox + oy * oy) + (in < 0 ? in : 0) - r;
+}
+
+static void fill_rrect(uint32_t *px, int w, int h, float cx, float cy, float hx, float hy, float r, unsigned rgb, float alpha) {
+    for (int y = (int)(cy - hy) - 1; y <= (int)(cy + hy) + 1; y++)
+        for (int x = (int)(cx - hx) - 1; x <= (int)(cx + hx) + 1; x++) {
+            if (x < 0 || y < 0 || x >= w || y >= h) continue;
+            const float c = clampf(0.5f - sd_rrect((float)x + 0.5f - cx, (float)y + 0.5f - cy, hx, hy, r), 0.0f, 1.0f);
+            put(px, w, x, y, (float)(rgb >> 16 & 255), (float)(rgb >> 8 & 255), (float)(rgb & 255), c * alpha);
+        }
+}
+
+static void ring_rrect(uint32_t *px, int w, int h, float cx, float cy, float hx, float hy, float r, float t, unsigned rgb) {
+    for (int y = (int)(cy - hy) - 2; y <= (int)(cy + hy) + 2; y++)
+        for (int x = (int)(cx - hx) - 2; x <= (int)(cx + hx) + 2; x++) {
+            if (x < 0 || y < 0 || x >= w || y >= h) continue;
+            const float d = sd_rrect((float)x + 0.5f - cx, (float)y + 0.5f - cy, hx, hy, r);
+            put(px, w, x, y, (float)(rgb >> 16 & 255), (float)(rgb >> 8 & 255), (float)(rgb & 255),
+                clampf(0.5f - (fabsf(d + t * 0.5f) - t * 0.5f), 0.0f, 1.0f));
+        }
+}
+
+static float scale_of(int w) { const float s = (float)w / 480.0f; return s < 1.0f ? 1.0f : s; }
+
+/* the panel: grey inside, the gold border, anti-aliased; (cx, cy) its centre, hx / hy half sizes */
+static void draw_panel(uint32_t *px, int w, int h, float cx, float cy, float hx, float hy, float S) {
+    const float rr = 6.0f * S, bw = 1.5f * S;
+    for (int y = (int)(cy - hy) - 2; y < (int)(cy + hy) + 2; y++)
+        for (int x = (int)(cx - hx) - 2; x < (int)(cx + hx) + 2; x++) {
+            if (x < 0 || y < 0 || x >= w || y >= h) continue;
+            const float d = sd_rrect((float)x + 0.5f - cx, (float)y + 0.5f - cy, hx, hy, rr);
+            const float cover = clampf(0.5f - d, 0.0f, 1.0f);
+            if (cover <= 0.0f) continue;
+            const float depth = -d;                                          /* how far inside the edge */
+            const float u = clampf((((float)x - (cx - hx)) / (2 * hx) + ((float)y - (cy - hy)) / (2 * hy)) * 0.5f, 0.0f, 1.0f);
+            const float gr = 176.0f + 79.0f * u, gg = 108.0f + 80.0f * u, gb = 0.0f;           /* dark gold to bright gold */
+            const float in = clampf((depth - bw) / S, 0.0f, 1.0f);           /* 0 on the border, 1 inside it, over one unit */
+            const float shade = 216.0f + 22.0f * in;                         /* the grey ramps up from 216 to 238 */
+            const float k = clampf((depth - bw) / (S * 1.0f), 0.0f, 1.0f);
+            put(px, w, x, y, gr * (1 - k) + shade * k, gg * (1 - k) + shade * k, gb * (1 - k) + shade * k, cover);
+        }
+}
+
+/* text: `em_u` is the em height in units; left edge x or centre cx, baseline y, in pixels */
+static void text_at(uint32_t *px, int w, int h, const char *s, int bold, float em_u, float S, float x, float y, unsigned rgb, float a) {
+    mfont_draw(px, w, h, s, bold, em_u * S, x, y, rgb, a);
+}
+static void text_c(uint32_t *px, int w, int h, const char *s, int bold, float em_u, float S, float cx, float cy, unsigned rgb, float a) {
+    const float em = em_u * S;
+    text_at(px, w, h, s, bold, em_u, S, cx - mfont_width(s, bold, em) * 0.5f, cy + 0.357f * em, rgb, a);   /* cy is the middle of the capitals */
+}
+
+/* the red bar: solid #990000, the ends fade out over `f` units (23 on the answers of the game's box) */
+static void draw_bar(uint32_t *px, int w, int h, float cx, float cy, float bw, float bh, float S, float f) {
+    for (int y = (int)(cy - bh * 0.5f); y < (int)(cy + bh * 0.5f); y++)
+        for (int x = (int)(cx - bw * 0.5f); x < (int)(cx + bw * 0.5f); x++) {
+            if (x < 0 || y < 0 || x >= w || y >= h) continue;
+            const float u = ((float)x + 0.5f - (cx - bw * 0.5f)) / S, v = bw / S - u;
+            float a = 1.0f;
+            if (u < f) a = u / f;
+            if (v < f && v / f < a) a = v / f;
+            put(px, w, x, y, 153.0f, 0.0f, 0.0f, a);
+        }
+}
+
+static void draw_tri(uint32_t *px, int w, int h, float cx, float cy, float r, int dir, unsigned rgb) {
+    for (int y = (int)(cy - r); y <= (int)(cy + r); y++)
+        for (int x = (int)(cx - r); x <= (int)(cx + r); x++) {
+            if (x < 0 || y < 0 || x >= w || y >= h) continue;
+            const float u = ((float)x + 0.5f - cx) * (float)dir / r, v = fabsf((float)y + 0.5f - cy) / r;
+            if (u >= -1.0f && u <= 1.0f) put(px, w, x, y, (float)(rgb >> 16 & 255), (float)(rgb >> 8 & 255), (float)(rgb & 255),
+                                             clampf((1.0f - u) * 0.5f - v + 0.5f, 0.0f, 1.0f));
+        }
+}
+
+static void draw_yesno(uint32_t *px, int w, int h) {
+    const float S = scale_of(w), cx = (float)w * 0.5f, cy = (float)h * 0.5f, top = cy - 70.5f * S;
+    draw_panel(px, w, h, cx, cy, 224.5f * S, 70.5f * S, S);
+    text_c(px, w, h, g_restart ? "Restart the game?" : "Quit the game?", 0, 12.0f, S, cx, top + 48.0f * S, 0x202020, 1.0f);
+    const int sel = atomic_load(&g_sel);
+    for (int k = 0; k < 2; k++) {
+        const float bx = cx + (k == 0 ? -49.0f : 49.0f) * S, by = top + 111.5f * S;
+        if (sel == k) draw_bar(px, w, h, bx, by, 97.0f * S, 25.0f * S, S, 23.0f);
+        text_c(px, w, h, k == 0 ? "YES" : "NO", 1, 18.0f, S, bx, by, sel == k ? 0xFFFFFF : 0x101010, 1.0f);
+    }
+}
+
+static void draw_options(uint32_t *px, int w, int h) {
+    const float S = scale_of(w), cx = (float)w * 0.5f, cy = (float)h * 0.5f, pw = 452.0f * S, ph = 160.0f * S;
+    const float top = cy - ph * 0.5f, left = cx - pw * 0.5f;
+    draw_panel(px, w, h, cx, cy, pw * 0.5f, ph * 0.5f, S);
+    /* tabs: L, the names (the current one white on a red pill), R */
+    const float tcy = top + 17.0f * S, cw = (pw - 56.0f * S) / (float)NTABS;
+    for (int i = 0; i < NTABS; i++) {
+        const float tx = left + 28.0f * S + ((float)i + 0.5f) * cw;
+        if (i == g_tab) fill_rrect(px, w, h, tx, tcy, cw * 0.5f - 2.0f * S, 7.5f * S, 5.0f * S, 0x990000, 1.0f);
+        text_c(px, w, h, k_tabs[i], 1, 10.0f, S, tx, tcy, i == g_tab ? 0xFFFFFF : 0x606060, 1.0f);
+    }
+    for (int k = 0; k < 2; k++) {
+        const float lx = k ? left + pw - 15.0f * S : left + 15.0f * S;
+        fill_rrect(px, w, h, lx, tcy, 8.0f * S, 5.5f * S, 3.0f * S, 0x585858, 1.0f);
+        text_c(px, w, h, k ? "R" : "L", 1, 7.0f, S, lx, tcy, 0xFFFFFF, 1.0f);
+    }
+    const float row0 = top + 36.0f * S, rh = 16.5f * S, colv = left + 330.0f * S;
+    const int nrows = rows_total();
+    for (int r = 0; r < OPT_ROWS && g_top + r < nrows; r++) {
+        const int vi = g_top + r, on = vi == g_row;
+        const float ry = row0 + ((float)r + 0.5f) * rh;
+        if (on) draw_bar(px, w, h, left + pw * 0.5f, ry, pw - 20.0f * S, rh - 2.0f * S, S, 6.0f);
+        const unsigned col = on ? 0xFFFFFF : 0x202020;
+        if (vi >= g_nvis) {                         /* the launcher rows */
+            text_at(px, w, h, vi == g_nvis ? "Restart the game" : "Open the launcher", 0, 11.0f, S, left + 18.0f * S, ry + 0.357f * 11.0f * S, col, 1.0f);
+            continue;
+        }
+        const opt_def *d = &k_opt[g_vis[vi]];
+        text_at(px, w, h, d->label, 0, 11.0f, S, left + 18.0f * S, ry + 0.357f * 11.0f * S, col, 1.0f);
+        text_c(px, w, h, d->str[g_val[g_vis[vi]]], 0, 11.0f, S, colv + 55.0f * S, ry, col, 1.0f);
+        if (on) {
+            draw_tri(px, w, h, colv - 4.0f * S, ry, 5.0f * S, -1, 0xFFFFFF);
+            draw_tri(px, w, h, colv + 114.0f * S, ry, 5.0f * S, 1, 0xFFFFFF);
+        }
+    }
+    if (nrows > OPT_ROWS) {                         /* a scroll hint at the right edge */
+        if (g_top > 0) draw_tri(px, w, h, left + pw - 14.0f * S, row0 - 5.0f * S, 4.0f * S, 1, 0x909090);
+        if (g_top + OPT_ROWS < nrows) draw_tri(px, w, h, left + pw - 14.0f * S, row0 + (float)OPT_ROWS * rh + 5.0f * S, 4.0f * S, -1, 0x909090);
+    }
+    const char *note = NULL;
+    if (g_launcher_row && g_row == g_nvis) note = "The game closes and the launcher opens it again.";
+    else if (g_row < g_nvis && !k_opt[g_vis[g_row]].live) note = "Takes effect after restarting the game.";
+    if (note) text_c(px, w, h, note, 0, 9.0f, S, cx, top + ph - 15.0f * S, 0x990000, 1.0f);
+}
+
+/* ---- the title: version and "Press [SELECT] for options" -------------------------------------------------------------- */
+
+/* the SELECT symbol follows the button style (buttons.c): a pill with the word for PlayStation and the keyboard, the View
+ * button (two squares) for Xbox, the minus for Nintendo; own shapes. Draws with the left edge at x, centred on cy; returns its width. */
+static float draw_select_symbol(uint32_t *px, int w, int h, float x, float cy, float S) {
+    if (metro_buttons_style == METRO_BTN_XBOX || metro_buttons_style == METRO_BTN_NINTENDO) {
+        const float r = 4.6f * S, cx = x + r;
+        fill_rrect(px, w, h, cx, cy, r, r, r, 0x303030, 1.0f);
+        ring_rrect(px, w, h, cx, cy, r, r, r, 0.6f * S, 0xB0B0B0);
+        if (metro_buttons_style == METRO_BTN_NINTENDO) fill_rrect(px, w, h, cx, cy, 2.0f * S, 0.45f * S, 0.2f * S, 0xFFFFFF, 1.0f);
+        else {
+            ring_rrect(px, w, h, cx - 0.9f * S, cy + 0.9f * S, 1.5f * S, 1.5f * S, 0.2f * S, 0.55f * S, 0xFFFFFF);
+            ring_rrect(px, w, h, cx + 0.9f * S, cy - 0.9f * S, 1.5f * S, 1.5f * S, 0.2f * S, 0.55f * S, 0xFFFFFF);
+        }
+        return 2.0f * r;
+    }
+    const float tw = mfont_width("SELECT", 1, 5.2f * S), pw = tw + 6.0f * S;
+    fill_rrect(px, w, h, x + pw * 0.5f, cy, pw * 0.5f, 4.5f * S, 4.5f * S, 0x585858, 1.0f);
+    ring_rrect(px, w, h, x + pw * 0.5f, cy, pw * 0.5f, 4.5f * S, 4.5f * S, 0.5f * S, 0xB0B0B0);
+    text_c(px, w, h, "SELECT", 1, 5.2f, S, x + pw * 0.5f, cy, 0xFFFFFF, 1.0f);
+    return pw;
+}
+
+static float symbol_width(float S) {
+    if (metro_buttons_style == METRO_BTN_XBOX || metro_buttons_style == METRO_BTN_NINTENDO) return 9.2f * S;
+    return mfont_width("SELECT", 1, 5.2f * S) + 6.0f * S;
+}
+
+/* bottom left and right corners: the game's title keeps them free; a white halo under the dark text reads on its light picture */
+static void draw_title_extras(uint32_t *px, int w, int h) {
+    const float S = scale_of(w), em = 9.0f, base = 265.0f * S;
+    const char *pre = "Press", *post = "for options";
+    const float x0 = 6.0f * S, gap = 2.5f * S;
+    for (int pass = 0; pass < 2; pass++) {          /* 0: the halo, one pixel down-right, 1: the text */
+        const float o = pass ? 0.0f : S * 0.6f;
+        const unsigned col = pass ? 0x2A2A2A : 0xFFFFFF;
+        const float a = pass ? 1.0f : 0.85f;
+        float x = x0 + o;
+        text_at(px, w, h, pre, 0, em, S, x, base + o, col, a);
+        x += mfont_width(pre, 0, em * S) + gap;
+        const float sw = pass ? draw_select_symbol(px, w, h, x - o, base - 3.2f * S, S) : symbol_width(S);
+        x += sw + gap;
+        text_at(px, w, h, post, 0, em, S, x, base + o, col, a);
+    }
+    char v[32];
+    snprintf(v, sizeof v, "v%s", EMOTIONALSENSE_METRO_VERSION);
+    const float vw = mfont_width(v, 0, em * S);
+    for (int pass = 0; pass < 2; pass++) {
+        const float o = pass ? 0.0f : S * 0.6f;
+        text_at(px, w, h, v, 0, em, S, (float)w - 6.0f * S - vw + o, base + o, pass ? 0x2A2A2A : 0xFFFFFF, pass ? 1.0f : 0.85f);
+    }
+}
+
+static int dialog_overlay(uint32_t *px, int w, int h) {
+    if (atomic_load(&g_opt_open)) { draw_options(px, w, h); return 1; }
+    if (atomic_load(&g_open)) { draw_yesno(px, w, h); return 1; }
+    if (atomic_load(&g_on_title)) { draw_title_extras(px, w, h); return 1; }
+    return 0;
+}
+
+/* a number that changes with everything the drawing reads (psp_window_set_overlay_gen); 0 while there is nothing to draw */
+static uint64_t mix(uint64_t h, uint64_t v) { return (h ^ v) * 1099511628211ull; }
+static uint64_t dialog_gen(void) {
+    const int opt = atomic_load(&g_opt_open), open = atomic_load(&g_open), title = atomic_load(&g_on_title);
+    if (!opt && !open && !title) return 0;
+    uint64_t h = mix(14695981039346656037ull, (uint64_t)opt | (uint64_t)open << 1 | (uint64_t)title << 2);
+    if (opt) {
+        h = mix(h, (uint64_t)(unsigned)g_row | (uint64_t)(unsigned)g_top << 16 | (uint64_t)(unsigned)g_tab << 32 | (uint64_t)g_launcher_row << 40);
+        for (int o = 0; o < NOPT; o++) h = mix(h, (uint64_t)(unsigned)g_val[o]);
+    } else if (open) h = mix(h, (uint64_t)atomic_load(&g_sel) | (uint64_t)g_restart << 1);
+    else h = mix(h, (uint64_t)(unsigned)metro_buttons_style);
+    return h | 1u;
+}
+
+void metro_dialog_init(const char *root) {
+    snprintf(g_root, sizeof g_root, "%s", root ? root : "");
+    const char *e = getenv("EMOTIONALSENSE_METRO_EXIT_DIALOG");
+    if (e && !strcmp(e, "0")) g_enabled = 0;
+    { const char *b = getenv("EMOTIONALSENSE_LAUNCHER_BACK"); g_launcher_row = b && !strcmp(b, "1"); }
+    select_tab(0);
+    psp_ctrl_set_filter(dialog_filter);
+    metro_overlay_add(dialog_overlay, dialog_gen);
+    psp_log("dialog: %s, launcher rows %s\n", g_enabled ? "on" : "off", g_launcher_row ? "on" : "off");
+}

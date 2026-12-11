@@ -123,7 +123,7 @@ run_route() {
 if [ "$#" -gt 0 ]; then
     routes="$*"
 else
-    routes="boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect buttons_xbox hfps_120 tex_upscale"
+    routes="boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect buttons_xbox hfps_120 tex_upscale exit_dialog options_dialog options_restart"
 fi
 
 # Keep the SD.BIN produced by boot_title so subsequent routes test save reload
@@ -314,6 +314,73 @@ for r in $routes; do
             }
             echo "PASS [hfps_120]: Arcade 2B gameplay with --high-fps 120"
             ;;
+        exit_dialog)
+            sc="$tmp/sc_exit_dialog"
+            mk_scratch "$sc"
+            if [ -d "$saved_ms/PSP/SAVEDATA" ]; then
+                cp -a "$saved_ms/." "$sc/ms/"
+            elif [ -d "$abs_data/ms/PSP/SAVEDATA" ]; then
+                cp -a "$abs_data/ms/." "$sc/ms/"
+            fi
+            # the route ends the game by itself (YES): run_route fails on any exit code but 0, which is the check
+            run_route exit_dialog 800 "$sc" ""
+            log="$tmp/exit_dialog.log"
+            [ "$(grep -c '^exit: confirmation opened' "$log")" -eq 2 ] || {
+                echo "FAIL [exit_dialog]: expected the box to open twice" >&2
+                grep "^exit:\|^title:" "$log" >&2
+                exit 1
+            }
+            grep -q '^exit: dialog closed, staying' "$log" && grep -q '^exit: yes, closing the game$' "$log" || {
+                echo "FAIL [exit_dialog]: cancel did not close it, or YES did not close the game" >&2
+                grep "^exit:" "$log" >&2
+                exit 1
+            }
+            echo "PASS [exit_dialog]: Quit the game? opened, cancelled, opened, confirmed: exit code 0"
+            ;;
+        options_dialog)
+            sc="$tmp/sc_options_dialog"
+            mk_scratch "$sc"
+            if [ -d "$saved_ms/PSP/SAVEDATA" ]; then
+                cp -a "$saved_ms/." "$sc/ms/"
+            elif [ -d "$abs_data/ms/PSP/SAVEDATA" ]; then
+                cp -a "$abs_data/ms/." "$sc/ms/"
+            fi
+            run_route options_dialog 1100 "$sc" ""
+            log="$tmp/options_dialog.log"
+            for kv in 'speed": "respect' 'score": "respect' 'buttons": "xbox' 'audio_buf": "low'; do
+                grep -q "\"$kv\"" "$sc/launcher.json" || {
+                    echo "FAIL [options_dialog]: launcher.json lacks $kv" >&2
+                    cat "$sc/launcher.json" >&2
+                    exit 1
+                }
+            done
+            grep -q '^options: speed = respect (live, saved)' "$log" && grep -q '^exit: yes, closing the game$' "$log" || {
+                echo "FAIL [options_dialog]: the live change was not applied, or the game did not close" >&2
+                grep "^options:\|^exit:" "$log" >&2
+                exit 1
+            }
+            echo "PASS [options_dialog]: four options changed in three tabs, launcher.json updated, exit code 0"
+            ;;
+        options_restart)
+            sc="$tmp/sc_options_restart"
+            mk_scratch "$sc"
+            if [ -d "$saved_ms/PSP/SAVEDATA" ]; then
+                cp -a "$saved_ms/." "$sc/ms/"
+            elif [ -d "$abs_data/ms/PSP/SAVEDATA" ]; then
+                cp -a "$abs_data/ms/." "$sc/ms/"
+            fi
+            log="$tmp/options_restart.log"
+            rc=0
+            env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy EMOTIONALSENSE_METRO_LOG=1 EMOTIONALSENSE_LAUNCHER_BACK=1 \
+                EMOTIONALSENSE_METRO_SCRIPT="@$routes_dir/options_restart.script" \
+                "$game" --data "$sc" --renderer "$renderer" --frames 900 >"$log" 2>&1 || rc=$?
+            [ "$rc" -eq 76 ] || {
+                echo "FAIL [options_restart]: exit code $rc, expected 76 (Restart the game)" >&2
+                grep "^options:\|^exit:" "$log" >&2
+                exit 1
+            }
+            echo "PASS [options_restart]: Restart the game exits with code 76"
+            ;;
         tex_upscale)
             sc="$tmp/sc_tex_upscale"
             mk_scratch "$sc"
@@ -337,7 +404,7 @@ for r in $routes; do
             echo "PASS [tex_upscale]: Title reached with --tex-pack on --tex-filter lanczos"
             ;;
         *)
-            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect buttons_xbox hfps_120 tex_upscale)" >&2
+            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect buttons_xbox hfps_120 tex_upscale exit_dialog options_dialog options_restart)" >&2
             exit 2
             ;;
     esac

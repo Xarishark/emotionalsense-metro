@@ -6,6 +6,7 @@
 #include "edition.h"
 #include "tribute.h"
 #include "tribute_calc.h"
+#include "overlay.h"
 
 #include <psprecomp/cpu.h>
 #include <psprecomp/hle.h>
@@ -180,6 +181,5 @@ static uint64_t overlay_gen(void) {
 }
 
 void metro_tribute_init(void) {
-    psp_window_set_overlay(overlay);
-    psp_window_set_overlay_gen(overlay_gen);
+    metro_overlay_add(overlay, overlay_gen);
 }

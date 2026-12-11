@@ -19,7 +19,7 @@ any difficulty and mode (Supersonic is a 5B song on this disc). The song ID is p
    are done at the stage end, as in a normal play. (Wrapping `IsFinished` `0x0005DF78`, return `0x000416BC`, also holds, but the scene
    manager is the one place that keeps the Result's own end handling untouched.) The BGA video ends ~1 s after the last note and the
    screen is black until the score ends (+2.5 s): the text is drawn from the stage end, not from the last note.
-3. **The text** is drawn by a host overlay (`psp_window_set_overlay`) over the black the game shows (the BGA video ends before the
+3. **The text** is drawn by a host overlay (`metro_overlay_add`, `game/overlay.c`: the one overlay shared with the dialogs of `docs/options-dialog.md`) over the black the game shows (the BGA video ends before the
    score does). `alpha(t)` (`game/tribute_calc.h`, tested in `ctest`) is a function of the time since the score ended:
    350 ms black, 1300 ms fade in, 2150 ms still, 900 ms fade out, 500 ms black. Layout from the Respect clip (1280x800): both lines
    3.7% of the height in em, ink centred at 45.8% and 51.5% of the height, white. The glyphs are rasterised with `stb_truetype`

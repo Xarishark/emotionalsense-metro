@@ -1,0 +1,14 @@
+# Route: options_restart (existing SD.BIN -> Title -> SELECT -> the Video and audio tab -> "Restart the game" -> YES: exit code 76).
+# Needs EMOTIONALSENSE_LAUNCHER_BACK=1 (set by the launcher). Masks: 0001=SELECT, 0040=DOWN, 0080=LEFT, 0200=R, 2000=CIRCLE
+120:0008:6
+160:2000:6
+300:0001:6
+340:0200:6
+380:0200:6
+420:0040:6
+460:0040:6
+500:0040:6
+540:0040:6
+580:2000:6
+620:0080:6
+660:2000:6

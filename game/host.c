@@ -25,6 +25,8 @@
 #include "score.h"
 #include "speed.h"
 #include "tribute.h"
+#include "mfont.h"
+#include "dialog.h"
 #include "unlock.h"
 #include "version.h"
 
@@ -363,6 +365,7 @@ int main(int argc, char **argv) {
     /* Optional Respect features: default original; precedence CLI > env > launcher.json > original. */
     int hfps_mode = -1, hfps_rate = 0; /* default: auto */
     int tex_filter = 0;
+    static char hfps_str[32];       /* the high_fps text the game started with, for the options dialog */
     static char tex_pack_val[1024] = "off";
     static char audio_buf_val[32] = "auto";
     {
@@ -381,7 +384,7 @@ int main(int argc, char **argv) {
         if (es_json_get(data, "confirm", jval, (int)sizeof jval)) parse_confirm_mode(jval, "launcher.json:confirm", &metro_confirm_cross);
         if (es_json_get(data, "high_fps", jval, (int)sizeof jval) && !metro_hfps_parse(jval, &hfps_mode, &hfps_rate)) {
             psp_log("emotionalsense-metro: ignoring invalid launcher.json:high_fps value '%s'\n", jval);
-        }
+        } else if (jval[0]) snprintf(hfps_str, sizeof hfps_str, "%s", jval);
         if (es_json_get(data, "tex_pack", jval, (int)sizeof jval) && jval[0]) {
             snprintf(tex_pack_val, sizeof tex_pack_val, "%s", jval);
         }
@@ -397,7 +400,7 @@ int main(int argc, char **argv) {
         parse_confirm_mode(confirm_arg, "--confirm", &metro_confirm_cross);
         if (hfps_arg && *hfps_arg && !metro_hfps_parse(hfps_arg, &hfps_mode, &hfps_rate)) {
             psp_log("emotionalsense-metro: ignoring invalid --high-fps value '%s'\n", hfps_arg);
-        }
+        } else if (hfps_arg && *hfps_arg) snprintf(hfps_str, sizeof hfps_str, "%s", hfps_arg);
         if (tex_pack_arg && *tex_pack_arg) {
             snprintf(tex_pack_val, sizeof tex_pack_val, "%s", tex_pack_arg);
         }
@@ -558,6 +561,17 @@ int main(int argc, char **argv) {
     metro_buttons_init();
     metro_texfix_init();
     metro_tribute_init();
+    metro_dialog_init(data);
+    metro_dialog_seed("speed", metro_speed_respect ? "respect" : "original");
+    metro_dialog_seed("fever", metro_fever_respect ? "respect" : "original");
+    metro_dialog_seed("score", metro_score_respect ? "respect" : "original");
+    metro_dialog_seed("unlock_all", metro_unlock_all ? "on" : "off");
+    metro_dialog_seed("buttons", metro_buttons_style_name(metro_buttons_style));
+    metro_dialog_seed("confirm", metro_confirm_cross ? "cross" : "original");
+    metro_dialog_seed("high_fps", hfps_str);
+    metro_dialog_seed("tex_pack", (!strcmp(tex_pack_val, "off") || !strcmp(tex_pack_val, "0")) ? "off" : "on");
+    metro_dialog_seed("tex_filter", psp_render_tex_upscale ? "lanczos" : "off");
+    metro_dialog_seed("audio_buf", audio_buf_val);
     double t0 = host_monotonic_seconds();
     psp_module_start(&m);
 
@@ -590,6 +604,7 @@ int main(int argc, char **argv) {
     }
 
     metro_speed_flush();
+    mfont_report();
 
     double elapsed = host_monotonic_seconds() - t0;
     uint64_t vblanks = psp_display_vblanks();
@@ -603,6 +618,6 @@ int main(int argc, char **argv) {
     psp_ge_dump_stats(psp_log_stream());
     psp_hle_dump_counts(psp_log_stream(), 60);
     es_crash_flush();
-    host_exit_now(0);
+    host_exit_now(metro_dialog_exit_code());
     return 0;
 }

@@ -1,0 +1,122 @@
+# Noto Sans for `sceLibFont`, and the host's dialogs (CE-KR)
+
+Round 23. Two things that share one text engine (`game/mfont.c`): the text the game asks of `sceLibFont`, and the dialogs the
+host draws on the title screen ("Quit the game?" and the options of the recomp). Nothing of the game's art or of the PSP's own
+font (PGF) is used or read: the shapes are distance functions and the glyphs come from Noto Sans.
+
+## Fonts
+`third_party/noto/` (SIL OFL 1.1, both licences and the URL and sha256 of every original in `SOURCE.txt`): Noto Sans Regular and
+Bold (Latin, Greek, Cyrillic), Noto Sans CJK KR Regular (Hangul) and Noto Sans CJK JP Regular (kana, CJK punctuation, fullwidth
+forms and the 2965 kanji of JIS X 0208 level 1). They are **subsets** made by `scripts/subset_noto.sh` (`pyftsubset`, glyphs
+dropped, nothing redrawn, no hinting, no layout tables: `stb_truetype` reads neither) from the unmodified downloads; the
+downloads stay out of the repository. A code point goes to the first face that has it (Latin, Hangul, Japanese).
+
+| File | Size | Covers |
+|---|---|---|
+| `NotoSans-Regular-sub.ttf` | 68.9 KB | U+0020..024F, Greek, Cyrillic, general punctuation, arrows, a few symbols |
+| `NotoSans-Bold-sub.ttf` | 68.9 KB | the same, bold (dialog titles and answers) |
+| `NotoSansCJKkr-Regular-sub.otf` | 1.49 MB | Hangul syllables (all 11172) and jamo |
+| `NotoSansCJKjp-Regular-sub.otf` | 0.70 MB | kana, CJK punctuation, fullwidth forms, 2965 kanji |
+
+Total 2.33 MB, embedded at configure time (`game/CMakeLists.txt`, the same way as Lato): the Linux release binary went from
+18,338,976 to 20,696,528 bytes (+2.36 MB). The Japanese face is the JP one (not the KR one, which would draw the kanji with Korean
+shapes). **Kanji outside JIS level 1 and all of Han in Korean text are not shipped:** a code point no face has is blank, half an
+em wide, and the trace counts it (see below).
+
+## `sceLibFont`
+`game/hle_djmax.c`. `GetCharInfo` returns real, proportional metrics and `GetCharGlyphImage` rasterises the glyph with
+`stb_truetype`, anti-aliased, into the format the game asks for (4 bit, 4 bit reversed, 8, 24, 32 bit; the game only uses 4 bit:
+`fmt=0`), taking the maximum with what is already in the buffer (neighbouring glyphs may overlap by a pixel).
+The game never sets a size or a style (no `sceFontSetResolution`/`SetFontStyle` call is imported, and the battery counts no
+`(unimplemented)`), so there is one size: **12 px em** (`METRO_FONT_EM`), cell 14 rows, baseline 11. Things measured while doing it, none
+of which the old bitmap font could show:
+- `(x0, y0)` in the glyph request is the top left of the **bitmap**: the game has already added `bitmapLeft` and taken `bitmapTop` off
+  its own baseline (it is `maxGlyphAscender + 2 - bitmapTop` in y). The old stub drew from there too.
+- The game steps its pen by **`sfp26Width` + 1 pixel** (accumulated in fractions, floor at the use); it never reads `advanceH`
+  (+40) in `SceFontCharInfo`, nor any of the `GetFontInfo` fields (each was set to 30 in turn: x did not move). So `width` is written as
+  `advance - 1`. The space is not asked of the font at all: the game puts a fixed 7 to 9 pixels there, wider than Noto's
+  natural 3.5 px, so words are loosely spaced (as they were with the 8x8 font).
+- The struct was also wrong in the old stub: `advanceH` is at +40, not +48. Fixed to the real order (`width, height, ascender,
+  descender, bearingHX, bearingHY, advanceH, bearingVX, bearingVY, advanceV`).
+- Coverage goes through a gamma of 0.75, otherwise 4-bit thin strokes wash out on the game's light boxes.
+
+## What the game asks for
+`EMOTIONALSENSE_METRO_TRACE_FONT=1` logs every distinct code point asked for, "no face has it" for the ones the subset lacks, and a
+summary by range at exit (`font: N distinct code points asked for, M missing`).
+
+Measured on copies of the data, software renderer (the null renderer draws no text at all), 0 missing in every case:
+
+| Language, screen | Distinct code points | Ranges |
+|---|---|---|
+| Korean, Club Tour first-run messages (scene 16) | 60 | ASCII 9, Hangul 51 |
+| Korean, "return to title screen?" (Select Music) | 12 | Hangul 11, `?` |
+| English, "return to title screen?" | 15 | ASCII 15 |
+| Japanese, "return to title screen?" | 11 | kana 9, kanji 1 (U+623B), fullwidth `?` 1 |
+
+The Japanese case is why the JP face exists: with Hangul and kana only, U+623B was the one missing code point. The other routes
+(`menus`, `season2`, `arcade_2b_play`, `season2_smoke`, `play_2b`) draw no `sceLibFont` text at all. **Not measured:** the Japanese
+Club Tour messages and any other message box a route did not reach (the Japanese profile was made from a Korean one through the
+game's own Option > LANGUAGE; on a fresh profile the choice was not saved by my script), so kanji beyond JIS level 1 there would show
+up blank and in the trace. The text that goes through `sceLibFont` is only the game's *message boxes*; song titles, menus, scores
+and the "OK/Cancel" bars are the game's own textures.
+
+## The dialogs (`game/dialog.c`)
+Look measured on the game's own question box (the user's capture): panel 449 x 141 units, `#EEEEEE`, radius 6, a gold border
+about 1.5 units wide (dark at the top left, bright at the bottom right) that blends into the grey; answers on bars of 97 x 25
+units, `#990000`, whose ends fade out over 23 units, the chosen text white and the other black. All sizes are units of the
+480 x 272 frame times the overlay's scale, so `--internal-scale` sharpens them. The text is Noto Sans at run time (`mfont_draw`):
+no pre-generated masks.
+
+- **Quit the game?** Cancel (the game's own, so cross, or circle with `--confirm cross`) or **Esc** on the **title proper** opens it, **No**
+  selected. Left/Right/Up/Down pick, confirm acts, cancel or Esc close. **Yes** ends the game cleanly: the host leaves its main
+  loop and exits with code 0, so a launcher waiting for it comes back.
+- **The title proper** is told by the scene machine: scene `METRO_SCENE_TITLE` whose object has vtable `0x00137124` and
+  byte `+0xB7` = 1 (`game/editions/ce_kr.h`). After START the same scene draws the mode list (byte 0): cancel there goes back to the
+  title by itself and is left alone. (Measured by dumping the object every 10 vblanks across title, carousel and mode list; the only
+  other word that changes is the carousel's index.) 20 steady reads are needed before a press counts.
+- **Options:** SELECT on the title proper. L/R change the tab, Up/Down the row, Left/Right the value; SELECT, cancel or Esc close.
+  Each change is written at once to `<data>/launcher.json` (`es_json_set`, flat JSON, temp file + rename) and applied if the option
+  is **live**; the others show "Takes effect after restarting the game." The values shown are what the game started with (the
+  host seeds them), then `launcher.json`, then the launcher's default; once opened they stay as the player left them.
+
+  | Tab | Row | Values | Live |
+  |---|---|---|---|
+  | Game | Auto velocity (`speed`) | Original, Respect | yes |
+  | Game | Auto fever (`fever`) | Original, Respect | yes |
+  | Game | Score (`score`) | Original, Respect | yes |
+  | Game | Unlock everything (`unlock_all`) | On, Off | restart |
+  | Controls | Button symbols (`buttons`) | PlayStation, Xbox, Nintendo, Keyboard | restart |
+  | Controls | Confirm button (`confirm`) | Circle (original), Cross | restart |
+  | Video and audio | High frame rate (`high_fps`) | Auto, Off, On, 75, 90, 120, 144, 240 Hz | restart |
+  | Video and audio | AI texture pack (`tex_pack`) | Off, On | restart |
+  | Video and audio | Texture filter (`tex_filter`) | Off, Lanczos 4x | restart |
+  | Video and audio | Audio buffer (`audio_buf`) | Auto, Low, Normal, High | restart |
+
+  Not in the dialog: `audio_offset` (a number, the launcher keeps it as one and the host reads it from the command line), the
+  keyboard map (the Metro launcher has none), a custom texture pack path, the renderer and window options (launcher only).
+- **Restart the game / Open the launcher** end every tab, only when a launcher started the game (`EMOTIONALSENSE_LAUNCHER_BACK=1`,
+  which `metro_config.build_run_env` sets). Restart asks "Restart the game?" (Yes/No) and exits with code **76**; the launcher
+  starts it again with `launcher.json` read afresh, so every option applies. Open the launcher exits with **75**: the GTK launcher
+  shows its window again (and takes the options from `launcher.json`, otherwise its next Play would save the old ones over them);
+  the command line launcher ends. Any other code is passed on.
+- **On the title**, bottom left: "Press [SELECT] for options" (the symbol follows `--buttons`: the pill with the word, the View
+  button for Xbox, the minus for Nintendo), bottom right: the version. Both are drawn dark with a white halo: the game's title
+  is a light picture.
+- **Language:** English only. The P3's strings exist in five languages, but the Metro's options and rows are different ones and
+  the launcher has no translations; adding them is a table, not code.
+- **Off switch:** `EMOTIONALSENSE_METRO_EXIT_DIALOG=0` (no dialog, no hint, the filter passes the pad through).
+
+## The one overlay
+`psprecomp` takes one overlay function. `game/overlay.c` (`metro_overlay_add(draw, gen)`) registers once and calls its clients in
+order: the tribute (`game/tribute.c`) and the dialogs today, with room for four (the Round 24 upscaler notice is the third). A
+client's `gen` is 0 while it has nothing to draw and otherwise changes with its picture; the dispatcher reports 0 when every client
+is idle and a hash of the numbers otherwise, so the window keeps its layer while nothing changes. A client without `gen` makes the
+whole answer 0 (the window then calls the overlay every frame).
+
+## Tests
+- `scripts/routes/exit_dialog.script`: title, cancel opens, cancel closes, opens again, Left, confirm: exit code 0.
+- `scripts/routes/options_dialog.script`: SELECT, four changes in three tabs, close, quit; `check_scripts.sh` then reads
+  `launcher.json` in the scratch copy and requires the four values.
+- `scripts/routes/options_restart.script` (with `EMOTIONALSENSE_LAUNCHER_BACK=1`): "Restart the game" exits with 76.
+- `EMOTIONALSENSE_SHOT_OVERLAY=1` makes the captures carry the overlay.
+- Launcher: `launcher/tests/test_config_cli.py` (`TestRunGame`).

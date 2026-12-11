@@ -1,0 +1,14 @@
+# Route: exit_dialog (existing SD.BIN -> Title -> CROSS (cancel) opens "Quit the game?" -> CROSS closes it -> opens it again ->
+# LEFT picks YES -> CIRCLE confirms: the game closes by itself with exit code 0).
+# Button masks (PSP): 0008=START, 0080=LEFT, 2000=CIRCLE, 4000=CROSS
+
+# Skip opening 1.pmf
+120:0008:6
+160:2000:6
+
+# Title (logo, carousel, PRESS START BUTTON), steady by frame ~280
+320:4000:6
+380:4000:6
+440:4000:6
+500:0080:6
+560:2000:6
