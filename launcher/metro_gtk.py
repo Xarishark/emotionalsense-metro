@@ -165,9 +165,10 @@ def run_gtk(data_dir: Path, initial_iso: Optional[Path] = None, jobs: Optional[i
             self.buttons_cb = Gtk.ComboBoxText()
             for v in metro_config.BUTTONS_VALUES:
                 self.buttons_cb.append(v, v)
-            self.buttons_cb.set_active_id(self.cfg.get("buttons", "playstation"))
+            self.buttons_cb.set_active_id(self.cfg.get("buttons", "auto"))
             self.buttons_cb.connect("changed", self._save_opts)
-            btn_tip = "Button prompts in menus (Vulkan only; software renderer shows PlayStation icons)."
+            btn_tip = ("Button prompts in menus (Vulkan only; software renderer shows PlayStation icons). auto follows the controller you used last "
+                       "(Xbox, PlayStation, Switch, Steam Deck; keyboard keeps the current one; starts as PlayStation).")
             btn_lbl.set_tooltip_text(btn_tip)
             self.buttons_cb.set_tooltip_text(btn_tip)
             opt.attach(btn_lbl, 0, 5, 1, 1)
@@ -343,7 +344,7 @@ def run_gtk(data_dir: Path, initial_iso: Optional[Path] = None, jobs: Optional[i
                 "trace_audio": self.audio_chk.get_active(),
                 **{k: cb.get_active_id() or "original" for k, cb in self.respect_cb.items()},
                 "unlock_all": "on" if self.unlock_chk.get_active() else "off",
-                "buttons": self.buttons_cb.get_active_id() or "playstation",
+                "buttons": self.buttons_cb.get_active_id() or "auto",
                 "confirm": self.confirm_cb.get_active_id() or "original",
                 "high_fps": self.hfps_cb.get_active_id() or "auto",
                 "tex_pack": self.texpack_cb.get_active_id() or "off",

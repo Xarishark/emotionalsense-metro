@@ -27,7 +27,7 @@ FULLSCREEN_VALUES = ("auto", "1", "0")
 RESPECT_VALUES = ("original", "respect")
 RESPECT_KEYS = ("speed", "fever", "score")
 UNLOCK_VALUES = ("on", "off")
-BUTTONS_VALUES = ("playstation", "xbox", "nintendo", "keyboard")
+BUTTONS_VALUES = ("auto", "playstation", "xbox", "steamdeck", "nintendo", "keyboard")
 CONFIRM_VALUES = ("original", "cross")
 HIGH_FPS_VALUES = ("auto", "off", "on", "75", "90", "120", "144", "240")
 TEX_PACK_VALUES = ("off", "on")
@@ -83,7 +83,7 @@ CONFIG_DEFAULTS: dict = {
     "fever": "original",      # original | respect (Auto Fever, no lane speed-up)
     "score": "original",      # original | respect (1,000,000-point score)
     "unlock_all": "on",       # on | off (unlock all songs/modes/items; preserves SD.BIN records)
-    "buttons": "playstation", # playstation | xbox | nintendo | keyboard
+    "buttons": "auto",        # auto | playstation | xbox | steamdeck | nintendo | keyboard
     "confirm": "original",    # original (Circle) | cross (Cross confirms outside song)
     "high_fps": "auto",       # auto | off | on | 75 | 90 | 120 | 144 | ...
     "tex_pack": "off",        # off | on | <custom path>
@@ -219,7 +219,7 @@ def build_run_cmd(data_dir: Path, cfg: Mapping, extra_args: Optional[list[str]] 
             cmd += [f"--{rkey}", norm[rkey]]
     if norm["unlock_all"] != "on":
         cmd += ["--unlock-all", norm["unlock_all"]]
-    if norm["buttons"] != "playstation":
+    if norm["buttons"] != "auto":
         cmd += ["--buttons", norm["buttons"]]
     if norm["confirm"] != "original":
         cmd += ["--confirm", norm["confirm"]]
@@ -249,7 +249,7 @@ def build_run_env(cfg: Mapping, base: Optional[Mapping[str, str]] = None) -> dic
             env[f"EMOTIONALSENSE_METRO_{rkey.upper()}"] = norm[rkey]
     if norm["unlock_all"] != "on":
         env["EMOTIONALSENSE_METRO_UNLOCK_ALL"] = norm["unlock_all"]
-    if norm["buttons"] != "playstation":
+    if norm["buttons"] != "auto":
         env["EMOTIONALSENSE_METRO_BUTTONS"] = norm["buttons"]
     if norm["confirm"] != "original":
         env["EMOTIONALSENSE_METRO_CONFIRM"] = norm["confirm"]

@@ -229,11 +229,13 @@ static int parse_on_off(const char *v, const char *opt_name, int *out) {
 
 static int parse_button_style(const char *v, const char *opt_name, int *out) {
     if (!v || !*v) return 0;
+    if (!strcmp(v, "auto"))        { *out = METRO_BTN_AUTO; return 1; }
     if (!strcmp(v, "playstation")) { *out = METRO_BTN_PLAYSTATION; return 1; }
     if (!strcmp(v, "xbox"))        { *out = METRO_BTN_XBOX; return 1; }
+    if (!strcmp(v, "steamdeck"))   { *out = METRO_BTN_STEAMDECK; return 1; }
     if (!strcmp(v, "nintendo"))    { *out = METRO_BTN_NINTENDO; return 1; }
     if (!strcmp(v, "keyboard"))    { *out = METRO_BTN_KEYBOARD; return 1; }
-    psp_log("emotionalsense-metro: ignoring invalid %s value '%s' (expected playstation|xbox|nintendo|keyboard)\n", opt_name, v);
+    psp_log("emotionalsense-metro: ignoring invalid %s value '%s' (expected auto|playstation|xbox|steamdeck|nintendo|keyboard)\n", opt_name, v);
     return 0;
 }
 
@@ -339,7 +341,7 @@ int main(int argc, char **argv) {
                    "[--renderer vulkan|software|null] [--fps N] [--frames N] [--capture file.ppm] "
                    "[--fullscreen 1|0|auto] [--speed original|respect] [--fever original|respect] "
                    "[--score original|respect] [--unlock-all on|off] "
-                   "[--buttons playstation|xbox|nintendo|keyboard] [--confirm original|cross] "
+                   "[--buttons auto|playstation|xbox|steamdeck|nintendo|keyboard] [--confirm original|cross] "
                    "[--high-fps auto|off|on|75|90|120|144|...] "
                    "[--tex-pack off|on|dir] [--tex-dump dir] [--tex-filter off|lanczos] [--compress-textures <dir>] "
                    "[--audio-buf auto|low|normal|high|ms] [--audio-offset -200..200] [--verbose] [--version]\n",
@@ -374,7 +376,7 @@ int main(int argc, char **argv) {
         metro_fever_respect = 0;
         metro_score_respect = 0;
         metro_unlock_all = 1;
-        metro_buttons_style = METRO_BTN_PLAYSTATION;
+        metro_buttons_style = METRO_BTN_AUTO;
         metro_confirm_cross = 0;
         if (es_json_get(data, "speed", jval, (int)sizeof jval)) parse_mode_respect(jval, "launcher.json:speed", &metro_speed_respect);
         if (es_json_get(data, "fever", jval, (int)sizeof jval)) parse_mode_respect(jval, "launcher.json:fever", &metro_fever_respect);

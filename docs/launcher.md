@@ -43,7 +43,7 @@ Apenas opções já suportadas pelo host atual são expostas na CLI e na interfa
 - `trace_audio`: `EMOTIONALSENSE_METRO_TRACE_AUDIO=1`
 - `speed`, `fever`, `score`: `original` (padrão) ou `respect`; ver [respect-options.md](respect-options.md)
 - `unlock_all`: `on` (padrão, desbloqueia músicas/modos/itens sem sobrescrever recordes) ou `off` (progressão original); ver [respect-options.md](respect-options.md)
-- `buttons`: `playstation` (padrão), `xbox`, `nintendo` ou `keyboard` (símbolos de botão nos menus, Vulkan); ver [buttons.md](buttons.md)
+- `buttons`: `auto` (padrão, segue o último controle usado), `playstation`, `xbox`, `steamdeck`, `nintendo` ou `keyboard` (símbolos de botão nos menus, Vulkan); ver [buttons.md](buttons.md)
 - `confirm`: `original` (padrão, ○ confirma) ou `cross` (✕ confirma fora das músicas); ver [buttons.md](buttons.md)
 - `high_fps`: `auto` (padrão, liga acima de 62 Hz sem VRR), `off`, `on` ou taxa em Hz (`75`, `90`, `120`, `144`, `240`...); ver [high-fps.md](high-fps.md)
 - `tex_pack`: `off` (padrão), `on` (`<data>/texpack/`) ou caminho de pack de texturas; ver [tex-upscale.md](tex-upscale.md)

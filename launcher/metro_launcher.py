@@ -76,7 +76,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--unlock-all", choices=metro_config.UNLOCK_VALUES, default=None,
                    help="Unlock all songs, modes and items without overwriting records (default: on)")
     p.add_argument("--buttons", choices=metro_config.BUTTONS_VALUES, default=None,
-                   help="Button glyph style in menus (default: playstation; Vulkan renderer only)")
+                   help="Button glyph style in menus (default: auto = the controller used last; Vulkan renderer only)")
     p.add_argument("--confirm", choices=metro_config.CONFIRM_VALUES, default=None,
                    help="Menu confirm button outside active song (default: original)")
     p.add_argument("--high-fps", default=None,

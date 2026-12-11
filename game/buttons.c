@@ -7,11 +7,13 @@
 #include <psprecomp/log.h>
 #include <psprecomp/mem.h>
 #include <psprecomp/render.h>
+#include <psprecomp/window.h>
 
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
-int metro_buttons_style = METRO_BTN_PLAYSTATION;
+int metro_buttons_style = METRO_BTN_AUTO;
 int metro_confirm_cross = 0;
 
 static int g_cur_map_id = -1;
@@ -24,11 +26,47 @@ static const psp_glyph_rule k_glyph_rules[] = {
 
 const char *metro_buttons_style_name(int style) {
     switch (style) {
+    case METRO_BTN_AUTO:     return "auto";
     case METRO_BTN_XBOX:     return "xbox";
+    case METRO_BTN_STEAMDECK: return "steamdeck";
     case METRO_BTN_NINTENDO: return "nintendo";
     case METRO_BTN_KEYBOARD: return "keyboard";
     default:                 return "playstation";
     }
+}
+
+/* Test aid: EMOTIONALSENSE_METRO_TEST_PAD="1@0,2@600" fakes psp_window_pad_kind (kind@vblank, in order) so the automatic switch can be
+ * scripted without two controllers. */
+static int pad_kind(void) {
+    static const char *spec = (const char *)1;
+    if (spec == (const char *)1) { spec = getenv("EMOTIONALSENSE_METRO_TEST_PAD"); if (spec && !*spec) spec = NULL; }
+    if (!spec) return psp_window_pad_kind();
+    int kind = 0;
+    const uint64_t vb = psp_display_vblanks();
+    for (const char *p = spec; *p;) {
+        char *e;
+        const int k = (int)strtol(p, &e, 10);
+        if (*e != '@') break;
+        const unsigned long long at = strtoull(e + 1, &e, 10);
+        if (vb >= at) kind = k;
+        if (*e != ',') break;
+        p = e + 1;
+    }
+    return kind;
+}
+
+static int g_auto_style = METRO_BTN_PLAYSTATION;   /* what `auto` resolved to last */
+
+int metro_buttons_effective_style(void) {
+    if (metro_buttons_style != METRO_BTN_AUTO) return metro_buttons_style;
+    switch (pad_kind()) {            /* 1 Xbox, 2 PlayStation, 3 Switch, 4 Steam Deck */
+    case 1: g_auto_style = METRO_BTN_XBOX; break;
+    case 2: g_auto_style = METRO_BTN_PLAYSTATION; break;
+    case 3: g_auto_style = METRO_BTN_NINTENDO; break;
+    case 4: g_auto_style = METRO_BTN_STEAMDECK; break;
+    default: break;                  /* keyboard only, or no pad yet: keep the current one */
+    }
+    return g_auto_style;
 }
 
 int metro_buttons_swap_now(void) {
@@ -50,11 +88,11 @@ static psp_glyph_look resolve_face_look(int style, int swap, int sym) {
 
     int phys = (swap && sym < 2) ? (1 - sym) : sym;
 
-    if (style == METRO_BTN_XBOX) {
+    if (style == METRO_BTN_XBOX || style == METRO_BTN_STEAMDECK) {
         static const char XB[4] = { 'A', 'B', 'x', 'Y' };
         static const uint32_t COL[4] = { 0x6CC04Au, 0xE8453Cu, 0x3F8CF2u, 0xF2C230u };
         r.letter = XB[phys];
-        r.rgb = COL[phys];
+        r.rgb = style == METRO_BTN_XBOX ? COL[phys] : 0xFFFFFFu;   /* the Deck has the Xbox layout in white */
         return r;
     }
     if (style == METRO_BTN_NINTENDO) {
@@ -81,8 +119,10 @@ static psp_glyph_look resolve_pill_look(int style, int which) {
     static const char *const XB[4] = { "M", "V", "LB", "RB" };
     static const char *const NW[4] = { "+", "-", "L",  "R"  };
     static const char *const KB[4] = { "", "", "L",  "R"  };
+    static const char *const SD[4] = { "M", "V", "L1", "R1" };
     const char *const *tbl = PS;
     if (style == METRO_BTN_XBOX) tbl = XB;
+    else if (style == METRO_BTN_STEAMDECK) tbl = SD;
     else if (style == METRO_BTN_NINTENDO) tbl = NW;
     else if (style == METRO_BTN_KEYBOARD) tbl = KB;
     const char *t = (which >= 0 && which < 4) ? tbl[which] : "";
@@ -100,7 +140,7 @@ void metro_buttons_init(void) {
 }
 
 void metro_buttons_tick(void) {
-    int style = metro_buttons_style;
+    int style = metro_buttons_effective_style();
     int swap = metro_buttons_swap_now();
     /* Keep id=0 for untouched PlayStation original so default path has zero overhead. */
     int id = (style == METRO_BTN_PLAYSTATION && !swap) ? 0 : (style * 2 + swap + 1);

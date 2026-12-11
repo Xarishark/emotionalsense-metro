@@ -1,0 +1,12 @@
+# Route: buttons_auto (existing SD.BIN -> Title -> Arcade -> 2B mode -> song select, then idle there)
+# The song select footer is on screen from about vblank 540; the check flips the faked pad kind (Xbox -> PlayStation) at 650.
+# Button masks (PSP): 0008=START, 0020=RIGHT, 2000=CIRCLE
+
+# Skip opening 1.pmf
+120:0008:6
+160:2000:6
+
+# Title carousel (starts on CLUB TOUR) -> RIGHT to ARCADE, confirm with START/CIRCLE
+360:0020:6
+440:0008:6
+480:2000:6

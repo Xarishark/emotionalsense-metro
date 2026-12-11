@@ -124,13 +124,19 @@ class TestConfigAndCli(unittest.TestCase):
 
     def test_buttons_and_confirm_options(self):
         d = metro_config.validate_config({})
-        self.assertEqual((d["buttons"], d["confirm"]), ("playstation", "original"))
+        self.assertEqual((d["buttons"], d["confirm"]), ("auto", "original"))
         self.assertNotIn("--buttons", metro_config.build_run_cmd(Path("/tmp/m"), d))
         self.assertNotIn("--confirm", metro_config.build_run_cmd(Path("/tmp/m"), d))
 
         cfg = metro_config.validate_config({"buttons": "xbox", "confirm": "cross"})
         self.assertEqual((cfg["buttons"], cfg["confirm"]), ("xbox", "cross"))
-        self.assertEqual(metro_config.validate_config({"buttons": "bad", "confirm": "bad"})["buttons"], "playstation")
+        self.assertEqual(metro_config.validate_config({"buttons": "bad", "confirm": "bad"})["buttons"], "auto")
+        for v in ("auto", "playstation", "xbox", "steamdeck", "nintendo", "keyboard"):
+            self.assertEqual(metro_config.validate_config({"buttons": v})["buttons"], v)
+        deck = metro_config.validate_config({"buttons": "steamdeck"})
+        self.assertEqual(metro_config.build_run_env(deck, {})["EMOTIONALSENSE_METRO_BUTTONS"], "steamdeck")
+        ps = metro_config.validate_config({"buttons": "playstation"})   # no longer the default: it must be passed on
+        self.assertEqual(metro_config.build_run_env(ps, {})["EMOTIONALSENSE_METRO_BUTTONS"], "playstation")
 
         cmd = metro_config.build_run_cmd(Path("/tmp/m"), cfg)
         self.assertEqual(cmd[cmd.index("--buttons") + 1], "xbox")

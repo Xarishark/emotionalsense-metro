@@ -123,7 +123,7 @@ run_route() {
 if [ "$#" -gt 0 ]; then
     routes="$*"
 else
-    routes="boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect buttons_xbox hfps_120 tex_upscale exit_dialog options_dialog options_restart"
+    routes="boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart"
 fi
 
 # Keep the SD.BIN produced by boot_title so subsequent routes test save reload
@@ -264,32 +264,63 @@ for r in $routes; do
             fi
             echo "PASS [$r]: Arcade 2B gameplay with speed/fever/score=$mode"
             ;;
-        buttons_xbox)
-            sc="$tmp/sc_buttons_xbox"
+        buttons_xbox|buttons_auto)
+            sc="$tmp/sc_$r"
             mk_scratch "$sc"
             if [ -d "$saved_ms/PSP/SAVEDATA" ]; then
                 cp -a "$saved_ms/." "$sc/ms/"
             elif [ -d "$abs_data/ms/PSP/SAVEDATA" ]; then
                 cp -a "$abs_data/ms/." "$sc/ms/"
             fi
-            opt_args="--buttons xbox --confirm cross"
-            run_route buttons_xbox 950 "$sc" "" boot_title
+            log="$tmp/$r.log"
+            if [ "$r" = buttons_xbox ]; then
+                opt_args="--buttons xbox --confirm cross"
+                run_route buttons_xbox 700 "$sc" "" arcade_2b_play
+            else
+                # a faked controller kind (Xbox, then PlayStation at vblank 650): the symbols must follow
+                opt_args="--buttons auto"
+                export EMOTIONALSENSE_METRO_TEST_PAD="1@0,2@650"
+                run_route buttons_auto 800 "$sc" "" buttons_auto
+                unset EMOTIONALSENSE_METRO_TEST_PAD
+            fi
             opt_args=""
-            log="$tmp/buttons_xbox.log"
-            grep -q "options: .*buttons=xbox confirm=cross" "$log" || {
-                echo "FAIL [buttons_xbox]: host did not report buttons=xbox confirm=cross" >&2
-                exit 1
-            }
-            grep -q "buttons: style=xbox confirm=cross" "$log" || {
-                echo "FAIL [buttons_xbox]: buttons hook did not apply" >&2
-                exit 1
-            }
-            grep -q "\[TIME CHECK:Title\]" "$log" || {
-                echo "FAIL [buttons_xbox]: did not reach [TIME CHECK:Title]" >&2
+            if [ "$r" = buttons_xbox ]; then
+                grep -q "options: .*buttons=xbox confirm=cross" "$log" || {
+                    echo "FAIL [$r]: host did not report buttons=xbox confirm=cross" >&2
+                    exit 1
+                }
+                grep -q "buttons: style=xbox confirm=cross" "$log" || {
+                    echo "FAIL [$r]: buttons hook did not apply" >&2
+                    exit 1
+                }
+            else
+                grep -q "options: .*buttons=auto" "$log" || {
+                    echo "FAIL [$r]: host did not report buttons=auto" >&2
+                    exit 1
+                }
+                xb=$(grep -n "buttons: style=xbox" "$log" | head -n 1 | cut -d: -f1)
+                ps=$(grep -n "buttons: style=playstation" "$log" | tail -n 1 | cut -d: -f1)
+                [ -n "$xb" ] && [ -n "$ps" ] && [ "$xb" -lt "$ps" ] || {
+                    echo "FAIL [$r]: auto did not go Xbox -> PlayStation" >&2
+                    grep "buttons:" "$log" >&2
+                    exit 1
+                }
+            fi
+            grep -q "\[TIME CHECK:FreeSelectMusic\]" "$log" || {
+                echo "FAIL [$r]: did not reach [TIME CHECK:FreeSelectMusic]" >&2
                 tail -n 30 "$log" >&2
                 exit 1
             }
-            echo "PASS [buttons_xbox]: reached Title with buttons=xbox confirm=cross"
+            if [ "$renderer" = vulkan ]; then
+                # the repaint is a Vulkan feature: the renderer logs its first repaints
+                grep -q "glyph repaint: n=" "$log" || {
+                    echo "FAIL [$r]: no glyph repaint in the log (the button rules did not act)" >&2
+                    exit 1
+                }
+                echo "PASS [$r]: symbols repainted ($(grep -c 'glyph repaint: n=' "$log") logged)"
+            else
+                echo "PASS [$r]: hook ok (glyph repaint is checked only with METRO_RENDERER=vulkan)"
+            fi
             ;;
         hfps_120)
             sc="$tmp/sc_hfps_120"
@@ -404,7 +435,7 @@ for r in $routes; do
             echo "PASS [tex_upscale]: Title reached with --tex-pack on --tex-filter lanczos"
             ;;
         *)
-            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect buttons_xbox hfps_120 tex_upscale exit_dialog options_dialog options_restart)" >&2
+            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart)" >&2
             exit 2
             ;;
     esac

@@ -18,6 +18,7 @@ O launcher (CLI `--speed/--fever/--score/--unlock-all`, combos "Speed/Fever/Scor
 - A velocidade efetiva da pista é normalizada pelo BPM base da música:
   `alvo = escala_base * (v / 10) * (100 / BPM)`. Mudanças de BPM durante a música mantêm a razão.
 - O valor escolhido fica em `<data>/metro_speed.json` (a opção de velocidade do jogo, no `SD.BIN`, só recebe o índice válido mais próximo).
+- **Seleção de música (R25):** L/R também andam de 0,1 em 0,1 (antes 0,5 em 0,5, os índices nativos). O jogo chama `0x000B18D0(obj, dir)` (L com `dir != 0`) para dar um passo do índice; o Respect deixa o passo nativo rodar e depois avança `g_v` em 0,1 e grava de volta o índice válido mais próximo (o `SD.BIN` fica legal). A caixa "3.0x" do canto superior direito é um sprite do jogo (largura animada); um overlay do host a cobre com uma caixa do tamanho máximo mostrando o décimo ("2.1x"). O valor vai para `metro_speed.json` ao sair da seleção. Na música o passo já era de 0,1.
 - Com Fever `original`, a aceleração do Fever soma +0,5 ao valor escolhido e é desfeita ao fim do Fever.
 
 ## Auto Fever (`--fever respect`)

@@ -54,7 +54,8 @@ static const opt_def k_opt[] = {
     { "fever", "Auto fever", 0, LIVE_YES, 2, { "original", "respect" }, { "Original", "Respect" } },
     { "score", "Score (1,000,000 points)", 0, LIVE_YES, 2, { "original", "respect" }, { "Original", "Respect" } },
     { "unlock_all", "Unlock everything", 0, LIVE_NO, 2, { "on", "off" }, { "On", "Off" } },
-    { "buttons", "Button symbols", 1, LIVE_NO, 4, { "playstation", "xbox", "nintendo", "keyboard" }, { "PlayStation", "Xbox", "Nintendo", "Keyboard" } },
+    { "buttons", "Button symbols", 1, LIVE_NO, 6, { "auto", "playstation", "xbox", "steamdeck", "nintendo", "keyboard" },
+      { "Auto (last controller)", "PlayStation", "Xbox", "Steam Deck", "Nintendo", "Keyboard" } },
     { "confirm", "Confirm button", 1, LIVE_NO, 2, { "original", "cross" }, { "Circle (original)", "Cross" } },
     { "high_fps", "High frame rate", 2, LIVE_NO, 8, { "auto", "off", "on", "75", "90", "120", "144", "240" },
       { "Auto", "Off", "On", "75 Hz", "90 Hz", "120 Hz", "144 Hz", "240 Hz" } },
@@ -391,11 +392,12 @@ static void draw_options(uint32_t *px, int w, int h) {
 /* the SELECT symbol follows the button style (buttons.c): a pill with the word for PlayStation and the keyboard, the View
  * button (two squares) for Xbox, the minus for Nintendo; own shapes. Draws with the left edge at x, centred on cy; returns its width. */
 static float draw_select_symbol(uint32_t *px, int w, int h, float x, float cy, float S) {
-    if (metro_buttons_style == METRO_BTN_XBOX || metro_buttons_style == METRO_BTN_NINTENDO) {
+    const int st = metro_buttons_effective_style();
+    if (st == METRO_BTN_XBOX || st == METRO_BTN_STEAMDECK || st == METRO_BTN_NINTENDO) {
         const float r = 4.6f * S, cx = x + r;
         fill_rrect(px, w, h, cx, cy, r, r, r, 0x303030, 1.0f);
         ring_rrect(px, w, h, cx, cy, r, r, r, 0.6f * S, 0xB0B0B0);
-        if (metro_buttons_style == METRO_BTN_NINTENDO) fill_rrect(px, w, h, cx, cy, 2.0f * S, 0.45f * S, 0.2f * S, 0xFFFFFF, 1.0f);
+        if (st == METRO_BTN_NINTENDO) fill_rrect(px, w, h, cx, cy, 2.0f * S, 0.45f * S, 0.2f * S, 0xFFFFFF, 1.0f);
         else {
             ring_rrect(px, w, h, cx - 0.9f * S, cy + 0.9f * S, 1.5f * S, 1.5f * S, 0.2f * S, 0.55f * S, 0xFFFFFF);
             ring_rrect(px, w, h, cx + 0.9f * S, cy - 0.9f * S, 1.5f * S, 1.5f * S, 0.2f * S, 0.55f * S, 0xFFFFFF);
@@ -410,7 +412,8 @@ static float draw_select_symbol(uint32_t *px, int w, int h, float x, float cy, f
 }
 
 static float symbol_width(float S) {
-    if (metro_buttons_style == METRO_BTN_XBOX || metro_buttons_style == METRO_BTN_NINTENDO) return 9.2f * S;
+    const int st = metro_buttons_effective_style();
+    if (st == METRO_BTN_XBOX || st == METRO_BTN_STEAMDECK || st == METRO_BTN_NINTENDO) return 9.2f * S;
     return mfont_width("SELECT", 1, 5.2f * S) + 6.0f * S;
 }
 
@@ -456,7 +459,7 @@ static uint64_t dialog_gen(void) {
         h = mix(h, (uint64_t)(unsigned)g_row | (uint64_t)(unsigned)g_top << 16 | (uint64_t)(unsigned)g_tab << 32 | (uint64_t)g_launcher_row << 40);
         for (int o = 0; o < NOPT; o++) h = mix(h, (uint64_t)(unsigned)g_val[o]);
     } else if (open) h = mix(h, (uint64_t)atomic_load(&g_sel) | (uint64_t)g_restart << 1);
-    else h = mix(h, (uint64_t)(unsigned)metro_buttons_style);
+    else h = mix(h, (uint64_t)(unsigned)metro_buttons_effective_style());
     return h | 1u;
 }
 
