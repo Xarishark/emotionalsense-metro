@@ -1,0 +1,32 @@
+# Dump route (input control only, no game data). Format: frame:buttons:hold. Masks: 0008 START 0020 RIGHT 0080 LEFT 0010 UP 0040 DOWN
+# 2000 CIRCLE 4000 CROSS 8000 SQUARE 1000 TRIANGLE 0100 L 0200 R. Starts from the profile made by the `boot` route.
+# Route: arcade_2b_play (existing SD.BIN -> Title -> Arcade 2B -> gameplay inputs -> Pause)
+# Button masks (PSP): 0008=START, 0020=RIGHT, 0080=LEFT, 2000=CIRCLE, 4000=CROSS, 8000=SQUARE
+
+# Skip opening 1.pmf
+120:0008:6
+160:2000:6
+
+# Title carousel (starts on CLUB TOUR) -> RIGHT to ARCADE, confirm with START/CIRCLE
+360:0020:6
+440:0008:6
+480:2000:6
+
+# Arcade mode select (default 2B INTRO MODE) -> confirm with CIRCLE
+580:2000:6
+630:2000:6
+
+# FreeSelectMusic -> start first song
+760:2000:6
+810:2000:6
+
+# Gameplay inputs (2B lanes)
+960:0080:8
+1000:2000:8
+1040:0080:8
+1080:2000:8
+1120:8000:8
+1160:4000:8
+
+# Open Pause menu
+1220:0008:6

@@ -1,0 +1,7 @@
+# <route> <frames> [s2]   (<route>.script in this folder; `boot` runs on an empty save and makes the profile of the others)
+boot       950
+menus     3000
+play_2b   1300
+play_4b   6300
+clubtour  2200
+season2   1900  s2

@@ -1,0 +1,16 @@
+# Dump route (input control only, no game data). Format: frame:buttons:hold. Masks: 0008 START 0020 RIGHT 0080 LEFT 0010 UP 0040 DOWN
+# 2000 CIRCLE 4000 CROSS 8000 SQUARE 1000 TRIANGLE 0100 L 0200 R. Starts from the profile made by the `boot` route.
+120:0008:6
+160:2000:6
+360:0008:6
+440:2000:6
+520:2000:6
+600:2000:6
+700:2000:6
+780:2000:6
+860:2000:6
+940:2000:6
+1020:2000:6
+1100:2000:6
+1180:2000:6
+1260:2000:6

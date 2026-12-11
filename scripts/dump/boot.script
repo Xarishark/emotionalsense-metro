@@ -1,0 +1,22 @@
+# Route: boot_title (clean ms/ -> opening 1.pmf -> language -> profile/SD.BIN -> Title)
+# Button masks (PSP): 0008=START, 0040=DOWN, 2000=CIRCLE (KR confirm)
+
+# Skip opening 1.pmf
+120:0008:6
+160:2000:6
+
+# Language screen: select ENGLISH (DOWN) and confirm (CIRCLE)
+230:0040:6
+270:2000:6
+
+# Profile creation: dismiss popup, pick 'A', DOWN x3 -> END, confirm YES, save YES, OK
+340:2000:6
+400:2000:6
+430:0040:6
+450:0040:6
+470:0040:6
+500:2000:6
+560:2000:6
+640:2000:6
+740:2000:6
+820:2000:6
