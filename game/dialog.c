@@ -55,7 +55,7 @@ static const opt_def k_opt[] = {
     { "score", "Score (1,000,000 points)", 0, LIVE_YES, 2, { "original", "respect" }, { "Original", "Respect" } },
     { "unlock_all", "Unlock everything", 0, LIVE_NO, 2, { "on", "off" }, { "On", "Off" } },
     { "buttons", "Button symbols", 1, LIVE_NO, 6, { "auto", "playstation", "xbox", "steamdeck", "nintendo", "keyboard" },
-      { "Auto (last controller)", "PlayStation", "Xbox", "Steam Deck", "Nintendo", "Keyboard" } },
+      { "Auto", "PlayStation", "Xbox", "Steam Deck", "Nintendo", "Keyboard" } },
     { "confirm", "Confirm button", 1, LIVE_NO, 2, { "original", "cross" }, { "Circle (original)", "Cross" } },
     { "high_fps", "High frame rate", 2, LIVE_NO, 8, { "auto", "off", "on", "75", "90", "120", "144", "240" },
       { "Auto", "Off", "On", "75 Hz", "90 Hz", "120 Hz", "144 Hz", "240 Hz" } },
