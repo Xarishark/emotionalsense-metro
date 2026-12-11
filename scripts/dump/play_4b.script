@@ -1,4 +1,4 @@
-# Dump route: Arcade 4B, first song, lane inputs, then the song runs to the result screen (input control only).
+# Dump route: Arcade 4B, first song, lane inputs (input control only). With `ap` in routes.txt the game autoplays and the song ends in the Result screen.
 120:0008:6
 160:2000:6
 360:0020:6

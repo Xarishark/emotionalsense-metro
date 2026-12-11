@@ -28,6 +28,12 @@
 #  include <sys/stat.h>
 #endif
 
+/* EMOTIONALSENSE_METRO_AUTOPLAY=1 (a dump-route aid, off by default): GPI bit 7 turns on the game's own debug autoplay
+ * (docs/timing-ce.md), so a scripted route finishes a song and reaches the Result screen. */
+static void hle_GetGPI(void) {
+    const char *v = getenv("EMOTIONALSENSE_METRO_AUTOPLAY");
+    psp_ret(v && *v && strcmp(v, "0") ? 128 : 0);
+}
 static void hle_ok(void) { psp_ret(SCE_KERNEL_ERROR_OK); }
 
 static int av_trace(void) {
@@ -1477,6 +1483,7 @@ void metro_hle_register(void) {
     psp_hle_register(0x977DE386, "ModuleMgrForUser", "sceKernelLoadModule", hle_KernelLoadModule);
 
     /* UtilsForUser */
+    psp_hle_register(0x37FB5C42, "UtilsForUser", "sceKernelGetGPI", hle_GetGPI);
     psp_hle_register(0x6AD345D7, "UtilsForUser", "sceKernelSetGPO", hle_ok);
 
     /* Kernel_Library */
