@@ -133,6 +133,20 @@ class TestImages(unittest.TestCase):
         final = tp.finish_upscale(rgb.resize((80, 80)), alpha_rgb.resize((80, 80)), 4, 4, 4, pad)
         self.assertEqual((final.size, final.mode), ((16, 16), "RGBA"))
 
+    def test_magenta_atlas_filler_is_bled_over_but_a_few_magenta_pixels_stay(self):
+        from PIL import Image
+
+        im = Image.new("RGBA", (16, 16), (255, 0, 255, 255))        # half filler, half art
+        for y in range(16):
+            for x in range(8):
+                im.putpixel((x, y), (200, 150, 20, 255))
+        rgb, alpha, _ = tp.prepare_for_upscale(im)
+        self.assertIsNone(alpha)                                      # alpha stays opaque
+        self.assertEqual(rgb.getpixel((9, 8))[:2], (200, 150))        # no magenta next to the art
+        art = Image.new("RGBA", (16, 16), (10, 10, 10, 255))
+        art.putpixel((3, 3), (255, 0, 255, 255))                      # real magenta in the art: kept
+        self.assertEqual(tp.prepare_for_upscale(art)[0].getpixel((3, 3)), (255, 0, 255))
+
     def test_opaque_texture_has_no_alpha_pass(self):
         from PIL import Image
 
@@ -220,6 +234,11 @@ class TestRoutes(unittest.TestCase):
         for name, frames, _ in routes:
             self.assertGreater(frames, 100)
             self.assertTrue((tp.routes_dir() / f"{name}.script").is_file(), name)
+
+    def test_autoplay_flag_is_only_on_the_result_route(self):
+        flags = {n: f for n, _, f in tp.read_routes()}
+        self.assertEqual(flags["play_4b"], "ap")
+        self.assertEqual(flags["season2"], "s2")
 
     def test_scratch_data_links_the_disc_and_copies_the_save(self):
         with tempfile.TemporaryDirectory() as td:

@@ -36,6 +36,7 @@ PAD_PX = 8
 CONTEXT, MULTIPLE = 8, 32     # dat2: reflected border (source px) and the window multiple the model wants
 ALPHA_FLOOR = 4               # upscaled alpha below this (of 255) is zero
 SCALE = 4
+FILLER_MIN = 0.10             # share of opaque #FF00FF that makes it padding, not art
 COMPLETE_MARKER = ".metro-complete"   # inside texpack/: the pack finished
 DISABLED_DIR = "texpack-disabled"     # a folder that does not exist: the game then loads no pack
 PACK_DIR, QUEUE_DIR = "texpack", "texqueue"
@@ -64,10 +65,15 @@ def _bleed(rgba, iters: int = 24):
     import numpy as np
 
     a = rgba[..., 3]
-    if a.min() == 255:
+    # An atlas padded with opaque #FF00FF (unused area, 50 % of one rail atlas): the model smears it into the art beside
+    # it (a magenta fringe), so a big enough area is bled over like a transparent one (its alpha stays 255).
+    filler = (rgba[..., 0] == 255) & (rgba[..., 1] == 0) & (rgba[..., 2] == 255) & (a == 255)
+    if filler.mean() < FILLER_MIN or filler.all():
+        filler = np.zeros_like(filler)
+    if a.min() == 255 and not filler.any():
         return rgba[..., :3].copy(), None
     col = rgba[..., :3].astype(np.float32)
-    known = a > 0
+    known = (a > 0) & ~filler
     h, w = known.shape
     for _ in range(iters):
         if known.all():
@@ -85,7 +91,7 @@ def _bleed(rgba, iters: int = 24):
         col[new] = acc[new] / cnt[new][:, None]
         known |= new
     col[~known] = 0   # a fully transparent texture: any colour will do
-    return (col + 0.5).astype(np.uint8), a.copy()
+    return (col + 0.5).astype(np.uint8), (None if a.min() == 255 else a.copy())
 
 
 def reflect_pad(img, pad: int = PAD_PX):
@@ -347,7 +353,8 @@ def routes_dir() -> Path:
 
 
 def read_routes() -> List[Tuple[str, int, str]]:
-    """routes.txt: `<name> <frames> [s2]` (a script file <name>.script in the same folder; s2 = with the Season 2 data)."""
+    """routes.txt: `<name> <frames> [flags]` (a script file <name>.script in the same folder; flags, comma separated: s2 = with the
+    Season 2 data, ap = the game's own autoplay on, so a song ends in the Result screen)."""
     out = []
     for ln in (routes_dir() / "routes.txt").read_text().splitlines():
         p = ln.split("#")[0].split()
@@ -450,7 +457,7 @@ def dump_textures(edata: Path, game_exe: Path, out: Path,
         if cancelled():
             raise Cancelled("cancelled")
         scratch = scratch_data(edata, out / (".scratch-" + name), ms=None if name == PROFILE_ROUTE else base_ms,
-                               season2=flag == "s2")
+                               season2="s2" in flag)
         try:
             rdir = out / name
             shutil.rmtree(rdir, ignore_errors=True)
@@ -458,6 +465,7 @@ def dump_textures(edata: Path, game_exe: Path, out: Path,
             log(f"route {name} ({frames} frames)")
             scene_log = out / (name + ".log") if os.environ.get("METRO_DUMP_LOG") else None
             rc = _run_game(game_exe, scratch, {"EMOTIONALSENSE_METRO_TEX_DUMP": str(rdir),
+                                               "EMOTIONALSENSE_METRO_AUTOPLAY": "1" if "ap" in flag else "0",
                                                "EMOTIONALSENSE_METRO_SCRIPT": "@" + str(routes_dir() / (name + ".script"))},
                            frames, timeout, cancelled, scene_log)
             if name == PROFILE_ROUTE:
