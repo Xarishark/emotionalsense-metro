@@ -22,7 +22,7 @@ any difficulty and mode (Supersonic is a 5B song on this disc). The song ID is p
 3. **The text** is drawn by a host overlay (`metro_overlay_add`, `game/overlay.c`: the one overlay shared with the dialogs of `docs/options-dialog.md`) over the black the game shows (the BGA video ends before the
    score does). `alpha(t)` (`game/tribute_calc.h`, tested in `ctest`) is a function of the time since the score ended:
    350 ms black, 1300 ms fade in, 2150 ms still, 900 ms fade out, 500 ms black. Layout from the Respect clip (1280x800): both lines
-   3.7% of the height in em, ink centred at 45.8% and 51.5% of the height, white. The glyphs are rasterised with `stb_truetype`
+   4.3% of the height in em (3.7% in Round 20, raised by user request; centres unchanged, the lines stay about 2% of the height apart), ink centred at 45.8% and 51.5% of the height, white. The glyphs are rasterised with `stb_truetype`
    (anti-aliased, sub-pixel placement) at the frame height of the overlay, so `--internal-scale` sharpens them; the fonts are embedded
    at configure time (`game/CMakeLists.txt`). Outside the tribute the overlay returns 0 and the frame is not read back.
 

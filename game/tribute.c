@@ -141,16 +141,20 @@ static void build_line(line_t *L, const unsigned char *ttf, const char *s, float
     }
 }
 
-/* Layout measured on the Respect clip (1280x800): both lines ~3.7% of the height, ink centred at 45.8% and 51.5%. */
+/* Layout measured on the Respect clip (1280x800): both lines 4.3% of the height (3.7% in Round 20), ink centred at 45.8% and 51.5%. */
 static void build_lines(int w, int h) {
     free_lines();
-    float em = (float)h * 0.037f;
+    float em = (float)h * 0.043f;
     build_line(&g_line[0], k_light, "In memory of our friends", em, (float)w * 0.5f, (float)h * 0.458f);
     build_line(&g_line[1], k_bold, "Panamaman", em, (float)w * 0.5f, (float)h * 0.515f);
     g_built_h = h;
 }
 
-static int tribute_alpha(void) { return g_hold ? metro_tribute_alpha(g_ms) : 0; }
+static int tribute_alpha(void) {
+    static int demo = -1;       /* test aid for captures: the text at full strength on any frame */
+    if (demo < 0) demo = getenv("EMOTIONALSENSE_METRO_TRIBUTE_DEMO") != NULL;
+    return demo ? 255 : g_hold ? metro_tribute_alpha(g_ms) : 0;
+}
 
 /* Draws over whatever is in `px` (the host may call it over black and over white to split colour and coverage). */
 static int overlay(uint32_t *px, int w, int h) {

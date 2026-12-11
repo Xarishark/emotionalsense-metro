@@ -421,13 +421,13 @@ static void hle_NetAdhocctlGetState(void) {
 }
 
 /* ---- sceLibFont (Noto Sans through mfont.c) ------------------------------ */
-/* The game never sets a size or a style (no sceFontSetResolution/SetFontStyle call is made): one size, METRO_FONT_EM pixels, fits
- * the layout it was written for (a 13 row cell, baseline 10 rows down). Metrics are real and proportional. */
+/* The game never sets a size or a style (no sceFontSetResolution/SetFontStyle call is made): one size, METRO_FONT_EM pixels (Bold), fits
+ * the layout it was written for (a 16 row cell, baseline 13 rows down). Metrics are real and proportional. */
 
-#define METRO_FONT_EM   12.0f
-#define METRO_FONT_ASC  11          /* rows from the top of the cell to the baseline */
-#define METRO_FONT_H    14u         /* cell height */
-#define METRO_FONT_W    13u         /* the widest advance: a CJK glyph */
+#define METRO_FONT_EM   14.0f
+#define METRO_FONT_ASC  13          /* rows from the top of the cell to the baseline */
+#define METRO_FONT_H    16u         /* cell height */
+#define METRO_FONT_W    15u         /* the widest advance: a CJK glyph */
 
 static int font_trace(void) {
     static int t = -1;
@@ -504,7 +504,7 @@ static void hle_FontGetCharInfo(void) {
     uint32_t ch = psp_arg(1) & 0xFFFFu;
     uint32_t info = psp_arg(2);
     mfont_glyph g;
-    const int found = mfont_metrics(ch, 0, METRO_FONT_EM, &g);
+    const int found = mfont_metrics(ch, 1, METRO_FONT_EM, &g);
     if (font_trace()) mfont_seen(ch, found || ch < 0x20u);
     if (info) {
         void *p = psp_mem_ptr(info, 60);
@@ -549,7 +549,7 @@ static void hle_FontGetCharGlyphImage(void) {
     uint32_t buf_addr     = psp_read32(glyph_ptr + 20);
 
     mfont_glyph g;
-    const int found = mfont_metrics(ch, 0, METRO_FONT_EM, &g);
+    const int found = mfont_metrics(ch, 1, METRO_FONT_EM, &g);
     if (font_trace()) {
         mfont_seen(ch, found || ch < 0x20u);
         static uint64_t last_vb;
@@ -575,7 +575,7 @@ static void hle_FontGetCharGlyphImage(void) {
         return;
     }
     memset(cov, 0, (size_t)g.bw * (size_t)g.bh);
-    mfont_raster(ch, 0, METRO_FONT_EM, &g, cov);
+    mfont_raster(ch, 1, METRO_FONT_EM, &g, cov);
     {   /* the game tints this coverage dark on a light box: a little gamma keeps thin strokes from washing out */
         static uint8_t lut[256];
         if (!lut[255]) for (int i = 0; i < 256; i++) lut[i] = (uint8_t)(255.0f * powf((float)i / 255.0f, 0.75f) + 0.5f);

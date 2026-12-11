@@ -28,7 +28,7 @@ em wide, and the trace counts it (see below).
 `stb_truetype`, anti-aliased, into the format the game asks for (4 bit, 4 bit reversed, 8, 24, 32 bit; the game only uses 4 bit:
 `fmt=0`), taking the maximum with what is already in the buffer (neighbouring glyphs may overlap by a pixel).
 The game never sets a size or a style (no `sceFontSetResolution`/`SetFontStyle` call is imported, and the battery counts no
-`(unimplemented)`), so there is one size: **12 px em** (`METRO_FONT_EM`), cell 14 rows, baseline 11. Things measured while doing it, none
+`(unimplemented)`), so there is one size: **14 px em, Bold** (`METRO_FONT_EM`), cell 16 rows, baseline 13 (user request after the first version, 12 px Regular: it looked smaller and thinner than the old 8x8 font, capital 8.6 px against 9 and words too loose). Capital height 10.0 px against 9 of the 8x8 font, x-height 7.6 against 6; word space / mean letter advance (the game's space step taken as 8 px) 1.05 against 1.12 for the 8x8 (9/8) and 1.32 for 12 px Regular. Only the Latin face has a Bold weight in the subsets: Hangul, kana and kanji stay Regular (a Bold CJK pair would add about 2.2 MB). Things measured while doing it, none
 of which the old bitmap font could show:
 - `(x0, y0)` in the glyph request is the top left of the **bitmap**: the game has already added `bitmapLeft` and taken `bitmapTop` off
   its own baseline (it is `maxGlyphAscender + 2 - bitmapTop` in y). The old stub drew from there too.
