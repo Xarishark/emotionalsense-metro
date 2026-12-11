@@ -1,275 +1,594 @@
-"""Texture pack upscaling pipeline (`texqueue/` -> `texpack/`) for EmotionalSense-Metro.
+"""AI texture pack (round 21): tools -> dump -> upscale -> BC7, built on the player's machine from their own disc.
 
-Follows the EmotionalSense-P3 recipe:
-  - Supported open models (no NC restriction): `avideo4` (realesr-animevideov3, BSD-3)
-    and optional `dat2` (TextureDAT2, CC BY 4.0, via custom runner).
-  - Side <= 8 px: reflect-pad 8 px on all sides before upscaling, crop (8*scale) after.
-  - Alpha channel: bleed RGB from visible texels into transparent ones, upscale alpha
-    separately as grayscale, and recombine RGBA cleanly.
-  - Resumable and cancellable: skips keys already present in `texpack/` and writes atomically.
+Nothing here ships except this code. The game is run headless along the dump routes (`scripts/dump/`,
+`--tex-dump`) on a scratch copy of the data, the textures it uses are upscaled 4x with the chosen model
+(`tex_model`: avideo4 = realesr-animevideov3 on Vulkan, dat2 = 4xTextureDAT2 through ONNX Runtime), compressed to
+BC7 `.estx` by the game itself (`--compress-textures`) and the pack is marked complete with the model that made it.
+Changing the model replaces the pack, never mixes. Every step is resumable and cancellable; tools and models come
+from `metro_texdl` (pinned URLs and sha256). The growing cache (`texqueue/`, textures the game used that the pack
+lacks) goes through the same builder (`Job.run_queue`).
+
+Alpha: the colour of transparent texels is bled in from the visible ones, the alpha goes through the model as a grey
+picture and is joined without division; textures of 8 px or less get a reflected border (cropped after).
 """
 
 from __future__ import annotations
 
 import json
+import os
+import re
 import shutil
 import subprocess
+import sys
 import tempfile
-import threading
+import time
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Callable, Dict, List, Optional, Tuple
 
-TEX_MODELS = ("avideo4", "dat2")
-DEFAULT_MODEL = "avideo4"
+import metro_edition
+import metro_env
+import metro_texdl as dl
+from metro_texdl import Cancelled, TexPackError
+
+TEX_MODELS = dl.MODELS
+DEFAULT_MODEL = dl.MODELS[0]
 PAD_PX = 8
+CONTEXT, MULTIPLE = 8, 32     # dat2: reflected border (source px) and the window multiple the model wants
+ALPHA_FLOOR = 4               # upscaled alpha below this (of 255) is zero
+SCALE = 4
+COMPLETE_MARKER = ".metro-complete"   # inside texpack/: the pack finished
+DISABLED_DIR = "texpack-disabled"     # a folder that does not exist: the game then loads no pack
+PACK_DIR, QUEUE_DIR = "texpack", "texqueue"
+PROFILE_ROUTE = "boot"                # the route run on an empty save; its save is the one the others start from
+
+# the old name of the error, kept for callers
+TexpackError = TexPackError
 
 
-class TexpackError(RuntimeError):
-    """Raised when upscaling fails or required tools are missing."""
+# -- image helpers (numpy + Pillow, imported late: the launcher itself needs neither) ------------------
 
-
-def find_realesrgan(explicit: Optional[Path] = None) -> Optional[Path]:
-    """Locate `realesrgan-ncnn-vulkan` executable if installed."""
-    if explicit is not None:
-        p = Path(explicit)
-        return p if p.is_file() else None
-    found = shutil.which("realesrgan-ncnn-vulkan")
-    return Path(found) if found else None
-
-
-def bleed_rgb(img) -> object:
-    """Propagate RGB from visible pixels (a > 0) into fully transparent pixels (a == 0)."""
+def bleed_rgb(img):
+    """RGBA image whose fully transparent texels carry the colour of their nearest visible neighbours (alpha kept)."""
+    import numpy as np
     from PIL import Image
 
-    rgba = img.convert("RGBA")
-    w, h = rgba.size
-    px = rgba.load()
-    # Fast check: if no transparent pixels or no opaque pixels, return as-is.
-    has_zero = False
-    has_vis = False
-    for y in range(h):
-        for x in range(w):
-            if px[x, y][3] == 0:
-                has_zero = True
-            else:
-                has_vis = True
-            if has_zero and has_vis:
-                break
-        if has_zero and has_vis:
-            break
-    if not (has_zero and has_vis):
-        return rgba
+    rgba = np.asarray(img.convert("RGBA"))
+    col, a = _bleed(rgba)
+    if a is None:
+        return Image.fromarray(rgba, "RGBA")
+    return Image.fromarray(np.dstack([col, a]), "RGBA")
 
-    cur = [[px[x, y] for x in range(w)] for y in range(h)]
-    # Bounded multi-pass 3x3 dilation over transparent texels (sufficient for sprites/atlases).
-    for _ in range(max(w, h)):
-        changed = False
-        nxt = [row[:] for row in cur]
-        for y in range(h):
-            for x in range(w):
-                if cur[y][x][3] != 0:
-                    continue
-                sr = sg = sb = cnt = 0
-                for dy in (-1, 0, 1):
-                    ny = y + dy
-                    if not (0 <= ny < h):
-                        continue
-                    for dx in (-1, 0, 1):
-                        nx = x + dx
-                        if not (0 <= nx < w) or (dx == 0 and dy == 0):
-                            continue
-                        r, g, b, a = cur[ny][nx]
-                        if a > 0:
-                            sr += r
-                            sg += g
-                            sb += b
-                            cnt += 1
-                if cnt > 0:
-                    nxt[y][x] = (sr // cnt, sg // cnt, sb // cnt, 0)
-                    changed = True
-        cur = nxt
-        if not changed:
-            break
 
-    out = Image.new("RGBA", (w, h))
-    opx = out.load()
-    for y in range(h):
-        for x in range(w):
-            r, g, b, a = cur[y][x]
-            opx[x, y] = (r, g, b, px[x, y][3])
-    return out
+def _bleed(rgba, iters: int = 24):
+    """-> (RGB uint8 HxWx3 with transparent texels filled in, alpha uint8 HxW or None when opaque)."""
+    import numpy as np
+
+    a = rgba[..., 3]
+    if a.min() == 255:
+        return rgba[..., :3].copy(), None
+    col = rgba[..., :3].astype(np.float32)
+    known = a > 0
+    h, w = known.shape
+    for _ in range(iters):
+        if known.all():
+            break
+        k = np.pad(known, 1).astype(np.float32)
+        c = np.pad(col * known[..., None], ((1, 1), (1, 1), (0, 0)))
+        acc = np.zeros_like(col)
+        cnt = np.zeros(known.shape, np.float32)
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                if dy or dx:
+                    acc += c[1 + dy:1 + dy + h, 1 + dx:1 + dx + w]
+                    cnt += k[1 + dy:1 + dy + h, 1 + dx:1 + dx + w]
+        new = (~known) & (cnt > 0)
+        col[new] = acc[new] / cnt[new][:, None]
+        known |= new
+    col[~known] = 0   # a fully transparent texture: any colour will do
+    return (col + 0.5).astype(np.uint8), a.copy()
 
 
 def reflect_pad(img, pad: int = PAD_PX):
     """Reflect-pad an image by `pad` pixels on all 4 sides (handles <= 8 px textures)."""
+    import numpy as np
     from PIL import Image
 
-    w, h = img.size
-    out = Image.new(img.mode, (w + 2 * pad, h + 2 * pad))
-    px = img.load()
-    opx = out.load()
-
-    def reflect_idx(i: int, n: int) -> int:
-        if n <= 1:
-            return 0
-        while i < 0 or i >= n:
-            if i < 0:
-                i = -i
-            if i >= n:
-                i = 2 * n - 2 - i
-        return i
-
-    for y in range(h + 2 * pad):
-        sy = reflect_idx(y - pad, h)
-        for x in range(w + 2 * pad):
-            sx = reflect_idx(x - pad, w)
-            opx[x, y] = px[sx, sy]
-    return out
+    arr = np.asarray(img)
+    mode = "symmetric" if min(arr.shape[:2]) <= 1 else "reflect"   # reflect needs two texels; a 1 px line repeats
+    return Image.fromarray(np.pad(arr, ((pad, pad), (pad, pad)) + ((0, 0),) * (arr.ndim - 2), mode=mode), img.mode)
 
 
 def prepare_for_upscale(img, pad_threshold: int = PAD_PX) -> tuple[object, Optional[object], int]:
-    """Return (rgb_img, alpha_img_or_None, pad_used) ready for the upscaler."""
-    rgba = bleed_rgb(img)
-    w, h = rgba.size
-    pad = PAD_PX if (w <= pad_threshold or h <= pad_threshold) else 0
-    if pad:
-        rgba = reflect_pad(rgba, pad)
-    r, g, b, a = rgba.split()
+    """-> (rgb image, alpha as grey RGB image or None when opaque, pad used) ready for the upscaler."""
+    import numpy as np
     from PIL import Image
 
-    rgb = Image.merge("RGB", (r, g, b))
-    alpha_min, alpha_max = a.getextrema()
-    alpha_rgb = Image.merge("RGB", (a, a, a)) if alpha_min < 255 else None
-    return rgb, alpha_rgb, pad
+    col, a = _bleed(np.asarray(img.convert("RGBA")))
+    rgb = Image.fromarray(col, "RGB")
+    alpha = Image.fromarray(np.repeat(a[..., None], 3, axis=2), "RGB") if a is not None else None
+    pad = PAD_PX if min(rgb.size) <= pad_threshold else 0
+    if pad:
+        rgb = reflect_pad(rgb, pad)
+        alpha = reflect_pad(alpha, pad) if alpha is not None else None
+    return rgb, alpha, pad
 
 
 def finish_upscale(rgb_up, alpha_up, orig_w: int, orig_h: int, scale: int, pad: int):
-    """Crop padding if applied and recombine RGB + Alpha into RGBA."""
+    """Crop the padding if applied and join RGB + alpha into RGBA (no division)."""
+    import numpy as np
     from PIL import Image
 
     if pad:
         box = (pad * scale, pad * scale, (pad + orig_w) * scale, (pad + orig_h) * scale)
         rgb_up = rgb_up.crop(box)
-        if alpha_up is not None:
-            alpha_up = alpha_up.crop(box)
-    rgb_up = rgb_up.convert("RGB")
+        alpha_up = alpha_up.crop(box) if alpha_up is not None else None
+    rgb = np.asarray(rgb_up.convert("RGB"))
     if alpha_up is None:
-        return rgb_up.convert("RGBA")
-    a_band = alpha_up.convert("L")
-    r, g, b = rgb_up.split()
-    return Image.merge("RGBA", (r, g, b, a_band))
-
-
-def _run_upscaler(
-    exe: Path,
-    src_png: Path,
-    dst_png: Path,
-    model: str,
-    scale: int,
-) -> None:
-    if model == "avideo4":
-        cmd = [str(exe), "-i", str(src_png), "-o", str(dst_png), "-n", "realesr-animevideov3", "-s", str(scale)]
-    elif model == "dat2":
-        cmd = [str(exe), "-i", str(src_png), "-o", str(dst_png), "-n", "TextureDAT2", "-s", str(scale)]
+        a = np.full(rgb.shape[:2], 255, np.uint8)
     else:
-        raise TexpackError(f"unsupported model: {model}")
-    proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-    if proc.returncode != 0 or not dst_png.is_file():
-        raise TexpackError(f"{exe.name} failed (rc={proc.returncode}): {proc.stderr.strip()}")
+        a = np.asarray(alpha_up.convert("L")).copy()
+        a[a < ALPHA_FLOOR] = 0
+    return Image.fromarray(np.dstack([rgb, a]), "RGBA")
 
 
-def upscale_lanczos_pil(src_png: Path, dst_png: Path, scale: int = 4) -> tuple[int, int]:
-    """Pure-Pillow Lanczos fallback for test packs when realesrgan-ncnn-vulkan is absent."""
+# -- upscaling backends: {name: RGB image} -> {name: RGB image, 4x} ------------------------------------
+
+def _low_priority() -> dict:
+    """subprocess arguments that start the child at low priority (nice 19, BELOW_NORMAL on Windows)."""
+    if sys.platform.startswith("win"):
+        return {"creationflags": 0x00004000}
+    return {"preexec_fn": lambda: os.nice(19)}
+
+
+class Ncnn:
+    """realesrgan-ncnn-vulkan with realesr-animevideov3, one process per size group (mixed sizes in a batch corrupt
+    some outputs; `-j 1:1:1` keeps same-size batches deterministic: measured in the P3 project)."""
+    def __init__(self, exe: Path, cancelled: Callable[[], bool] = lambda: False):
+        self.exe, self.cancelled = Path(exe), cancelled
+
+    def __call__(self, imgs: Dict[str, object]) -> Dict[str, object]:
+        from PIL import Image
+
+        groups: Dict[tuple, List[str]] = {}
+        for n, im in imgs.items():
+            groups.setdefault(im.size, []).append(n)
+        out: Dict[str, object] = {}
+        with tempfile.TemporaryDirectory(prefix="metro-ncnn-") as td:
+            for i, (size, names) in enumerate(groups.items()):
+                if self.cancelled():
+                    raise Cancelled("cancelled")
+                src, dst = Path(td) / f"in{i}", Path(td) / f"out{i}"
+                src.mkdir()
+                dst.mkdir()
+                for n in names:
+                    imgs[n].save(src / f"{n}.png")
+                cmd = [str(self.exe), "-i", str(src), "-o", str(dst), "-s", str(SCALE), "-n", "realesr-animevideov3",
+                       "-j", "1:1:1", "-f", "png"]
+                p = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, **_low_priority())
+                for n in names:
+                    f = dst / f"{n}.png"
+                    if p.returncode != 0 or not f.is_file():
+                        raise TexPackError(f"{self.exe.name} failed on {size} (rc={p.returncode}): {(p.stderr or '').strip()[-200:]}")
+                    with Image.open(f) as im:
+                        out[n] = im.convert("RGB")
+        return out
+
+
+class Dat2:
+    """4xTextureDAT2_otf through ONNX Runtime: reflected context, padded to a multiple of 32, overlapping tiles."""
+    def __init__(self, ort, model: Path, tile: int = 512, cancelled: Callable[[], bool] = lambda: False):
+        if sys.platform.startswith("linux"):
+            try:   # the worker thread and the pool threads it creates run at low priority
+                os.setpriority(os.PRIO_PROCESS, 0, 19)
+            except OSError:
+                pass
+        if hasattr(ort, "preload_dlls"):
+            try:
+                ort.preload_dlls()
+            except Exception:
+                pass
+        avail = ort.get_available_providers()
+        want = [p for p in ("CUDAExecutionProvider", "ROCMExecutionProvider", "DmlExecutionProvider") if p in avail]
+        self.sess = ort.InferenceSession(str(model), providers=want + ["CPUExecutionProvider"])
+        self.provider = self.sess.get_providers()[0]
+        self.input = self.sess.get_inputs()[0].name
+        self.tile, self.cancelled = tile, cancelled
+
+    def _forward(self, arr):
+        import numpy as np
+        t = arr.astype(np.float32).transpose(2, 0, 1)[None] / 255.0
+        o = np.clip(self.sess.run(None, {self.input: t})[0][0].transpose(1, 2, 0), 0, 1)
+        return (o * 255 + 0.5).astype(np.uint8)
+
+    def _padded(self, arr):
+        import numpy as np
+        h, w = arr.shape[:2]
+        ph, pw = (-(h + 2 * CONTEXT)) % MULTIPLE, (-(w + 2 * CONTEXT)) % MULTIPLE
+        p = np.pad(arr, ((CONTEXT, CONTEXT + ph), (CONTEXT, CONTEXT + pw), (0, 0)), mode="symmetric")
+        return self._forward(p)[CONTEXT * SCALE:(CONTEXT + h) * SCALE, CONTEXT * SCALE:(CONTEXT + w) * SCALE]
+
+    def run(self, arr):
+        import numpy as np
+        h, w = arr.shape[:2]
+        if h * w <= self.tile * self.tile:
+            return self._padded(arr)
+        m, s = 16, SCALE   # overlapping tiles: the 16 px margins are thrown away
+        out = np.zeros((h * s, w * s, 3), np.uint8)
+        for y0 in range(0, h, self.tile):
+            for x0 in range(0, w, self.tile):
+                y1, x1 = min(y0 + self.tile, h), min(x0 + self.tile, w)
+                ya, yb, xa, xb = max(y0 - m, 0), min(y1 + m, h), max(x0 - m, 0), min(x1 + m, w)
+                sub = self._padded(arr[ya:yb, xa:xb])
+                out[y0 * s:y1 * s, x0 * s:x1 * s] = sub[(y0 - ya) * s:(y1 - ya) * s, (x0 - xa) * s:(x1 - xa) * s]
+        return out
+
+    def __call__(self, imgs: Dict[str, object]) -> Dict[str, object]:
+        import numpy as np
+        from PIL import Image
+        out = {}
+        for n, im in imgs.items():
+            if self.cancelled():
+                raise Cancelled("cancelled")
+            out[n] = Image.fromarray(self.run(np.asarray(im.convert("RGB"))), "RGB")
+        return out
+
+
+# -- the pack ----------------------------------------------------------------------------------------
+
+def pack_dir(edata: Path) -> Path:
+    return Path(edata) / PACK_DIR
+
+
+def queue_dir(edata: Path) -> Path:
+    return Path(edata) / QUEUE_DIR
+
+
+def queue_count(edata: Path) -> int:
+    q = queue_dir(edata)
+    return sum(1 for _ in q.glob("*.png")) if q.is_dir() else 0
+
+
+def pack_textures(edata: Path) -> int:
+    """Distinct textures in the pack (a key with a .png and an .estx counts once)."""
+    d = pack_dir(edata)
+    return len({f.stem for f in d.iterdir() if f.suffix in (".png", ".estx")}) if d.is_dir() else 0
+
+
+def pack_built(edata: Path) -> bool:
+    return (pack_dir(edata) / COMPLETE_MARKER).exists()
+
+
+def pack_model(edata: Path) -> str:
+    try:
+        return json.loads((pack_dir(edata) / COMPLETE_MARKER).read_text()).get("model", DEFAULT_MODEL)
+    except (OSError, ValueError, AttributeError):
+        return DEFAULT_MODEL
+
+
+def needs_rebuild(edata: Path, model: str) -> bool:
+    """A finished pack made with another model than the chosen one: it is replaced, never mixed."""
+    return pack_built(edata) and pack_model(edata) != model
+
+
+def pack_arg(edata: Path, tex_pack: str, model: str) -> str:
+    """The `--tex-pack` value: a pack that is half built, or made with another model, is not loaded (a folder that
+    does not exist instead: the game then loads nothing; the texqueue is still collected)."""
+    if tex_pack != "on":
+        return tex_pack
+    d = pack_dir(edata)
+    if d.exists() and (not pack_built(edata) and any(d.iterdir()) or needs_rebuild(edata, model)):
+        return str(Path(edata) / DISABLED_DIR)
+    return tex_pack
+
+
+def _in_pack(out: Path, name: str) -> bool:
+    return (out / name).exists() or (out / (name[:-4] + ".estx")).exists()
+
+
+def build_pack(src: Path, out: Path, backend: Callable, cancelled: Callable[[], bool] = lambda: False,
+               progress: Callable[[int, int], None] = lambda i, n: None, chunk: int = 48) -> int:
+    """Upscale every PNG of `src` that `out` lacks (a .png or its .estx) into `out`, `chunk` at a time (each file is
+    written atomically, so a cancelled run resumes where it stopped); -> how many were made. Raises Cancelled."""
     from PIL import Image
 
-    im = Image.open(src_png).convert("RGBA")
-    orig_w, orig_h = im.size
-    rgb, alpha_rgb, pad = prepare_for_upscale(im)
-    rw, rh = rgb.size
-    rgb_up = rgb.resize((rw * scale, rh * scale), Image.Resampling.LANCZOS)
-    alpha_up = alpha_rgb.resize((rw * scale, rh * scale), Image.Resampling.LANCZOS) if alpha_rgb is not None else None
-    out = finish_upscale(rgb_up, alpha_up, orig_w, orig_h, scale, pad)
-    dst_png.parent.mkdir(parents=True, exist_ok=True)
-    tmp = dst_png.with_suffix(".tmp.png")
-    out.save(tmp)
-    tmp.replace(dst_png)
-    return out.size
-
-
-def process_queue(
-    queue_dir: Path,
-    pack_dir: Path,
-    model: str = DEFAULT_MODEL,
-    scale: int = 4,
-    realesrgan_bin: Optional[Path] = None,
-    cancel: Optional[threading.Event] = None,
-    progress_cb: Optional[Callable[[int, int, str], None]] = None,
-) -> dict:
-    """Process pending PNGs in `queue_dir` into `pack_dir` (resumable & cancellable)."""
-    if model not in TEX_MODELS:
-        raise TexpackError(f"unknown model '{model}' (expected one of {TEX_MODELS})")
-    exe = find_realesrgan(realesrgan_bin)
-    if exe is None:
-        raise TexpackError("realesrgan-ncnn-vulkan not found in PATH")
-
-    from PIL import Image
-
-    queue_dir = Path(queue_dir)
-    pack_dir = Path(pack_dir)
-    pack_dir.mkdir(parents=True, exist_ok=True)
-
-    manifest_path = pack_dir / "manifest.json"
-    prev_model = None
-    if manifest_path.is_file():
-        try:
-            prev_model = json.loads(manifest_path.read_text(encoding="utf-8")).get("model")
-        except (OSError, ValueError):
-            pass
-    if prev_model and prev_model != model:
-        for old in pack_dir.glob("*.png"):
-            old.unlink()
-    manifest_path.write_text(json.dumps({"model": model, "scale": scale}, indent=2) + "\n", encoding="utf-8")
-
-    pending = sorted(p for p in queue_dir.glob("*.png") if not (pack_dir / p.name).is_file())
-    total = len(pending)
+    out.mkdir(parents=True, exist_ok=True)
+    todo = sorted(n for n in os.listdir(src) if n.endswith(".png") and not _in_pack(out, n))
     done = 0
-
-    with tempfile.TemporaryDirectory() as td:
-        tdir = Path(td)
-        for src in pending:
-            if cancel is not None and cancel.is_set():
-                return {"done": done, "total": total, "cancelled": True}
-
-            im = Image.open(src).convert("RGBA")
-            orig_w, orig_h = im.size
-            rgb, alpha_rgb, pad = prepare_for_upscale(im)
-
-            in_rgb = tdir / "in_rgb.png"
-            out_rgb = tdir / "out_rgb.png"
-            rgb.save(in_rgb)
-            if out_rgb.exists():
-                out_rgb.unlink()
-            _run_upscaler(exe, in_rgb, out_rgb, model, scale)
-            rgb_up = Image.open(out_rgb).convert("RGB")
-
-            alpha_up = None
-            if alpha_rgb is not None:
-                in_a = tdir / "in_a.png"
-                out_a = tdir / "out_a.png"
-                alpha_rgb.save(in_a)
-                if out_a.exists():
-                    out_a.unlink()
-                _run_upscaler(exe, in_a, out_a, model, scale)
-                alpha_up = Image.open(out_a).convert("RGB")
-
-            final = finish_upscale(rgb_up, alpha_up, orig_w, orig_h, scale, pad)
-            dst = pack_dir / src.name
-            tmp = dst.with_suffix(".tmp.png")
-            final.save(tmp)
-            tmp.replace(dst)
-
+    progress(0, len(todo))
+    for i in range(0, len(todo), chunk):
+        if cancelled():
+            raise Cancelled("cancelled")
+        meta, batch = {}, {}
+        for n in todo[i:i + chunk]:
+            with Image.open(src / n) as im:
+                rgb, alpha, pad = prepare_for_upscale(im)
+                meta[n] = (im.width, im.height, pad)
+            batch[n] = rgb
+            if alpha is not None:
+                batch["a_" + n] = alpha
+        up = backend(batch)
+        for n, (w, h, pad) in meta.items():
+            final = finish_upscale(up[n], up.get("a_" + n), w, h, SCALE, pad)
+            tmp = out / (n + ".part")
+            final.save(tmp, format="PNG")
+            os.replace(tmp, out / n)
             done += 1
-            if progress_cb is not None:
-                progress_cb(done, total, src.name)
+        progress(done, len(todo))
+    return done
 
-    return {"done": done, "total": total, "cancelled": False}
+
+def compress_pack(edata: Path, game_exe: Path, log: Callable[[str], None] = lambda s: None) -> int:
+    """Turn the PNG files of the pack into BC7 .estx with the game's own converter (`--compress-textures`, which leaves
+    the button-rule textures as PNG); -> how many were converted. x86-64 only (the GPUs there have BC7)."""
+    import platform
+    d = pack_dir(edata)
+    if platform.machine().lower() not in ("x86_64", "amd64") or not d.is_dir():
+        return 0
+    env = metro_env.child_env()
+    env["LD_LIBRARY_PATH"] = os.pathsep.join(x for x in (str(game_exe.parent), env.get("LD_LIBRARY_PATH", "")) if x)
+    r = subprocess.run([str(game_exe), "--compress-textures", str(d)], env=env, capture_output=True, text=True)
+    m = re.search(r"compressed (\d+), failed (\d+)", r.stdout or "")
+    if r.returncode != 0 or not m:
+        raise TexPackError("compress: " + ((r.stderr or r.stdout or "").strip()[-200:] or f"exit {r.returncode}"))
+    log(f"{m.group(1)} textures compressed (BC7)")
+    return int(m.group(1))
+
+
+# -- dump: the game, headless, along the routes --------------------------------------------------------
+
+def routes_dir() -> Path:
+    here = Path(__file__).resolve().parent
+    if getattr(sys, "frozen", False):
+        base = Path(getattr(sys, "_MEIPASS", here))
+        if (base / "dump-routes").exists():
+            return base / "dump-routes"
+    return here.parent / "scripts" / "dump"
+
+
+def read_routes() -> List[Tuple[str, int, str]]:
+    """routes.txt: `<name> <frames> [s2]` (a script file <name>.script in the same folder; s2 = with the Season 2 data)."""
+    out = []
+    for ln in (routes_dir() / "routes.txt").read_text().splitlines():
+        p = ln.split("#")[0].split()
+        if len(p) >= 2:
+            out.append((p[0], int(p[1]), p[2] if len(p) > 2 else ""))
+    return out
+
+
+def _link_dir(src: Path, dst: Path) -> None:
+    """A link to a folder: a symlink, or a junction on Windows (no privilege needed)."""
+    if sys.platform.startswith("win"):
+        r = subprocess.run(["cmd", "/c", "mklink", "/J", str(dst), str(src)], capture_output=True, text=True)
+        if r.returncode:
+            raise TexPackError("mklink /J: " + (r.stderr or r.stdout).strip())
+    else:
+        os.symlink(src, dst)
+
+
+def has_save(ms: Path) -> bool:
+    return any(ms.glob("PSP/SAVEDATA/*/SD.BIN"))
+
+
+def scratch_data(edata: Path, scratch: Path, ms: Optional[Path] = None, season2: bool = False) -> Path:
+    """A throwaway data root laid out like the player's (`--data <scratch>`): disc and module linked, `ms` COPIED from
+    `ms` (default: empty). The routes finish songs, which makes the game write the save: it must be a copy. The player's
+    own Season 2 data (ULKS46190DAT) is copied along when `season2`."""
+    if scratch.exists():
+        shutil.rmtree(scratch, ignore_errors=True)
+    scratch.mkdir(parents=True)
+    _link_dir(edata / "disc", scratch / "disc")
+    _link_dir(edata / "module", scratch / "module")
+    if (edata / "disc_lba.txt").exists():
+        shutil.copy2(edata / "disc_lba.txt", scratch / "disc_lba.txt")
+    if ms is not None and ms.exists():
+        shutil.copytree(ms, scratch / "ms")
+    else:
+        (scratch / "ms").mkdir()
+    s2 = edata / "ms" / "PSP" / "SAVEDATA" / "ULKS46190DAT"
+    if season2 and s2.is_dir():
+        shutil.copytree(s2, scratch / "ms" / "PSP" / "SAVEDATA" / "ULKS46190DAT", dirs_exist_ok=True)
+    return scratch
+
+
+def _run_game(game_exe: Path, scratch: Path, env_extra: dict, frames: int, timeout: int,
+              cancelled: Callable[[], bool], log_to: Optional[Path] = None) -> int:
+    """`log_to`: the game's log goes there (how a route is proved to reach its scenes: [TIME CHECK:...] lines)."""
+    env = metro_env.game_env()
+    env.update({"SDL_AUDIODRIVER": "dummy", "SDL_VIDEODRIVER": "dummy", "EMOTIONALSENSE_METRO_CRASH": "0"})
+    env.update(env_extra)
+    env["LD_LIBRARY_PATH"] = os.pathsep.join(d for d in (str(game_exe.parent), env.get("LD_LIBRARY_PATH", "")) if d)
+    cmd = [str(game_exe), "--data", str(scratch), "--renderer", "vulkan", "--internal-scale", "1", "--frames", str(frames),
+           "--tex-pack", "off", "--tex-filter", "off"]
+    if log_to is not None:
+        env["EMOTIONALSENSE_METRO_LOG"] = "1"
+    err = open(log_to, "wb") if log_to is not None else subprocess.DEVNULL
+    t0 = time.time()
+    p = subprocess.Popen(cmd, env=env, stdout=subprocess.DEVNULL, stderr=err)
+    try:
+        while p.poll() is None:
+            if cancelled():
+                p.terminate()
+                p.wait(10)
+                raise Cancelled("cancelled")
+            if time.time() - t0 > timeout:
+                p.kill()
+                break
+            time.sleep(0.5)
+    finally:
+        if p.poll() is None:
+            p.kill()
+        if log_to is not None:
+            err.close()
+    return p.returncode
+
+
+def dump_workers() -> int:
+    """Routes run side by side (about one core each; the game runs in real time, so they do not slow each other).
+    METRO_DUMP_JOBS overrides (1 = one after the other)."""
+    try:
+        n = int(os.environ.get("METRO_DUMP_JOBS", ""))
+    except ValueError:
+        n = (os.cpu_count() or 4) // 4
+    return max(1, min(n, 4))
+
+
+def dump_textures(edata: Path, game_exe: Path, out: Path,
+                  progress: Callable[[float, int, int], None] = lambda f, i, n: None,
+                  cancelled: Callable[[], bool] = lambda: False, log: Callable[[str], None] = lambda s: None,
+                  timeout: int = 900, workers: Optional[int] = None) -> int:
+    """Run every route; -> number of distinct textures in out/all. Finished routes are kept (`<route>/.done`), so a
+    cancelled run continues where it stopped. The `boot` route runs on an empty save and leaves the profile the other
+    routes start from (the player's own save is never used or touched)."""
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    routes = read_routes()
+    out.mkdir(parents=True, exist_ok=True)
+    base_ms = out / ".profile-ms"
+
+    def one(name: str, frames: int, flag: str) -> None:
+        if cancelled():
+            raise Cancelled("cancelled")
+        scratch = scratch_data(edata, out / (".scratch-" + name), ms=None if name == PROFILE_ROUTE else base_ms,
+                               season2=flag == "s2")
+        try:
+            rdir = out / name
+            shutil.rmtree(rdir, ignore_errors=True)
+            rdir.mkdir(parents=True)
+            log(f"route {name} ({frames} frames)")
+            scene_log = out / (name + ".log") if os.environ.get("METRO_DUMP_LOG") else None
+            rc = _run_game(game_exe, scratch, {"EMOTIONALSENSE_METRO_TEX_DUMP": str(rdir),
+                                               "EMOTIONALSENSE_METRO_SCRIPT": "@" + str(routes_dir() / (name + ".script"))},
+                           frames, timeout, cancelled, scene_log)
+            if name == PROFILE_ROUTE:
+                if not has_save(scratch / "ms"):
+                    raise TexPackError("the game did not register a profile (is there a Vulkan device?)")
+                shutil.rmtree(base_ms, ignore_errors=True)
+                shutil.copytree(scratch / "ms", base_ms)
+            if not any(rdir.glob("*.png")):
+                log(f"route {name}: no textures (exit {rc})")
+            (rdir / ".done").write_text("ok\n")
+        finally:
+            shutil.rmtree(scratch, ignore_errors=True)
+
+    todo = [r for r in routes if not (out / r[0] / ".done").exists()]
+    done = len(routes) - len(todo)
+    progress(done / len(routes), done, len(routes))
+    if any(r[0] == PROFILE_ROUTE for r in todo) or not base_ms.exists():
+        one(*[r for r in routes if r[0] == PROFILE_ROUTE][0])     # the profile first, alone
+        todo = [r for r in todo if r[0] != PROFILE_ROUTE]
+        done = len(routes) - len(todo)
+        progress(done / len(routes), done, len(routes))
+    todo.sort(key=lambda r: -r[1])   # the longest first, so the last one running is a short one
+    with ThreadPoolExecutor(max_workers=workers or dump_workers()) as pool:
+        futs = [pool.submit(one, *r) for r in todo]
+        try:
+            for fut in as_completed(futs):
+                fut.result()
+                done += 1
+                progress(done / len(routes), done, len(routes))
+        except BaseException:
+            for f in futs:
+                f.cancel()
+            raise
+    progress(1.0, len(routes), len(routes))
+    return merge_dump(out, [n for n, _, _ in routes])
+
+
+def merge_dump(out: Path, names: List[str]) -> int:
+    """The union of the routes' PNGs in out/all (one file per content key)."""
+    allp = out / "all"
+    allp.mkdir(exist_ok=True)
+    for name in names:
+        for f in sorted((out / name).glob("*.png")):
+            dst = allp / f.name
+            if not dst.exists():
+                try:
+                    os.link(f, dst)
+                except OSError:
+                    shutil.copy2(f, dst)
+    return sum(1 for _ in allp.glob("*.png"))
+
+
+# -- the job: tools -> dump -> build -> BC7 -----------------------------------------------------------
+
+class Job:
+    WEIGHT = {"tools": 0.05, "dump": 0.45, "build": 0.50}
+
+    def __init__(self, edata: Path, game_exe: Path, model: str = DEFAULT_MODEL,
+                 progress: Callable[[float], None] = lambda f: None,
+                 step: Callable[[str], None] = lambda s: None,
+                 cancelled: Callable[[], bool] = lambda: False,
+                 log: Callable[[str], None] = lambda s: None):
+        if model not in TEX_MODELS:
+            raise TexPackError(f"unknown model '{model}' (expected one of {TEX_MODELS})")
+        self.edata, self.game_exe, self.model = Path(edata), Path(game_exe), model
+        self.progress, self.step, self.cancelled, self.log = progress, step, cancelled, log
+
+    def _frac(self, name: str, f: float) -> None:
+        base = 0.0
+        for k, w in self.WEIGHT.items():
+            if k == name:
+                break
+            base += w
+        self.progress(base + self.WEIGHT[name] * max(0.0, min(1.0, f)))
+
+    def _backend(self) -> Callable:
+        if self.model == "avideo4":
+            tools = dl.ensure_tools(self.edata, lambda f: self._frac("tools", f), self.cancelled, self.log, "avideo4")
+            return Ncnn(tools["realesrgan"], self.cancelled)
+        ort = dl.ensure_ort(self.edata, lambda f: self._frac("tools", f * 0.5), self.cancelled, self.log)
+        if dl.cuda_hint():
+            self.log(dl.CUDA_HINT)
+        weights = dl.ensure_model(self.edata, lambda f: self._frac("tools", 0.5 + f * 0.5), self.cancelled)
+        return Dat2(ort, weights, cancelled=self.cancelled)
+
+    def _build(self, src: Path, backend: Callable) -> int:
+        p = pack_dir(self.edata)
+        (p / COMPLETE_MARKER).unlink(missing_ok=True)
+        n = build_pack(src, p, backend, self.cancelled, lambda i, t: self._frac("build", i / max(t, 1) * 0.9))
+        compress_pack(self.edata, self.game_exe, self.log)
+        (p / COMPLETE_MARKER).write_text(json.dumps({"textures": pack_textures(self.edata), "model": self.model}) + "\n")
+        return n
+
+    def run(self) -> int:
+        """The whole pack from the disc: -> number of textures collected."""
+        if needs_rebuild(self.edata, self.model):          # another model made the pack: start it over
+            self.log(f"the pack was made with {pack_model(self.edata)}: rebuilding with {self.model}")
+            shutil.rmtree(pack_dir(self.edata), ignore_errors=True)
+        self.step("tools")
+        backend = self._backend()
+        self.step("dump")
+        root = self.edata / "texdump"
+        n = dump_textures(self.edata, self.game_exe, root, lambda f, i, t: self._frac("dump", f), self.cancelled, self.log)
+        if n == 0:
+            raise TexPackError("the game produced no textures (is there a Vulkan device?)")
+        self.log(f"{n} textures collected")
+        self.step("build")
+        self._build(root / "all", backend)
+        self.progress(1.0)
+        return n
+
+    def run_queue(self) -> int:
+        """Upscale the textures the game queued (<data>/texqueue) into the pack, with the model that made it (or the
+        chosen one for a new pack), then empty the queue."""
+        q = queue_dir(self.edata)
+        if not queue_count(self.edata):
+            return 0
+        if pack_built(self.edata):
+            self.model = pack_model(self.edata)
+        self.WEIGHT = {"tools": 0.05, "dump": 0.0, "build": 0.95}
+        self.step("tools")
+        backend = self._backend()
+        self.step("build")
+        n = self._build(q, backend)
+        for f in q.glob("*.png"):                      # everything in the queue is in the pack now
+            if _in_pack(pack_dir(self.edata), f.name):
+                f.unlink()
+        self.progress(1.0)
+        return n
+
+
+def dump_estimate_text(model: str) -> str:
+    """For the build screen: what will be downloaded and how long it takes ("about")."""
+    return (f"{dl.download_size_mb(model)} MB to download, about {dl.estimate_minutes(model)} min"
+            + ("" if model == "avideo4" or dl.uses_gpu(model) else " (CPU)"))

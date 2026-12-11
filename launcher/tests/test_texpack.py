@@ -1,89 +1,334 @@
-"""Tests for metro_texpack (`texqueue/` -> `texpack/`, <=8px reflect pad/crop, alpha bleed)."""
+"""Tests for the AI texture pack: images, downloads (local server), build, routes, job (no game, no network)."""
 
 from __future__ import annotations
 
+import hashlib
+import http.server
+import json
+import os
+import subprocess
 import sys
 import tempfile
 import threading
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
 LAUNCHER_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(LAUNCHER_DIR))
 
-import metro_texpack  # noqa: E402
+import metro_texdl as dl  # noqa: E402
+import metro_texpack as tp  # noqa: E402
+
+BLOB = bytes(range(256)) * 4096   # 1 MiB
 
 
-class TestTexpack(unittest.TestCase):
+class _Handler(http.server.BaseHTTPRequestHandler):
+    hits = 0
+
+    def do_GET(self):
+        type(self).hits += 1
+        body = BLOB
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        for i in range(0, len(body), 1 << 16):
+            self.wfile.write(body[i:i + (1 << 16)])
+
+    def log_message(self, *a):
+        pass
+
+
+class TestDownload(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+        cls.url = f"http://127.0.0.1:{cls.srv.server_address[1]}/blob"
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+        cls.sha = hashlib.sha256(BLOB).hexdigest()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown()
+
+    def test_ok_then_resume_skips_the_network(self):
+        with tempfile.TemporaryDirectory() as td:
+            dest = Path(td) / "dl" / "blob"
+            dl.download(self.url, self.sha, dest)
+            self.assertEqual(dest.read_bytes(), BLOB)
+            hits = _Handler.hits
+            dl.download(self.url, self.sha, dest)         # already verified: nothing fetched
+            self.assertEqual(_Handler.hits, hits)
+
+    def test_wrong_sha256_is_refused_and_leaves_nothing(self):
+        with tempfile.TemporaryDirectory() as td:
+            dest = Path(td) / "blob"
+            with self.assertRaises(dl.TexPackError):
+                dl.download(self.url, "0" * 64, dest)
+            self.assertEqual(os.listdir(td), [])
+
+    def test_cancel_removes_the_partial_file(self):
+        with tempfile.TemporaryDirectory() as td:
+            dest = Path(td) / "blob"
+            with self.assertRaises(dl.Cancelled):
+                dl.download(self.url, self.sha, dest, cancelled=lambda: True)
+            self.assertEqual(os.listdir(td), [])
+
+    def test_unreachable_server(self):
+        with tempfile.TemporaryDirectory() as td:
+            with self.assertRaises(dl.TexPackError):
+                dl.download("http://127.0.0.1:1/x", self.sha, Path(td) / "x")
+
+    def test_ensure_tools_downloads_unpacks_and_is_resumable(self):
+        with tempfile.TemporaryDirectory() as td:
+            z = Path(td) / "tool.zip"
+            with zipfile.ZipFile(z, "w") as zf:
+                zf.writestr("realesrgan/realesrgan-ncnn-vulkan", "#!/bin/sh\n")
+                zf.writestr("realesrgan/models/m.param", "x")
+            tool = dl.Tool("realesrgan", "http://x/tool.zip", hashlib.sha256(z.read_bytes()).hexdigest(), 1,
+                           "realesrgan/realesrgan-ncnn-vulkan", "realesrgan/models", "")
+            data = Path(td) / "data"
+            calls = []
+            with mock.patch.dict(dl.TOOLS, {"linux-x86_64": [tool]}), mock.patch.object(dl, "platform_key", return_value="linux-x86_64"), \
+                    mock.patch.object(dl, "download", side_effect=lambda url, sha, dest, *a, **k: (calls.append(url), dest.parent.mkdir(parents=True, exist_ok=True), dest.write_bytes(z.read_bytes()))):
+                out = dl.ensure_tools(data, model="avideo4")
+                self.assertTrue(out["realesrgan"].exists())
+                dl.ensure_tools(data, model="avideo4")          # second run: nothing to fetch
+            self.assertEqual(len(calls), 1)
+
+    def test_unpack_refuses_paths_outside(self):
+        with tempfile.TemporaryDirectory() as td:
+            z = Path(td) / "bad.zip"
+            with zipfile.ZipFile(z, "w") as zf:
+                zf.writestr("../evil", "x")
+            with self.assertRaises(dl.TexPackError):
+                dl.unpack(z, Path(td) / "out")
+            self.assertFalse((Path(td) / "evil").exists())
+
+    def test_pins_are_well_formed(self):
+        for tools in dl.TOOLS.values():
+            for t in tools:
+                self.assertEqual(len(t.sha256), 64)
+                self.assertTrue(t.url.startswith("https://"))
+        self.assertEqual(len(dl.MODEL_SHA256), 64)
+        for v in dl.ORT.values():
+            for url, sha, _ in v.values():
+                self.assertEqual(len(sha), 64)
+                self.assertTrue(url.startswith("https://files.pythonhosted.org/"))
+
+
+class TestImages(unittest.TestCase):
     def test_bleed_and_reflect_pad_small_texture(self):
         from PIL import Image
 
         im = Image.new("RGBA", (4, 4), (0, 0, 0, 0))
         im.putpixel((1, 1), (200, 100, 50, 255))
         im.putpixel((2, 1), (200, 100, 50, 255))
+        self.assertEqual(tp.bleed_rgb(im).getpixel((0, 0)), (200, 100, 50, 0))   # colour bled in, alpha kept
 
-        bled = metro_texpack.bleed_rgb(im)
-        # Transparent pixel adjacent to visible pixel inherits RGB while keeping alpha=0
-        r, g, b, a = bled.getpixel((0, 0))
-        self.assertEqual((r, g, b, a), (200, 100, 50, 0))
+        rgb, alpha_rgb, pad = tp.prepare_for_upscale(im)
+        self.assertEqual((pad, rgb.size), (8, (20, 20)))
+        self.assertEqual(alpha_rgb.size, (20, 20))
+        final = tp.finish_upscale(rgb.resize((80, 80)), alpha_rgb.resize((80, 80)), 4, 4, 4, pad)
+        self.assertEqual((final.size, final.mode), ((16, 16), "RGBA"))
 
-        rgb, alpha_rgb, pad = metro_texpack.prepare_for_upscale(im)
-        self.assertEqual(pad, 8)
-        self.assertEqual(rgb.size, (4 + 16, 4 + 16))
-        self.assertIsNotNone(alpha_rgb)
+    def test_opaque_texture_has_no_alpha_pass(self):
+        from PIL import Image
 
-        rgb_up = rgb.resize((rgb.width * 4, rgb.height * 4))
-        alpha_up = alpha_rgb.resize((rgb.width * 4, rgb.height * 4))
-        final = metro_texpack.finish_upscale(rgb_up, alpha_up, 4, 4, 4, pad)
-        self.assertEqual(final.size, (16, 16))
-        self.assertEqual(final.mode, "RGBA")
+        rgb, alpha, pad = tp.prepare_for_upscale(Image.new("RGBA", (64, 32), (1, 2, 3, 255)))
+        self.assertEqual((alpha, pad), (None, 0))
 
-    def test_process_queue_resumable_and_cancellable_with_mock_upscaler(self):
+    def test_one_pixel_line_pads(self):
+        from PIL import Image
+
+        rgb, _, pad = tp.prepare_for_upscale(Image.new("RGBA", (1, 16), (9, 9, 9, 255)))
+        self.assertEqual(rgb.size, (17, 32))
+
+
+def fake_backend(batch):
+    return {n: im.resize((im.width * 4, im.height * 4)) for n, im in batch.items()}
+
+
+class TestBuild(unittest.TestCase):
+    def _queue(self, root, names, size=(16, 16), alpha=255):
+        from PIL import Image
+
+        q = root / "q"
+        q.mkdir(exist_ok=True)
+        for n in names:
+            Image.new("RGBA", size, (10, 20, 30, alpha)).save(q / n)
+        return q
+
+    def test_build_resumable_and_estx_counts_as_present(self):
         from PIL import Image
 
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            qdir = root / "texqueue"
-            pdir = root / "texpack"
-            qdir.mkdir()
-            for name, sz in (("0001.png", (4, 4)), ("0002.png", (16, 16))):
-                Image.new("RGBA", sz, (10, 20, 30, 255)).save(qdir / name)
-            # Pre-populate 0001.png in pack_dir so resumable skip is tested
-            Image.new("RGBA", (16, 16), (10, 20, 30, 255)).save(pdir_pre := (pdir)) if False else None
-            pdir.mkdir()
-            Image.new("RGBA", (16, 16), (10, 20, 30, 255)).save(pdir / "0001.png")
+            q = self._queue(root, ["0001.png", "0002.png", "0003.png"], alpha=128)
+            out = root / "texpack"
+            out.mkdir()
+            Image.new("RGBA", (64, 64)).save(out / "0001.png")
+            (out / "0002.estx").write_bytes(b"x")
+            seen = []
+            n = tp.build_pack(q, out, lambda b: (seen.append(sorted(b)), fake_backend(b))[1])
+            self.assertEqual(n, 1)
+            self.assertEqual(seen, [["0003.png", "a_0003.png"]])       # alpha goes through the model as a second picture
+            with Image.open(out / "0003.png") as im:
+                self.assertEqual((im.size, im.getpixel((0, 0))[3]), ((64, 64), 128))
+            self.assertEqual([p.name for p in out.glob("*.part")], [])
 
-            fake_bin = root / "realesrgan-ncnn-vulkan"
-            fake_bin.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    def test_cancel_keeps_finished_chunks_and_a_rerun_finishes(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            q = self._queue(root, [f"{i:04d}.png" for i in range(5)])
+            out = root / "texpack"
+            flag = {"stop": False}
 
-            calls = []
+            def backend(b):
+                flag["stop"] = True                 # cancel after the first chunk
+                return fake_backend(b)
 
-            def fake_run(exe, src_png, dst_png, model, scale):
-                calls.append((src_png.name, model, scale))
-                im = Image.open(src_png)
-                im.resize((im.width * scale, im.height * scale)).save(dst_png)
+            with self.assertRaises(dl.Cancelled):
+                tp.build_pack(q, out, backend, cancelled=lambda: flag["stop"], chunk=2)
+            self.assertEqual(len(list(out.glob("*.png"))), 2)
+            self.assertEqual(tp.build_pack(q, out, fake_backend, chunk=2), 3)
+            self.assertEqual(len(list(out.glob("*.png"))), 5)
 
-            with mock.patch.object(metro_texpack, "_run_upscaler", side_effect=fake_run):
-                res = metro_texpack.process_queue(
-                    qdir, pdir, model="avideo4", scale=4, realesrgan_bin=fake_bin
-                )
-            self.assertFalse(res["cancelled"])
-            self.assertEqual(res["done"], 1)
-            self.assertEqual(res["total"], 1)
-            self.assertEqual(len(calls), 1)
-            with Image.open(pdir / "0002.png") as im_out:
-                self.assertEqual(im_out.size, (64, 64))
 
-            # Cancellation before processing
-            Image.new("RGBA", (16, 16), (1, 2, 3, 255)).save(qdir / "0003.png")
-            ev = threading.Event()
-            ev.set()
-            res_cancel = metro_texpack.process_queue(
-                qdir, pdir, model="avideo4", scale=4, realesrgan_bin=fake_bin, cancel=ev
-            )
-            self.assertTrue(res_cancel["cancelled"])
-            self.assertFalse((pdir / "0003.png").exists())
+class TestMarkersAndEnv(unittest.TestCase):
+    def test_marker_model_rebuild_and_pack_arg(self):
+        with tempfile.TemporaryDirectory() as td:
+            ed = Path(td)
+            self.assertEqual(tp.pack_arg(ed, "on", "avideo4"), "on")                  # nothing yet
+            self.assertEqual(tp.pack_arg(ed, "off", "avideo4"), "off")
+            self.assertEqual(tp.pack_arg(ed, "/my/pack", "avideo4"), "/my/pack")
+            (ed / "texpack").mkdir()
+            (ed / "texpack" / "0001.png").write_bytes(b"x")                           # half built
+            self.assertTrue(tp.pack_arg(ed, "on", "avideo4").endswith(tp.DISABLED_DIR))
+            (ed / "texpack" / tp.COMPLETE_MARKER).write_text(json.dumps({"model": "avideo4"}))
+            self.assertEqual(tp.pack_arg(ed, "on", "avideo4"), "on")                  # built
+            self.assertTrue(tp.needs_rebuild(ed, "dat2"))
+            self.assertTrue(tp.pack_arg(ed, "on", "dat2").endswith(tp.DISABLED_DIR))  # other model: not loaded until rebuilt
+            self.assertEqual(tp.pack_model(ed), "avideo4")
+
+
+class TestRoutes(unittest.TestCase):
+    def test_every_route_has_a_script_and_the_profile_route_exists(self):
+        routes = tp.read_routes()
+        self.assertIn(tp.PROFILE_ROUTE, [r[0] for r in routes])
+        for name, frames, _ in routes:
+            self.assertGreater(frames, 100)
+            self.assertTrue((tp.routes_dir() / f"{name}.script").is_file(), name)
+
+    def test_scratch_data_links_the_disc_and_copies_the_save(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            ed = root / "data"
+            (ed / "disc").mkdir(parents=True)
+            (ed / "module").mkdir()
+            (ed / "disc_lba.txt").write_text("1")
+            s2 = ed / "ms" / "PSP" / "SAVEDATA" / "ULKS46190DAT"
+            s2.mkdir(parents=True)
+            (s2 / "DATA.TPA").write_text("s2")
+            ms = root / "base"
+            (ms / "PSP" / "SAVEDATA" / "X").mkdir(parents=True)
+            (ms / "PSP" / "SAVEDATA" / "X" / "SD.BIN").write_text("sd")
+            sc = tp.scratch_data(ed, root / "sc", ms=ms, season2=True)
+            self.assertTrue((sc / "disc").is_symlink() or (sc / "disc").exists())
+            self.assertTrue(tp.has_save(sc / "ms"))
+            self.assertEqual((sc / "ms/PSP/SAVEDATA/ULKS46190DAT/DATA.TPA").read_text(), "s2")
+            (sc / "ms/PSP/SAVEDATA/X/SD.BIN").write_text("changed")
+            self.assertEqual((ms / "PSP/SAVEDATA/X/SD.BIN").read_text(), "sd")          # a copy
+            self.assertFalse((tp.scratch_data(ed, root / "sc2") / "ms" / "PSP").exists())   # empty save by default
+
+    def test_merge_dump_is_the_union(self):
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td)
+            for r, names in (("a", ["1.png", "2.png"]), ("b", ["2.png", "3.png"])):
+                (out / r).mkdir()
+                for n in names:
+                    (out / r / n).write_bytes(n.encode())
+            self.assertEqual(tp.merge_dump(out, ["a", "b"]), 3)
+
+
+class TestJob(unittest.TestCase):
+    def test_run_builds_marks_and_switching_model_replaces(self):
+        from PIL import Image
+
+        with tempfile.TemporaryDirectory() as td:
+            ed = Path(td)
+            allp = ed / "texdump" / "all"
+            allp.mkdir(parents=True)
+            Image.new("RGBA", (16, 16), (1, 2, 3, 255)).save(allp / "0001.png")
+            steps = []
+
+            def run(model):
+                job = tp.Job(ed, ed / "game" / "x", model, step=steps.append)
+                with mock.patch.object(tp.Job, "_backend", return_value=fake_backend), \
+                        mock.patch.object(tp, "dump_textures", return_value=1), \
+                        mock.patch.object(tp, "compress_pack", return_value=0):
+                    return job.run()
+
+            self.assertEqual(run("avideo4"), 1)
+            self.assertEqual((tp.pack_built(ed), tp.pack_model(ed), tp.pack_textures(ed)), (True, "avideo4", 1))
+            (ed / "texpack" / "stale.png").write_bytes(b"old")
+            run("dat2")                                                        # another model: the pack is replaced
+            self.assertEqual(tp.pack_model(ed), "dat2")
+            self.assertFalse((ed / "texpack" / "stale.png").exists())
+            self.assertEqual(steps[:3], ["tools", "dump", "build"])
+
+    def test_run_queue_empties_the_queue_into_the_pack(self):
+        from PIL import Image
+
+        with tempfile.TemporaryDirectory() as td:
+            ed = Path(td)
+            (ed / "texqueue").mkdir()
+            Image.new("RGBA", (16, 16), (1, 2, 3, 255)).save(ed / "texqueue" / "00aa.png")
+            job = tp.Job(ed, ed / "game" / "x", "avideo4")
+            with mock.patch.object(tp.Job, "_backend", return_value=fake_backend), mock.patch.object(tp, "compress_pack", return_value=0):
+                self.assertEqual(job.run_queue(), 1)
+            self.assertEqual(tp.queue_count(ed), 0)
+            self.assertTrue(tp.pack_built(ed))
+
+    def test_unknown_model_is_refused(self):
+        with self.assertRaises(dl.TexPackError):
+            tp.Job(Path("."), Path("."), "nope")
+
+    def test_compress_pack_reads_the_game_report(self):
+        with tempfile.TemporaryDirectory() as td:
+            ed = Path(td)
+            (ed / "texpack").mkdir()
+            exe = ed / "fakegame"
+            exe.write_text("#!/bin/sh\necho 'compressed 7, failed 0'\n")
+            exe.chmod(0o755)
+            with mock.patch("platform.machine", return_value="x86_64"):
+                self.assertEqual(tp.compress_pack(ed, exe), 7)
+                exe.write_text("#!/bin/sh\necho 'compressed 1, failed 1'\nexit 1\n")
+                with self.assertRaises(dl.TexPackError):
+                    tp.compress_pack(ed, exe)
+
+
+@unittest.skipUnless(os.environ.get("METRO_GAME"), "set METRO_GAME to the game binary to test --compress-textures")
+class TestHostCompress(unittest.TestCase):
+    def test_png_to_estx_and_keep_list(self):
+        import random
+        from PIL import Image
+
+        random.seed(1)
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            for n in ("00000000000000aa", "00000000000000bb"):
+                im = Image.new("RGBA", (64, 64))
+                im.putdata([(random.randrange(256), random.randrange(256), random.randrange(256), 255) for _ in range(4096)])
+                im.save(d / f"{n}.png")
+            keep = d.parent / "keep.txt"
+            keep.write_text("bb\n")
+            r = subprocess.run([os.environ["METRO_GAME"], "--compress-textures", str(d)],
+                               env={**os.environ, "EMOTIONALSENSE_KEEP_PNG": str(keep)}, capture_output=True, text=True)
+            keep.unlink()
+            self.assertIn("compressed 1, failed 0", r.stdout)
+            self.assertEqual(sorted(p.name for p in d.iterdir()), ["00000000000000aa.estx", "00000000000000bb.png"])
 
 
 if __name__ == "__main__":
