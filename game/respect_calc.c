@@ -54,3 +54,7 @@ float metro_speed_calc_target(int tenths, float bpm, float base_scale) {
     return t;
 }
 
+
+uint32_t metro_newrecord_hud_record(int respect_active, uint32_t record) {
+    return (respect_active || record == 0u) ? 0x7FFFFFFFu : record;
+}

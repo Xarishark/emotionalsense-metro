@@ -253,3 +253,15 @@ void METRO_WRAP(METRO_FN_RESULT_RENDER)(void) {
     METRO_REAL(METRO_FN_RESULT_RENDER)();
     psp_write32(entry + METRO_RESULT_OFF_SCORE, orig_score);
 }
+
+/* "NEW RECORD" in the MainGame HUD: the game reads the song record once at the start (getter 0x000B9F8C from 0x00041380) and hands it to
+ * the HUD (this setter); the label shows when the live score passes it. Only the HUD copy is changed, never the profile, the
+ * Result screen or the saves. */
+void METRO_REAL(METRO_FN_HUD_SET_RECORD)(void);
+void METRO_WRAP(METRO_FN_HUD_SET_RECORD)(void) {
+    uint32_t rec = psp_cpu.r[PSP_REG_A1];
+    uint32_t hud = metro_newrecord_hud_record(score_active(), rec);
+    psp_log("newrecord: respect=%d record=%u -> hud record %u (%s)\n", score_active(), rec, hud, hud == rec ? "label as the game" : "label off");
+    psp_cpu.r[PSP_REG_A1] = hud;
+    METRO_REAL(METRO_FN_HUD_SET_RECORD)();
+}

@@ -28,6 +28,7 @@ O launcher (CLI `--speed/--fever/--score/--unlock-all`, combos "Speed/Fever/Scor
 - `pontos = round(1.000.000 * soma / (100 * n))` em inteiros de 64 bits, com pesos `MAX 100%` = 100, `90%` = 90, ..., `10%` = 10, `1%` = 1, `BREAK` = 0 e `n` o total de notas (nunca via percentual arredondado).
 - Mostrada durante a música e na tela de resultado (valor trocado só durante o desenho; o `SD.BIN` não é alterado).
 - Recordes em `<data>/metro_scores.json` (chave `modo:música:dificuldade`; mantém o maior). Club Tour nunca grava.
+- **"NEW RECORD" no gameplay (Rodada 22):** o rótulo do canto superior esquerdo aparece quando o placar ao vivo passa o recorde da música. O MainGame lê o recorde uma vez, no início (`0x000B9F8C` a partir de `0x00041380`, que chama `0x000BA3A8` na tabela do perfil) e o entrega ao HUD em `0x000606E8` (guarda em `obj+24/+28`; recorde 0 = rótulo desde a primeira nota). O host troca só essa cópia do HUD por `0x7FFFFFFF` quando o rótulo não deve aparecer: **`--score respect`: nunca** (o HUD mostra a escala Respect, o recorde é da original); **`--score original`: como o jogo, exceto recorde 0 / música nunca jogada: não aparece**. Club Tour segue o original. O perfil, a tela de resultado, a seleção e a gravação (`SD.BIN`, `metro_scores.json`) não mudam. Log: `newrecord: respect=<0|1> record=<n> -> hud record <m> (label as the game|label off)`.
 
 ## Desbloqueio de conteúdo (`--unlock-all on`, padrão)
 - Habilitado por padrão (`on`); use `--unlock-all off` (ou desmarque no GTK) para manter a progressão original.

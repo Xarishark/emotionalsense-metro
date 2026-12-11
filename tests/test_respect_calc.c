@@ -26,6 +26,11 @@ int main(void) {
     c[2] = 0; c[12] = 1; c[3] = 1; c[1] = 1;        /* (100+10+0)/300 -> 366666.67 -> 366667 (rounded, not truncated) */
     assert(metro_score_calc_counts(c, &sum, &total) == 366667u);
 
+    assert(metro_newrecord_hud_record(1, 60402u) == 0x7FFFFFFFu);   /* respect: never */
+    assert(metro_newrecord_hud_record(1, 0u) == 0x7FFFFFFFu);
+    assert(metro_newrecord_hud_record(0, 0u) == 0x7FFFFFFFu);       /* original, no previous record: never */
+    assert(metro_newrecord_hud_record(0, 60402u) == 60402u);        /* original with record: as the game */
+
     assert(metro_score_calc_weights(0, 0) == 0u);   /* no notes */
     /* 64-bit: 4,000,000 notes at 100% must not overflow 32 bits */
     assert(metro_score_calc_weights(400000000ULL, 4000000u) == 1000000u);

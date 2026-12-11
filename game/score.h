@@ -24,3 +24,7 @@ int metro_score_record_update(uint32_t mode, uint32_t song, uint32_t diff, uint3
 
 /* Query persisted Respect high score record from <data>/metro_scores.json (0 if absent). */
 uint32_t metro_score_record_get(uint32_t mode, uint32_t song, uint32_t diff);
+
+/* The record the MainGame HUD compares the live score with: unchanged when the "NEW RECORD" label may show (original scale and a
+ * previous record > 0), otherwise a value no score reaches. */
+uint32_t metro_newrecord_hud_record(int respect_active, uint32_t record);

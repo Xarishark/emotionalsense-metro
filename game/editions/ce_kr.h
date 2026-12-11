@@ -127,6 +127,7 @@
 #define METRO_ADDR_RESULT_DRAW_NUM     0x00062B9Cu  /* Result screen numeric sprite formatter */
 #define METRO_ADDR_RESULT_RENDER       0x00063ED4u  /* Result screen main stats/score renderer */
 #define METRO_ADDR_PROFILE_GET_SCORE   0x000BA280u  /* Song record score getter (used in select & result) */
+#define METRO_ADDR_HUD_SET_RECORD      0x000606E8u  /* MainGame HUD: stores the song record (a1) at obj+24/+28; the "NEW RECORD" label shows once the live score passes it */
 #define METRO_ADDR_RIJNDAEL_DECRYPT    0x000E31B0u  /* .TPA/.TPK Rijndael buffer decrypt */
 #define METRO_ADDR_RIJNDAEL_KEY_SETUP  0x000E3464u  /* .TPA/.TPK Rijndael key schedule */
 
@@ -171,6 +172,7 @@
 #define METRO_FN_RESULT_RENDER         00063ED4
 #define METRO_FN_SCORE_START           0005D818
 #define METRO_FN_SCENE_STEP            00017FD4
+#define METRO_FN_HUD_SET_RECORD        000606E8
 
 /* Return addresses inside Fever (metro_funcs_043.c) calling Panel::SetSpeedIndex (0x00052108) */
 #define METRO_RA_FEVER_SPEED_END       0x0004CC1Cu  /* Fever::End restores saved speed index */
