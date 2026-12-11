@@ -28,6 +28,17 @@ import metro_texdl  # noqa: E402
 import metro_texpack  # noqa: E402
 
 
+def run_game(data_dir: Path, cfg: dict, extra_args: list, call=subprocess.call) -> int:
+    """Runs the game. Its in-game "Restart the game" (exit code 76) starts it again with launcher.json read afresh, so the options
+    changed in the game apply; "Open the launcher" (75) ends here, which is the CLI's way of opening it."""
+    while True:
+        rc = call(metro_config.build_run_cmd(data_dir, cfg, extra_args), env=metro_config.build_run_env(cfg))
+        if rc != metro_config.GAME_EXIT_RESTART:
+            return 0 if rc == metro_config.GAME_EXIT_OPEN_LAUNCHER else rc
+        cfg = metro_config.load_config(data_dir)
+        extra_args = []
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="emotionalsense-metro-launcher",
@@ -205,9 +216,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         if not exe.is_file():
             print(f"error: game binary not found at {exe}; run with --iso <image> --prepare first", file=sys.stderr)
             return 1
-        cmd = metro_config.build_run_cmd(data_dir, cfg, extra_args)
-        env = metro_config.build_run_env(cfg)
-        return subprocess.call(cmd, env=env)
+        return run_game(data_dir, cfg, extra_args)
 
     # Default: GTK 3 window
     import metro_gtk

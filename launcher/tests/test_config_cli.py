@@ -265,5 +265,37 @@ class TestConfigAndCli(unittest.TestCase):
             self.assertFalse(st["prepared"])
 
 
+class TestRunGame(unittest.TestCase):
+    """The in-game "Restart the game" (exit 76) reads launcher.json again; "Open the launcher" (75) ends the CLI run."""
+
+    def test_launcher_back_env(self):
+        self.assertEqual(metro_config.build_run_env({}, {})["EMOTIONALSENSE_LAUNCHER_BACK"], "1")
+
+    def test_restart_reads_the_options_changed_in_the_game(self):
+        with tempfile.TemporaryDirectory() as td:
+            seen = []
+
+            def fake(cmd, env):
+                seen.append((list(cmd), env))
+                if len(seen) == 1:      # the player picks speed=respect in the game, which writes launcher.json, then restarts it
+                    metro_config.save_config(Path(td), {**metro_config.load_config(Path(td)), "speed": "respect"})
+                    return metro_config.GAME_EXIT_RESTART
+                return 0
+
+            rc = metro_launcher.run_game(Path(td), metro_config.load_config(Path(td)), ["--frames", "5"], call=fake)
+            self.assertEqual(rc, 0)
+            self.assertEqual(len(seen), 2)
+            self.assertNotIn("--speed", seen[0][0])
+            self.assertIn("--frames", seen[0][0])
+            self.assertEqual(seen[1][0][seen[1][0].index("--speed") + 1], "respect")
+            self.assertNotIn("--frames", seen[1][0])    # the extra arguments were for the first run
+
+    def test_open_launcher_and_plain_codes(self):
+        with tempfile.TemporaryDirectory() as td:
+            cfg = metro_config.load_config(Path(td))
+            self.assertEqual(metro_launcher.run_game(Path(td), cfg, [], call=lambda c, env: metro_config.GAME_EXIT_OPEN_LAUNCHER), 0)
+            self.assertEqual(metro_launcher.run_game(Path(td), cfg, [], call=lambda c, env: 3), 3)
+
+
 if __name__ == "__main__":
     unittest.main()

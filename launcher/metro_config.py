@@ -16,6 +16,10 @@ import metro_edition
 import metro_env
 import metro_texpack
 
+# exit codes of the game (game/dialog.h): "Open the launcher" and "Restart the game" in the in-game options
+GAME_EXIT_OPEN_LAUNCHER = 75
+GAME_EXIT_RESTART = 76
+
 GAME_BIN = "emotionalsense-metro.exe" if sys.platform.startswith("win") else "emotionalsense-metro"
 
 RENDERER_VALUES = ("auto", "vulkan", "software", "null")
@@ -239,6 +243,7 @@ def build_run_cmd(data_dir: Path, cfg: Mapping, extra_args: Optional[list[str]] 
 def build_run_env(cfg: Mapping, base: Optional[Mapping[str, str]] = None) -> dict[str, str]:
     norm = validate_config(cfg)
     env = metro_env.game_env(base)
+    env["EMOTIONALSENSE_LAUNCHER_BACK"] = "1"      # the in-game options then offer "Restart the game" and "Open the launcher"
     for rkey in RESPECT_KEYS:
         if norm[rkey] != "original":
             env[f"EMOTIONALSENSE_METRO_{rkey.upper()}"] = norm[rkey]

@@ -330,6 +330,8 @@ def run_gtk(data_dir: Path, initial_iso: Optional[Path] = None, jobs: Optional[i
             self.log_view.scroll_to_mark(buf.get_insert(), 0.0, False, 0.0, 1.0)
 
         def _save_opts(self, *_) -> None:
+            if getattr(self, "_syncing", False):      # the widgets are being filled from launcher.json (_game_exited)
+                return
             self.cfg = metro_config.validate_config({
                 "edition": metro_edition.DEFAULT,
                 "renderer": self.renderer_cb.get_active_id() or "auto",
@@ -456,10 +458,31 @@ def run_gtk(data_dir: Path, initial_iso: Optional[Path] = None, jobs: Optional[i
 
         def _on_play(self, *_) -> None:
             self._save_opts()
+            self._launch()
+
+        def _launch(self) -> None:
             cmd = metro_config.build_run_cmd(self._current_data(), self.cfg)
             env = metro_config.build_run_env(self.cfg)
             self._append_log("$ " + " ".join(cmd))
-            subprocess.Popen(cmd, env=env)
+            proc = subprocess.Popen(cmd, env=env)
+            threading.Thread(target=lambda: GLib.idle_add(self._game_exited, proc.wait()), daemon=True).start()
+
+        def _game_exited(self, rc: int) -> None:
+            """The game may have changed options in its own dialog: take them from launcher.json (else the next Play would save
+            the old values over them). "Restart the game" (76) runs it again, "Open the launcher" (75) brings this window up."""
+            self.cfg = metro_config.load_config(self._current_data())
+            self._syncing = True
+            for k, cb in self.respect_cb.items():
+                cb.set_active_id(self.cfg[k])
+            self.unlock_chk.set_active(self.cfg["unlock_all"] == "on")
+            for key, cb in (("buttons", self.buttons_cb), ("confirm", self.confirm_cb), ("high_fps", self.hfps_cb),
+                            ("tex_pack", self.texpack_cb), ("tex_filter", self.texfilter_cb), ("audio_buf", self.audiobuf_cb)):
+                cb.set_active_id(self.cfg[key])
+            self._syncing = False
+            if rc == metro_config.GAME_EXIT_RESTART:
+                self._launch()
+            elif rc == metro_config.GAME_EXIT_OPEN_LAUNCHER:
+                self.present()
 
     win = MetroWindow()
     win.connect("destroy", Gtk.main_quit)
