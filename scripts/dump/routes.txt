@@ -2,6 +2,6 @@
 boot       950
 menus     3000
 play_2b   1300
-play_4b   6300
+play_4b   4400
 clubtour  2200
 season2   1900  s2

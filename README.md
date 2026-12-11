@@ -19,4 +19,12 @@ cmake -B build -G Ninja && cmake --build build
 - [Lato](https://www.latofonts.com/) Light and Bold (Lukasz Dziedzic, SIL Open Font License 1.1), in `third_party/lato/` with its
   `OFL.txt`; used only for the Supersonic tribute text (see [docs/tribute.md](docs/tribute.md)).
 
+## AI texture models (downloaded on demand, never shipped)
+
+The optional AI texture pack (`--build-texpack`, see [docs/tex-upscale.md](docs/tex-upscale.md)) downloads these from their official
+releases, checks their sha256 and keeps them in `<data>/tools/` on your machine: Real-ESRGAN, realesr-animevideov3 and
+realesrgan-ncnn-vulkan (BSD-3-Clause, Xintao Wang); ncnn (BSD-3-Clause, Tencent); ONNX Runtime (MIT, Microsoft);
+4xTextureDAT2_otf by Philip Hofmann ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/),
+<https://github.com/Phhofm/models>).
+
 Sources, commits and hashes: `third_party/*/SOURCE.txt`.

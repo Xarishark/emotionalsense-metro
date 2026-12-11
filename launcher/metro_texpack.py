@@ -187,6 +187,7 @@ class Dat2:
                 ort.preload_dlls()
             except Exception:
                 pass
+        ort.set_default_logger_severity(3)   # the ScatterND warnings of the model fire thousands of times
         avail = ort.get_available_providers()
         want = [p for p in ("CUDAExecutionProvider", "ROCMExecutionProvider", "DmlExecutionProvider") if p in avail]
         self.sess = ort.InferenceSession(str(model), providers=want + ["CPUExecutionProvider"])
