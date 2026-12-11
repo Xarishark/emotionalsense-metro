@@ -36,6 +36,7 @@
 #include <psprecomp/module.h>
 #include <psprecomp/perf.h>
 #include <psprecomp/render.h>
+#include <psprecomp/tex_compress.h>
 #include <psprecomp/window.h>
 
 #include <stdio.h>
@@ -249,6 +250,24 @@ static int parse_tex_filter(const char *v, const char *opt_name, int *out) {
     return 0;
 }
 
+/* --compress-textures: files the button rules repaint (buttons.c) stay PNG; EMOTIONALSENSE_KEEP_PNG adds more keys (one hex key a line). */
+static uint64_t g_keep_png[512];
+static int g_keep_png_n;
+static void keep_png_load(const char *path) {
+    FILE *f = path && *path ? fopen(path, "rb") : NULL;
+    char ln[64];
+    while (f && g_keep_png_n < 512 && fgets(ln, sizeof ln, f)) {
+        char *end;
+        unsigned long long k = strtoull(ln, &end, 16);
+        if (end != ln) g_keep_png[g_keep_png_n++] = (uint64_t)k;
+    }
+    if (f) fclose(f);
+}
+static int keep_png_skip(uint64_t key) {
+    for (int i = 0; i < g_keep_png_n; i++) if (g_keep_png[i] == key) return 1;
+    return psp_render_glyph_key(key);
+}
+
 int main(int argc, char **argv) {
     static char data[1024], elf[1200], ms[1200];
     host_stdio_init();
@@ -271,6 +290,7 @@ int main(int argc, char **argv) {
     const char *tex_filter_arg = getenv("EMOTIONALSENSE_METRO_TEX_FILTER");
     const char *audio_buf_arg = getenv("EMOTIONALSENSE_METRO_AUDIO_BUF");
     const char *audio_offset_arg = getenv("EMOTIONALSENSE_METRO_AUDIO_OFFSET");
+    const char *compress_dir = NULL;
     int verbose_flag = 0;
     int scale = 0, max_frames = 0, target_fps = -1, internal_scale = 0;
     if (internal_env && *internal_env) internal_scale = atoi(internal_env);
@@ -302,6 +322,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--tex-pack") && i + 1 < argc)       tex_pack_arg = argv[++i];
         else if (!strcmp(argv[i], "--tex-dump") && i + 1 < argc)       tex_dump_arg = argv[++i];
         else if (!strcmp(argv[i], "--tex-filter") && i + 1 < argc)     tex_filter_arg = argv[++i];
+        else if (!strcmp(argv[i], "--compress-textures") && i + 1 < argc) compress_dir = argv[++i];
         else if (!strcmp(argv[i], "--audio-buf") && i + 1 < argc)      audio_buf_arg = argv[++i];
         else if (!strcmp(argv[i], "--audio-offset") && i + 1 < argc)   audio_offset_arg = argv[++i];
         else if (!strcmp(argv[i], "--verbose") || !strcmp(argv[i], "-v")) { psp_log_enable(1); verbose_flag = 1; }
@@ -317,7 +338,7 @@ int main(int argc, char **argv) {
                    "[--score original|respect] [--unlock-all on|off] "
                    "[--buttons playstation|xbox|nintendo|keyboard] [--confirm original|cross] "
                    "[--high-fps auto|off|on|75|90|120|144|...] "
-                   "[--tex-pack off|on|dir] [--tex-dump dir] [--tex-filter off|lanczos] "
+                   "[--tex-pack off|on|dir] [--tex-dump dir] [--tex-filter off|lanczos] [--compress-textures <dir>] "
                    "[--audio-buf auto|low|normal|high|ms] [--audio-offset -200..200] [--verbose] [--version]\n",
                    argv[0], METRO_EDITION_KEY);
             return 0;
@@ -327,6 +348,15 @@ int main(int argc, char **argv) {
     if (strcmp(edition, METRO_EDITION_KEY)) {
         psp_fatal("emotionalsense-metro: this build is for edition %s, not %s\n", METRO_EDITION_KEY, edition);
         return 1;
+    }
+
+    if (compress_dir) {
+        metro_buttons_init();
+        int failed = 0;
+        keep_png_load(getenv("EMOTIONALSENSE_KEEP_PNG"));
+        const int n = psp_tex_compress_dir(compress_dir, PSP_TEXFMT_BC7, 0, keep_png_skip, &failed);
+        printf("compressed %d, failed %d\n", n, failed);
+        return n < 0 || failed ? 1 : 0;
     }
 
     /* Optional Respect features: default original; precedence CLI > env > launcher.json > original. */
