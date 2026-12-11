@@ -8,5 +8,7 @@
 { 0x6bab35fd12e03e20ULL,  64,  32,   0, 14, 15, 15, 't', 0 }, /* Music select footer: Triangle (Effector) */
 { 0xa758bce6f1106c22ULL, 256, 128, 212,  1, 18, 18, 'x', 0 }, /* Mode select / popup: Cross (Cancel) */
 { 0xa758bce6f1106c22ULL, 256, 128, 232,  1, 18, 18, 'o', 0 }, /* Mode select / popup: Circle (OK) */
+{ 0x4ad7e1154543ade9ULL, 256, 128, 212,  1, 18, 18, 'x', 0 }, /* Arcade mode select: Cross (Exit), same layout as 0xa758... */
+{ 0x4ad7e1154543ade9ULL, 256, 128, 232,  1, 18, 18, 'o', 0 }, /* Arcade mode select: Circle (OK) */
 { 0xb68b249335656c16ULL, 128,  16,  10,  1, 10,  7, 'l', 0 }, /* Speed slider: L shoulder pill */
 { 0xb68b249335656c16ULL, 128,  16, 105,  1, 10,  7, 'r', 0 }, /* Speed slider: R shoulder pill */
