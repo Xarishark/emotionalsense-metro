@@ -44,6 +44,9 @@ set(_game_srcs
     score.c
     av_offset.c
     tribute.c
+    mfont.c
+    overlay.c
+    dialog.c
     texfix.c
     stb_impl.c
     unlock.c
@@ -73,7 +76,25 @@ foreach(_w Light Bold)
     string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," _arr "${_hex}")
     file(WRITE "${PROJECT_BINARY_DIR}/generated/lato_${_lw}.inc" "${_arr}")
 endforeach()
+# Noto Sans subsets (OFL, third_party/noto) embedded the same way, for the sceLibFont stand-in and the host's dialogs.
+foreach(_n regular:NotoSans-Regular-sub.ttf bold:NotoSans-Bold-sub.ttf kr:NotoSansCJKkr-Regular-sub.otf jp:NotoSansCJKjp-Regular-sub.otf)
+    string(REPLACE ":" ";" _p "${_n}")
+    list(GET _p 0 _k)
+    list(GET _p 1 _f)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/third_party/noto/${_f}")
+    file(READ "${PROJECT_SOURCE_DIR}/third_party/noto/${_f}" _hex HEX)
+    string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," _arr "${_hex}")
+    file(WRITE "${PROJECT_BINARY_DIR}/generated/noto_${_k}.inc" "${_arr}")
+endforeach()
 set_source_files_properties(stb_impl.c PROPERTIES COMPILE_OPTIONS "-w")
+
+if(NOT CMAKE_CROSSCOMPILING)
+    add_executable(test_mfont ${PROJECT_SOURCE_DIR}/tests/test_mfont.c mfont.c stb_impl.c)
+    target_include_directories(test_mfont PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/third_party/stb
+        ${PROJECT_BINARY_DIR}/generated ${PROJECT_SOURCE_DIR}/psprecomp/include)
+    target_link_libraries(test_mfont PRIVATE psprecomp m)
+    add_test(NAME mfont COMMAND test_mfont)
+endif()
 
 target_include_directories(emotionalsense-metro PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}

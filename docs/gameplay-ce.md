@@ -39,7 +39,7 @@ Observação visual (Rodada 3 → corrigida na Rodada 5): na Rodada 3, as bordas
 ## 3. Rasterização real de glifos em `sceLibFont`
 
 - **Implementação própria (clean-room, licença MIT):**
-  - `game/font_bitmap.h`: tabela bitmap monocromática 8×8 escrita do zero para ASCII (`0x20..0x7E`) mais glifo fallback para codepoints não mapeados (nenhuma fonte proprietária do PSP).
+  - `game/mfont.c`: o `sceLibFont` com Noto Sans (Rodada 23, `docs/options-dialog.md`); a tabela bitmap 8×8 (`font_bitmap.h`) saiu.
   - `game/hle_djmax.c`:
     - `hle_FontGetFontInfo`: preenche as métricas inteiras 26.6 fixed-point em `+0x00..+0x24` (`maxGlyphBaseYI` em `+0x14` define a linha de base lida pelo CE-KR; antes, com `0`, `y0` ficava em `-10` e cortava os glifos), os floats em `+0x28..+0x4C` e dimensões u16 em `+0x50..+0x56`.
     - `hle_FontGetCharGlyphImage`: rasteriza o glifo (escalado verticalmente para `8×12`, com dobra de ASCII fullwidth `0xFF01..0xFF5E`) diretamente no buffer guest, suportando os 5 formatos padrão da API PSP (`4bpp`, `4bpp_rev`, `8bpp`, `24bpp`, `32bpp`), com recorte seguro e `psp_mem_note_write`.
