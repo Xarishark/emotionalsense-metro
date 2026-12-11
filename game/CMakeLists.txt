@@ -44,6 +44,7 @@ set(_game_srcs
     score.c
     av_offset.c
     tribute.c
+    texfix.c
     stb_impl.c
     unlock.c
     buttons.c

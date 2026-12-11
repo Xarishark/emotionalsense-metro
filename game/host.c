@@ -15,6 +15,7 @@
 #include "edition.h"
 #include "av_offset.h"
 #include "buttons.h"
+#include "texfix.h"
 #include "crash.h"
 #include "crash_scrub.h"
 #include "fever.h"
@@ -555,6 +556,7 @@ int main(int argc, char **argv) {
             m.base, m.mem_end, m.entry, m.gp, m.nctors);
 
     metro_buttons_init();
+    metro_texfix_init();
     metro_tribute_init();
     double t0 = host_monotonic_seconds();
     psp_module_start(&m);

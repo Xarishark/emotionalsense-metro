@@ -107,3 +107,10 @@ Chaves: `475b91c8` (256x256, painel de recordes, 118 cores, 82 % visível, alfa 
 ## Licenças
 BSD-3-Clause (Real-ESRGAN, realesr-animevideov3, realesrgan-ncnn-vulkan, ncnn), CC BY 4.0 (4xTextureDAT2_otf), MIT (ONNX Runtime). Nenhum modelo NC. Nada é distribuído
 pelo projeto: o launcher baixa de cada release oficial e confere o sha256 fixado em `launcher/metro_texdl.py` antes de usar (`--tex-pack` e as ferramentas ficam em `<data>/`).
+
+### Erro de digitação "CUARENT COMBO" (Rodada 22)
+No painel de recordes da seleção, a textura `475b91c892321343` (256x256) escreve "CUARENT COMBO" (texto girado, lê de baixo para cima). Correção procedural na máquina do jogador, sem dado do jogo no repo
+(`game/texfix.c`: só a chave e as coordenadas): o "R" seguinte (x 137..147, y 57..60) é copiado sobre o "A" (y 62..65) na **cópia do jogo na RAM**, na primeira vez que a textura aparece com o conteúdo original
+(`psp_render_set_tex_patches` / `psp_tex_copy_rect`, `psprecomp/src/render_vulkan.c`, antes do hash). Como o conteúdo muda, a textura corrigida tem outra chave (`53c47b4d33edc9c8` aqui): dump, pack e upscale
+já trabalham sobre a arte corrigida, **com o pack ligado ou desligado**. Um pack feito antes da regra não tem entrada para a chave nova (a textura cai no original, sem upscale) até ser refeito; chave que não bate (outra
+versão do disco) não aplica nada. Só Vulkan. Log: `tex patch: key=475b91c892321343 applied`. Medido: diferença de pixels do dump só em x 139..144, y 62..65 (alfa igual), as outras 62 texturas do dump da rota `menus` idênticas.
