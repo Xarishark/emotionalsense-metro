@@ -16,6 +16,7 @@ from typing import Optional
 import metro_config
 import metro_edition
 import metro_pipeline
+import metro_texdl
 import metro_texpack
 
 
@@ -232,7 +233,7 @@ def run_gtk(data_dir: Path, initial_iso: Optional[Path] = None, jobs: Optional[i
                 self.texmodel_cb.append(v, v)
             self.texmodel_cb.set_active_id(str(self.cfg.get("tex_model", "avideo4")))
             self.texmodel_cb.connect("changed", self._save_opts)
-            tm_tip = "Open-source upscaling model for texqueue -> texpack: avideo4 (BSD-3, default) or dat2 (CC BY 4.0)."
+            tm_tip = "Open-source upscaling model for the texture pack: avideo4 (BSD-3, any Vulkan GPU, default) or dat2 (CC BY 4.0, CUDA/DirectML, else a slow CPU run). Changing it replaces the pack."
             tm_lbl.set_tooltip_text(tm_tip)
             self.texmodel_cb.set_tooltip_text(tm_tip)
             opt.attach(tm_lbl, 2, 7, 1, 1)
@@ -263,6 +264,10 @@ def run_gtk(data_dir: Path, initial_iso: Optional[Path] = None, jobs: Optional[i
             opt.attach(ao_lbl, 2, 8, 1, 1)
             opt.attach(self.audiooff_sp, 3, 8, 1, 1)
 
+            att = Gtk.Label(label="Texture models: " + metro_texdl.ATTRIBUTION, xalign=0, wrap=True)
+            att.get_style_context().add_class("dim-label")
+            opt.attach(att, 0, 9, 4, 1)
+
             # Action buttons
             bar = Gtk.Box(spacing=8)
             root.pack_start(bar, False, False, 0)
@@ -274,6 +279,11 @@ def run_gtk(data_dir: Path, initial_iso: Optional[Path] = None, jobs: Optional[i
             self.btn_cancel.set_sensitive(False)
             self.btn_cancel.connect("clicked", lambda *_: self._cancel.set())
             bar.pack_start(self.btn_cancel, False, False, 0)
+
+            self.btn_texbuild = Gtk.Button(label="Build texture pack")
+            self.btn_texbuild.set_tooltip_text("Download the upscaler, extract the textures from your disc, upscale and compress them (resumable, cancellable).")
+            self.btn_texbuild.connect("clicked", self._on_build_texpack)
+            bar.pack_start(self.btn_texbuild, False, False, 0)
 
             self.btn_texup = Gtk.Button(label="Upscale texqueue")
             self.btn_texup.set_tooltip_text("Upscale pending PNGs in <data>/texqueue/ into <data>/texpack/ (resumable).")
@@ -309,6 +319,7 @@ def run_gtk(data_dir: Path, initial_iso: Optional[Path] = None, jobs: Optional[i
             exe = metro_config.game_binary(self._current_data(), metro_edition.DEFAULT)
             self.btn_prepare.set_sensitive(not busy)
             self.btn_texup.set_sensitive(not busy)
+            self.btn_texbuild.set_sensitive(not busy and exe.is_file())
             self.btn_cancel.set_sensitive(busy)
             self.btn_play.set_sensitive((not busy) and exe.is_file())
 
@@ -398,27 +409,42 @@ def run_gtk(data_dir: Path, initial_iso: Optional[Path] = None, jobs: Optional[i
             self.pbar.set_text(text)
 
         def _on_upscale_texqueue(self, *_) -> None:
+            self._run_texjob(full=False)
+
+        def _on_build_texpack(self, *_) -> None:
+            self._save_opts()
+            model = self.cfg.get("tex_model", "avideo4")
+            dlg = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.QUESTION,
+                                    buttons=Gtk.ButtonsType.OK_CANCEL, text=f"Build the AI texture pack ({model})?")
+            dlg.format_secondary_text(
+                f"{metro_texpack.dump_estimate_text(model)}. The game is run headless on a copy of your data (your save is "
+                f"not touched), then the textures are upscaled here and compressed. You can cancel and resume later.\n\n"
+                f"{metro_texdl.ATTRIBUTION}")
+            ok = dlg.run() == Gtk.ResponseType.OK
+            dlg.destroy()
+            if ok:
+                self._run_texjob(full=True)
+
+        def _run_texjob(self, full: bool) -> None:
             self._save_opts()
             edata = metro_edition.edition_dir(self._current_data(), metro_edition.DEFAULT)
-            qdir = edata / "texqueue"
-            pdir = edata / "texpack"
-            if not qdir.is_dir():
-                self._append_log(f"No texqueue directory yet: {qdir}")
+            exe = metro_config.game_binary(self._current_data(), metro_edition.DEFAULT)
+            if not exe.is_file():
+                self._append_log(f"Game binary not found: {exe} (prepare from disc first)")
                 return
             self._cancel.clear()
+            job = metro_texpack.Job(
+                edata, exe, self.cfg.get("tex_model", "avideo4"), cancelled=self._cancel.is_set,
+                progress=lambda f: GLib.idle_add(self._set_progress, f, f"{f * 100:.0f}%"),
+                step=lambda st: GLib.idle_add(self._append_log, f"== {st}"),
+                log=lambda m: GLib.idle_add(self._append_log, m))
 
             def worker() -> None:
                 try:
-                    res = metro_texpack.process_queue(
-                        qdir,
-                        pdir,
-                        model=self.cfg.get("tex_model", "avideo4"),
-                        cancel=self._cancel,
-                        progress_cb=lambda d, t, k: GLib.idle_add(
-                            self._set_progress, d / max(1, t), f"Upscaling {d}/{t}: {k}"
-                        ),
-                    )
-                    GLib.idle_add(self._append_log, f"Texpack: {res}")
+                    n = job.run() if full else job.run_queue()
+                    GLib.idle_add(self._append_log, f"Texture pack: {n} textures made, {metro_texpack.pack_textures(edata)} in the pack")
+                except metro_texdl.Cancelled:
+                    GLib.idle_add(self._append_log, "Cancelled (finished steps are kept; run again to resume)")
                 except Exception as e:
                     GLib.idle_add(self._append_log, f"ERROR: {e}")
                 finally:

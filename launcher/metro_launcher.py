@@ -13,8 +13,10 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import signal
 import subprocess
 import sys
+import threading
 from pathlib import Path
 from typing import Optional
 
@@ -22,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import metro_config  # noqa: E402
 import metro_edition  # noqa: E402
 import metro_pipeline  # noqa: E402
+import metro_texdl  # noqa: E402
 import metro_texpack  # noqa: E402
 
 
@@ -72,13 +75,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--tex-filter", choices=metro_config.TEX_FILTER_VALUES, default=None,
                    help="Real-time 4x texture filter (default: off; Vulkan only)")
     p.add_argument("--tex-model", choices=metro_config.TEX_MODEL_VALUES, default=None,
-                   help="AI upscaler model for --process-texqueue (default: avideo4)")
+                   help="AI upscaler model for --build-texpack / --process-texqueue: avideo4 (any Vulkan GPU) or dat2 (CUDA/DirectML, else CPU) (default: avideo4)")
     p.add_argument("--audio-buf", default=None,
                    help="Audio prefill/device buffer: auto (32 ms), low (16 ms), normal, high (40 ms), or 5..100 ms")
     p.add_argument("--audio-offset", type=int, default=None, metavar="MS",
                    help="Score delay vs the music in ms, -200..200 (default 0; positive when the sound arrives late)")
+    p.add_argument("--build-texpack", action="store_true",
+                   help="Build the AI texture pack from your disc (downloads the --tex-model tools and model, runs the game "
+                        "headless along scripts/dump/, upscales, compresses to BC7; resumable, Ctrl-C cancels)")
     p.add_argument("--process-texqueue", action="store_true",
-                   help="Upscale pending textures from <data>/texqueue/ into <data>/texpack/")
+                   help="Upscale the textures the game queued in <data>/texqueue/ into <data>/texpack/ (resumable)")
     p.add_argument("--version", "-V", action="store_true", help="Print launcher version")
     return p
 
@@ -144,18 +150,27 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(json.dumps(info, indent=2, sort_keys=True))
         return 0
 
-    if args.process_texqueue:
+    if args.process_texqueue or args.build_texpack:
         cfg = _apply_cli_overrides(metro_config.load_config(data_dir), args)
         edata = metro_edition.edition_dir(data_dir, args.edition)
+        exe = metro_config.game_binary(data_dir, args.edition)
+        if not exe.is_file():
+            print(f"error: game binary not found at {exe}; run with --iso <image> --prepare first", file=sys.stderr)
+            return 1
+        stop = threading.Event()
+        signal.signal(signal.SIGINT, lambda *_: stop.set())   # Ctrl-C cancels at the next step; finished work is kept
+        job = metro_texpack.Job(edata, exe, cfg["tex_model"], progress=lambda f: print(f"[{f * 100:3.0f}%]", flush=True),
+                                step=lambda s: print(f"== {s}", flush=True), cancelled=stop.is_set,
+                                log=lambda s: print(s, flush=True))
+        print(f"{cfg['tex_model']}: {metro_texpack.dump_estimate_text(cfg['tex_model'])}")
+        print(metro_texdl.ATTRIBUTION)
         try:
-            res = metro_texpack.process_queue(
-                edata / "texqueue",
-                edata / "texpack",
-                model=cfg["tex_model"],
-                progress_cb=lambda d, t, k: print(f"[{d}/{t}] {k}", flush=True),
-            )
-            print(json.dumps(res))
+            n = job.run() if args.build_texpack else job.run_queue()
+            print(json.dumps({"textures": n, "pack": metro_texpack.pack_textures(edata), "model": cfg["tex_model"]}))
             return 0
+        except metro_texdl.Cancelled:
+            print("cancelled (finished steps are kept; run again to resume)", file=sys.stderr)
+            return 130
         except Exception as e:
             print(f"error: {e}", file=sys.stderr)
             return 1

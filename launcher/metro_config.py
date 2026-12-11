@@ -14,6 +14,7 @@ from typing import Mapping, Optional
 
 import metro_edition
 import metro_env
+import metro_texpack
 
 GAME_BIN = "emotionalsense-metro.exe" if sys.platform.startswith("win") else "emotionalsense-metro"
 
@@ -221,7 +222,7 @@ def build_run_cmd(data_dir: Path, cfg: Mapping, extra_args: Optional[list[str]] 
     if norm["high_fps"] != "auto":
         cmd += ["--high-fps", norm["high_fps"]]
     if norm["tex_pack"] != "off":
-        cmd += ["--tex-pack", norm["tex_pack"]]
+        cmd += ["--tex-pack", metro_texpack.pack_arg(edata, norm["tex_pack"], norm["tex_model"])]
     if norm["tex_filter"] != "off":
         cmd += ["--tex-filter", norm["tex_filter"]]
     if norm["audio_buf"] != "auto":
