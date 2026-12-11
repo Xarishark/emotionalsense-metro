@@ -12,3 +12,11 @@ git submodule update --init --recursive
 cmake -B build -G Ninja && cmake --build build
 (cd build && ctest)
 ```
+
+## Third-party code and fonts
+
+- [`stb_truetype.h`](https://github.com/nothings/stb) (Sean Barrett, MIT or public domain), in `third_party/stb/`.
+- [Lato](https://www.latofonts.com/) Light and Bold (Lukasz Dziedzic, SIL Open Font License 1.1), in `third_party/lato/` with its
+  `OFL.txt`; used only for the Supersonic tribute text (see [docs/tribute.md](docs/tribute.md)).
+
+Sources, commits and hashes: `third_party/*/SOURCE.txt`.

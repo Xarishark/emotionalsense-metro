@@ -1,0 +1,8 @@
+Lato (Copyright (c) 2010-2014 tyPoland Lukasz Dziedzic), SIL Open Font License 1.1 (OFL.txt).
+Only Light and Bold, unmodified, from the Google Fonts repository, commit 0971bed9ebd93c249db44ee5a31ec097da47fe24:
+  https://raw.githubusercontent.com/google/fonts/0971bed9ebd93c249db44ee5a31ec097da47fe24/ofl/lato/Lato-Light.ttf
+    sha256 cf2a774503baf418d584f49967bd160e1e03f087c13b25602f28024ec7788f08
+  https://raw.githubusercontent.com/google/fonts/0971bed9ebd93c249db44ee5a31ec097da47fe24/ofl/lato/Lato-Bold.ttf
+    sha256 8a0aace75d33794eece4b28187bfc1df0bbd2888b5d8a56e01788c8d65d16be1
+  https://raw.githubusercontent.com/google/fonts/0971bed9ebd93c249db44ee5a31ec097da47fe24/ofl/lato/OFL.txt
+    sha256 74ba064d03f1f1c4a952da936c3eb71866c34404916734de3cae73b34357e59e

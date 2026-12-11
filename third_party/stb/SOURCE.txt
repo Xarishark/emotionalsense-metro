@@ -1,0 +1,5 @@
+stb_truetype.h v1.28 (Sean Barrett, MIT or public domain; both licences are at the end of the file).
+URL: https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_truetype.h
+Commit: 6b5799bae8a1fe3792691ef4b72ae26434c3e799 (nothings/stb, 2026-11-19)
+sha256: 428cfe93520f2aed5e413a220b0db5bba5b17e2ebe5a64e4a8efa9eeeb67ec5f
+Unmodified.
