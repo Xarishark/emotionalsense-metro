@@ -37,6 +37,7 @@ CONTEXT, MULTIPLE = 8, 32     # dat2: reflected border (source px) and the windo
 ALPHA_FLOOR = 4               # upscaled alpha below this (of 255) is zero
 SCALE = 4
 FILLER_MIN = 0.10             # share of opaque #FF00FF that makes it padding, not art
+RULES_VERSION = 1             # the sprite/text rules below: a pack made with other rules is rebuilt
 COMPLETE_MARKER = ".metro-complete"   # inside texpack/: the pack finished
 DISABLED_DIR = "texpack-disabled"     # a folder that does not exist: the game then loads no pack
 PACK_DIR, QUEUE_DIR = "texpack", "texqueue"
@@ -135,6 +136,37 @@ def finish_upscale(rgb_up, alpha_up, orig_w: int, orig_h: int, scale: int, pad: 
         a = np.asarray(alpha_up.convert("L")).copy()
         a[a < ALPHA_FLOOR] = 0
     return Image.fromarray(np.dstack([rgb, a]), "RGBA")
+
+
+def classify(img) -> Optional[str]:
+    """Textures the models spoil and Lanczos 4x keeps (measured, round 21b); decided from the pixels, on the player's machine:
+    "sprite": short side <= 32 px, binary alpha (an effect strip or atlas: the models sink its soft gradients, e.g. the hold body);
+    "text": <= 256 px, <= 16 colours (4 bits a channel), mostly near-white/black, not opaque, and a sharp alpha edge (a soft glow
+    has a smooth alpha; text does not). Everything else (covers, illustrations, panels) goes through the model."""
+    import numpy as np
+
+    a = np.asarray(img.convert("RGBA")).astype(int)
+    alpha, w, h = a[..., 3], img.width, img.height
+    vis = alpha > 0
+    if not vis.any():
+        return None
+    if min(w, h) <= 32 and np.isin(alpha, (0, 255)).all():
+        return "sprite"
+    if max(w, h) > 256 or vis.mean() >= 0.9:
+        return None
+    px = a[..., :3][vis]
+    lum = px.mean(1)
+    if len({tuple(p) for p in (px >> 4)}) > 16 or ((lum >= 225) | (lum <= 30)).mean() < 0.8:
+        return None
+    dx = abs(np.diff(alpha, axis=1))
+    edge = dx[(alpha[:, 1:] > 0) | (alpha[:, :-1] > 0)]
+    return "text" if edge.size and edge.mean() >= 30 else None
+
+
+def lanczos(batch: Dict[str, object]) -> Dict[str, object]:
+    """The backend for the classes above (same prepared images as the models get)."""
+    from PIL import Image
+    return {n: im.resize((im.width * SCALE, im.height * SCALE), Image.LANCZOS) for n, im in batch.items()}
 
 
 # -- upscaling backends: {name: RGB image} -> {name: RGB image, 4x} ------------------------------------
@@ -272,9 +304,16 @@ def pack_model(edata: Path) -> str:
         return DEFAULT_MODEL
 
 
+def pack_rules(edata: Path) -> int:
+    try:
+        return int(json.loads((pack_dir(edata) / COMPLETE_MARKER).read_text()).get("rules", 0))
+    except (OSError, ValueError, AttributeError, TypeError):
+        return 0
+
+
 def needs_rebuild(edata: Path, model: str) -> bool:
-    """A finished pack made with another model than the chosen one: it is replaced, never mixed."""
-    return pack_built(edata) and pack_model(edata) != model
+    """A finished pack made with another model, or with older sprite/text rules, than now: it is replaced, never mixed."""
+    return pack_built(edata) and (pack_model(edata) != model or pack_rules(edata) != RULES_VERSION)
 
 
 def pack_arg(edata: Path, tex_pack: str, model: str) -> str:
@@ -293,27 +332,32 @@ def _in_pack(out: Path, name: str) -> bool:
 
 
 def build_pack(src: Path, out: Path, backend: Callable, cancelled: Callable[[], bool] = lambda: False,
-               progress: Callable[[int, int], None] = lambda i, n: None, chunk: int = 48) -> int:
+               progress: Callable[[int, int], None] = lambda i, n: None, chunk: int = 48,
+               log: Callable[[str], None] = lambda s: None) -> int:
     """Upscale every PNG of `src` that `out` lacks (a .png or its .estx) into `out`, `chunk` at a time (each file is
     written atomically, so a cancelled run resumes where it stopped); -> how many were made. Raises Cancelled."""
     from PIL import Image
 
     out.mkdir(parents=True, exist_ok=True)
     todo = sorted(n for n in os.listdir(src) if n.endswith(".png") and not _in_pack(out, n))
-    done = 0
+    done, classes = 0, {"sprite": 0, "text": 0}
     progress(0, len(todo))
     for i in range(0, len(todo), chunk):
         if cancelled():
             raise Cancelled("cancelled")
-        meta, batch = {}, {}
+        meta, batch, lbatch = {}, {}, {}
         for n in todo[i:i + chunk]:
             with Image.open(src / n) as im:
                 rgb, alpha, pad = prepare_for_upscale(im)
                 meta[n] = (im.width, im.height, pad)
-            batch[n] = rgb
+                cls = classify(im)
+            dest = lbatch if cls else batch
+            if cls:
+                classes[cls] += 1
+            dest[n] = rgb
             if alpha is not None:
-                batch["a_" + n] = alpha
-        up = backend(batch)
+                dest["a_" + n] = alpha
+        up = {**(backend(batch) if batch else {}), **lanczos(lbatch)}
         for n, (w, h, pad) in meta.items():
             final = finish_upscale(up[n], up.get("a_" + n), w, h, SCALE, pad)
             tmp = out / (n + ".part")
@@ -321,6 +365,8 @@ def build_pack(src: Path, out: Path, backend: Callable, cancelled: Callable[[], 
             os.replace(tmp, out / n)
             done += 1
         progress(done, len(todo))
+    if done:
+        log(f"{classes['sprite']} sprite and {classes['text']} text textures by Lanczos 4x, {done - classes['sprite'] - classes['text']} by the model")
     return done
 
 
@@ -554,9 +600,9 @@ class Job:
     def _build(self, src: Path, backend: Callable) -> int:
         p = pack_dir(self.edata)
         (p / COMPLETE_MARKER).unlink(missing_ok=True)
-        n = build_pack(src, p, backend, self.cancelled, lambda i, t: self._frac("build", i / max(t, 1) * 0.9))
+        n = build_pack(src, p, backend, self.cancelled, lambda i, t: self._frac("build", i / max(t, 1) * 0.9), log=self.log)
         compress_pack(self.edata, self.game_exe, self.log)
-        (p / COMPLETE_MARKER).write_text(json.dumps({"textures": pack_textures(self.edata), "model": self.model}) + "\n")
+        (p / COMPLETE_MARKER).write_text(json.dumps({"textures": pack_textures(self.edata), "model": self.model, "rules": RULES_VERSION}) + "\n")
         return n
 
     def run(self) -> int:

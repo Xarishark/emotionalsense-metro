@@ -147,6 +147,43 @@ class TestImages(unittest.TestCase):
         art.putpixel((3, 3), (255, 0, 255, 255))                      # real magenta in the art: kept
         self.assertEqual(tp.prepare_for_upscale(art)[0].getpixel((3, 3)), (255, 0, 255))
 
+    def test_sprite_and_text_rules(self):
+        from PIL import Image, ImageDraw
+
+        strip = Image.new("RGBA", (128, 24), (0, 0, 0, 0))                 # effect strip: binary alpha, short side 24
+        ImageDraw.Draw(strip).rectangle((10, 4, 90, 20), fill=(200, 80, 40, 255))
+        self.assertEqual(tp.classify(strip), "sprite")
+        text = Image.new("RGBA", (128, 64), (255, 255, 255, 0))             # white text, antialiased: hard alpha edges
+        d = ImageDraw.Draw(text)
+        for x in range(4, 120, 6):
+            d.rectangle((x, 10, x + 2, 50), fill=(255, 255, 255, 255))
+            d.rectangle((x + 3, 10, x + 3, 50), fill=(255, 255, 255, 120))
+        self.assertEqual(tp.classify(text), "text")
+        glow = Image.new("RGBA", (128, 128))                                 # soft white glow: smooth alpha, stays with the model
+        glow.putdata([(255, 255, 255, max(0, 255 - int(((x - 64) ** 2 + (y - 64) ** 2) ** 0.5 * 4))) for y in range(128) for x in range(128)])
+        self.assertIsNone(tp.classify(glow))
+        art = Image.effect_noise((128, 128), 60).convert("RGBA")             # a cover: many colours, opaque
+        self.assertIsNone(tp.classify(art))
+        self.assertIsNone(tp.classify(Image.new("RGBA", (64, 64), (0, 0, 0, 0))))
+
+    def test_classes_go_through_lanczos_not_the_model(self):
+        from PIL import Image, ImageDraw
+
+        with tempfile.TemporaryDirectory() as td:
+            q = Path(td) / "q"
+            q.mkdir()
+            strip = Image.new("RGBA", (64, 16), (0, 0, 0, 0))
+            ImageDraw.Draw(strip).rectangle((8, 2, 40, 12), fill=(9, 9, 9, 255))
+            strip.save(q / "0001.png")
+            art = Image.effect_noise((64, 64), 60).convert("RGBA")
+            art.save(q / "0002.png")
+            seen = []
+            logs = []
+            tp.build_pack(q, Path(td) / "out", lambda b: (seen.append(sorted(b)), fake_backend(b))[1], log=logs.append)
+            self.assertEqual(seen, [["0002.png"]])                              # the strip never reached the model
+            self.assertTrue((Path(td) / "out" / "0001.png").is_file())
+            self.assertIn("1 sprite and 0 text", logs[0])
+
     def test_opaque_texture_has_no_alpha_pass(self):
         from PIL import Image
 
@@ -165,7 +202,7 @@ def fake_backend(batch):
 
 
 class TestBuild(unittest.TestCase):
-    def _queue(self, root, names, size=(16, 16), alpha=255):
+    def _queue(self, root, names, size=(64, 64), alpha=255):
         from PIL import Image
 
         q = root / "q"
@@ -189,7 +226,7 @@ class TestBuild(unittest.TestCase):
             self.assertEqual(n, 1)
             self.assertEqual(seen, [["0003.png", "a_0003.png"]])       # alpha goes through the model as a second picture
             with Image.open(out / "0003.png") as im:
-                self.assertEqual((im.size, im.getpixel((0, 0))[3]), ((64, 64), 128))
+                self.assertEqual((im.size, im.getpixel((0, 0))[3]), ((256, 256), 128))
             self.assertEqual([p.name for p in out.glob("*.part")], [])
 
     def test_cancel_keeps_finished_chunks_and_a_rerun_finishes(self):
@@ -220,11 +257,13 @@ class TestMarkersAndEnv(unittest.TestCase):
             (ed / "texpack").mkdir()
             (ed / "texpack" / "0001.png").write_bytes(b"x")                           # half built
             self.assertTrue(tp.pack_arg(ed, "on", "avideo4").endswith(tp.DISABLED_DIR))
-            (ed / "texpack" / tp.COMPLETE_MARKER).write_text(json.dumps({"model": "avideo4"}))
+            (ed / "texpack" / tp.COMPLETE_MARKER).write_text(json.dumps({"model": "avideo4", "rules": tp.RULES_VERSION}))
             self.assertEqual(tp.pack_arg(ed, "on", "avideo4"), "on")                  # built
             self.assertTrue(tp.needs_rebuild(ed, "dat2"))
             self.assertTrue(tp.pack_arg(ed, "on", "dat2").endswith(tp.DISABLED_DIR))  # other model: not loaded until rebuilt
             self.assertEqual(tp.pack_model(ed), "avideo4")
+            (ed / "texpack" / tp.COMPLETE_MARKER).write_text(json.dumps({"model": "avideo4"}))   # a pack from before the rules
+            self.assertTrue(tp.needs_rebuild(ed, "avideo4"))
 
 
 class TestRoutes(unittest.TestCase):
