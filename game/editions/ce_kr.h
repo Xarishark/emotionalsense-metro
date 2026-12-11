@@ -139,6 +139,35 @@
 #define METRO_TIMER_OFF_LEFT           16u
 #define METRO_TIMER_OFF_LAST_MS        20u
 
+/* Supersonic tribute (docs/tribute.md; Round 20, measured on ULKS-46190 1.04).
+ * MainGame (*0x00134240) + 0x2E7A8 is the ScorePlayer; its chart object is *(sp+0): u32 event count at +140, events from
+ * +77740, 36 bytes each (u32 tick, u8 kind at +4 (1 = note/track event), u8 lane/track code at +5). Lane codes 3..8 are
+ * the note lanes (5B: 3..7); their count equals the judged total of the chart (536 in Supersonic 5B NM).
+ * Panel (MG + 0x30D3C) has a native fade of its own: +0x3664 u8 = fade in (alpha counts up), +0x3665 u8 = fade out
+ * (alpha counts down 5/frame, flag clears at 0), +0x3668 u32 alpha 0..255. A chart event (type 0xF1 at 0x0005EAF4)
+ * starts the fade out with: flag = 1, alpha = 255 (Closer does it ~9 s before its end).
+ * The end of a stage: MainGame's update calls ScorePlayer::IsFinished (0x0005DF78) and then EndStage (0x00041904), which
+ * calls 0x00042AC8(MG, 0x1E, next scene): next scene (0x00134244) = Result 0x1A and the scene manager's request byte
+ * (0x001342CC = 1). The scene manager step (0x00017FD4, once per frame) then ramps a black overlay (alpha 0x001342D0, +10 per
+ * frame) and, at 255, changes the scene. The BGA video is torn down by EndStage, so the screen is black. Holding the scene
+ * manager below 255 holds the Result scene with everything else (judge, score, records) already done. */
+#define METRO_TRIBUTE_SONG_ID          28u          /* Supersonic (5B only on this disc) in METRO_GAME_SONG_BYTE */
+#define METRO_MG_OFF_SP                0x0002E7A8u  /* ScorePlayer inside MainGame */
+#define METRO_SP_OFF_CHART             0u
+#define METRO_CHART_OFF_EVENT_COUNT    140u
+#define METRO_CHART_OFF_EVENTS         77740u
+#define METRO_CHART_EVENT_STRIDE       36u
+#define METRO_CHART_EVENT_KIND_OFF     4u
+#define METRO_CHART_EVENT_LANE_OFF     5u
+#define METRO_CHART_LANE_MIN           3u
+#define METRO_CHART_LANE_MAX           8u
+#define METRO_PANEL_OFF_FADE_OUT       0x00003665u
+#define METRO_PANEL_OFF_FADE_ALPHA     0x00003668u
+#define METRO_SCENE_NEXT_WORD          0x00134244u  /* u32 scene to change to (0x1E = none) */
+#define METRO_SCENE_REQUEST_BYTE       0x001342CCu  /* u8 1 once a scene change was requested */
+#define METRO_SCENE_FADE_ALPHA         0x001342D0u  /* u32 black overlay 0..255 of the scene change */
+#define METRO_SCENE_RESULT             0x1Au
+
 /* ---- Linker --wrap targets (read by game/CMakeLists.txt via METRO_FN_* regex) ---- */
 #define METRO_FN_SPEED_DOWN            00051FE8
 #define METRO_FN_SPEED_UP              00052074
@@ -146,6 +175,7 @@
 #define METRO_FN_JUDGE_CALC_RESULT     00050890
 #define METRO_FN_RESULT_RENDER         00063ED4
 #define METRO_FN_SCORE_START           0005D818
+#define METRO_FN_SCENE_STEP            00017FD4
 
 /* Return addresses inside Fever (metro_funcs_043.c) calling Panel::SetSpeedIndex (0x00052108) */
 #define METRO_RA_FEVER_SPEED_END       0x0004CC1Cu  /* Fever::End restores saved speed index */

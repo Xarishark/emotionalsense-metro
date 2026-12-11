@@ -1,0 +1,39 @@
+# Supersonic tribute (CE-KR)
+
+After the last note of **Supersonic** the game fades its interface out, the screen goes black, and two lines are shown, as in
+DJMAX Respect: "In memory of our friends" (Lato Light) and "Panamaman" (Lato Bold). Always on, English only, no option. It works on
+any difficulty and mode (Supersonic is a 5B song on this disc). The song ID is per edition (`METRO_TRIBUTE_SONG_ID` in
+`game/editions/<key>.h`), so Black Square reuses the code with its own table.
+
+## What happens (measured on ULKS-46190 1.04)
+1. **Last note.** `game/tribute.c` counts the chart's lane notes once (events at `chart + 77740`, 36 bytes each, kind `1`, lane `3..8`:
+   536 in Supersonic 5B NM, equal to the judged total) and, when the judge counters (13 buckets at `Judge + 0x128`) reach it, starts the
+   **game's own Panel fade-out**: `Panel+0x3665 = 1`, `Panel+0x3668 = 255` (the same two writes the score event `0xF1` does at
+   `0x0005EAF4`; the Panel then lowers the alpha by 5 per frame, 51 frames). Fallback: if the chart counts differently, the fade
+   starts when the score ends.
+2. **The change to Result is held.** When the stage ends, `EndStage` (`0x00041904`) picks the result scene (`0x1A` at `0x00134244`),
+   sets the request byte (`0x001342CC`) and the scene manager's step (`0x00017FD4`, once per frame) ramps a black overlay
+   (`0x001342D0`, +10 per frame) and changes the scene at 255. `--wrap` of `0x00017FD4`, only in Supersonic with Result requested,
+   keeps that alpha at 240 for `METRO_TRIBUTE_TOTAL_MS` (5200 ms, counted in vblanks). Judge, score, records and `metro_scores.json`
+   are done at the stage end, as in a normal play. (Wrapping `IsFinished` `0x0005DF78`, return `0x000416BC`, also holds, but the scene
+   manager is the one place that keeps the Result's own end handling untouched.) The BGA video ends ~1 s after the last note and the
+   screen is black until the score ends (+2.5 s): the text is drawn from the stage end, not from the last note.
+3. **The text** is drawn by a host overlay (`psp_window_set_overlay`) over the black the game shows (the BGA video ends before the
+   score does). `alpha(t)` (`game/tribute_calc.h`, tested in `ctest`) is a function of the time since the score ended:
+   350 ms black, 1300 ms fade in, 2150 ms still, 900 ms fade out, 500 ms black. Layout from the Respect clip (1280x800): both lines
+   3.7% of the height in em, ink centred at 45.8% and 51.5% of the height, white. The glyphs are rasterised with `stb_truetype`
+   (anti-aliased, sub-pixel placement) at the frame height of the overlay, so `--internal-scale` sharpens them; the fonts are embedded
+   at configure time (`game/CMakeLists.txt`). Outside the tribute the overlay returns 0 and the frame is not read back.
+
+A pause during the tribute stands still: the tribute clock only advances while the game keeps updating.
+
+## Addresses (`ce_kr.h`)
+| What | Address |
+|---|---|
+| Song ID (`METRO_GAME_SONG_BYTE` `0x0019D069`) | `28` |
+| ScorePlayer in MainGame | `MG + 0x2E7A8` (`sp+0` chart, `sp+9580` tick, `sp+9600` started) |
+| Panel fade (in/out flags, alpha) | `Panel + 0x3664 / 0x3665 / 0x3668`, Panel = `MG + 0x30D3C` |
+| Chart event count / events | `chart + 140` / `chart + 77740`, stride 36 |
+| `IsFinished` / its call in the update (not used) | `0x0005DF78` / return `0x000416BC` |
+| Scene step / black alpha / request byte / next scene | `0x00017FD4` / `0x001342D0` / `0x001342CC` / `0x00134244` |
+| Stage end (result scene `0x1A`) | `0x00041904` |

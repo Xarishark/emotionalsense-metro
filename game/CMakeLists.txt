@@ -43,6 +43,8 @@ set(_game_srcs
     fever.c
     score.c
     av_offset.c
+    tribute.c
+    stb_impl.c
     unlock.c
     buttons.c
     hfps.c
@@ -61,8 +63,20 @@ else()
 endif()
 
 add_dependencies(emotionalsense-metro version_header)
+# Lato (OFL) embedded as C arrays at configure time (third_party/lato), for the tribute text.
+foreach(_w Light Bold)
+    string(TOLOWER ${_w} _lw)
+    set(_ttf "${PROJECT_SOURCE_DIR}/third_party/lato/Lato-${_w}.ttf")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_ttf}")
+    file(READ "${_ttf}" _hex HEX)
+    string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," _arr "${_hex}")
+    file(WRITE "${PROJECT_BINARY_DIR}/generated/lato_${_lw}.inc" "${_arr}")
+endforeach()
+set_source_files_properties(stb_impl.c PROPERTIES COMPILE_OPTIONS "-w")
+
 target_include_directories(emotionalsense-metro PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
+    ${PROJECT_SOURCE_DIR}/third_party/stb
     ${METRO_GEN_DIR}
     ${PROJECT_BINARY_DIR}/generated
 )

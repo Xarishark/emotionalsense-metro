@@ -23,6 +23,7 @@
 #include "opt_json.h"
 #include "score.h"
 #include "speed.h"
+#include "tribute.h"
 #include "unlock.h"
 #include "version.h"
 
@@ -523,6 +524,7 @@ int main(int argc, char **argv) {
             m.base, m.mem_end, m.entry, m.gp, m.nctors);
 
     metro_buttons_init();
+    metro_tribute_init();
     double t0 = host_monotonic_seconds();
     psp_module_start(&m);
 
@@ -538,6 +540,7 @@ int main(int argc, char **argv) {
             metro_score_tick();
             metro_unlock_tick();
             metro_buttons_tick();
+            metro_tribute_tick();
             trace_respect_tick(vb_now);
         }
         if (max_frames > 0 && vb_now >= (uint64_t)max_frames) {

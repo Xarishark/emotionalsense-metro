@@ -62,6 +62,9 @@ if(NOT CMAKE_CROSSCOMPILING)
     add_executable(test_av_offset tests/test_av_offset.c)
     add_test(NAME av_offset COMMAND test_av_offset)
 
+    add_executable(test_tribute tests/test_tribute.c)
+    add_test(NAME tribute COMMAND test_tribute)
+
     if(PSPRECOMP_SDL2)
         add_executable(test_keymap ${PSPRECOMP_DIR}/tests/test_keymap.c)
         target_link_libraries(test_keymap PRIVATE psprecomp)
