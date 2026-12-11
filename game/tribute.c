@@ -1,6 +1,6 @@
 /* tribute.c -- Supersonic tribute (Round 20, docs/tribute.md).
  *
- * On the last note of Supersonic the game's own Panel fade-out is started (the same two writes a chart event 0xF1 does). When
+ * At a fixed ScorePlayer tick near the last note of Supersonic the game's own Panel fade-out is started (the same two writes a chart event 0xF1 does). When
  * the stage then ends, the change to the Result scene is held (the scene manager's black overlay is kept below 255) while a
  * host overlay draws two lines of text over the black the game leaves. Nothing else is touched: judge, score and records run as in a normal end. */
 #include "edition.h"
@@ -26,7 +26,6 @@ static const unsigned char k_bold[] = {
 };
 
 /* ---- state ---- */
-static uint32_t g_notes;              /* lane-note events of the chart in play (0 = not counted yet) */
 static int g_fired;                   /* the UI fade was started in this play (last note, or the score ended) */
 static int g_played;                  /* the score ran in this play */
 static volatile int g_hold;           /* the end of the stage is held */
@@ -40,21 +39,7 @@ static int in_tribute_song(void) {
 }
 
 static void reset(void) {
-    g_notes = 0; g_fired = 0; g_played = 0; g_hold = 0; g_ms = 0; g_vb_last = 0; g_vb_acc = 0;
-}
-
-/* Lane-note events of the chart (shortcut: lane codes 3..8 and kind 1 were measured on Supersonic 5B only; if another chart
- * counts differently the fade just starts when the score ends instead of on the last note). */
-static uint32_t count_notes(uint32_t sp) {
-    uint32_t chart = psp_read32(sp + METRO_SP_OFF_CHART);
-    uint32_t n = chart ? psp_read32(chart + METRO_CHART_OFF_EVENT_COUNT) : 0u, notes = 0u;
-    if (n == 0u || n > 20000u || !psp_mem_ptr(chart + METRO_CHART_OFF_EVENTS + n * METRO_CHART_EVENT_STRIDE, 4)) return 0u;
-    for (uint32_t i = 0; i < n; i++) {
-        uint32_t e = chart + METRO_CHART_OFF_EVENTS + i * METRO_CHART_EVENT_STRIDE;
-        uint32_t lane = psp_read8(e + METRO_CHART_EVENT_LANE_OFF);
-        if (psp_read8(e + METRO_CHART_EVENT_KIND_OFF) == 1u && lane >= METRO_CHART_LANE_MIN && lane <= METRO_CHART_LANE_MAX) notes++;
-    }
-    return notes;
+    g_fired = 0; g_played = 0; g_hold = 0; g_ms = 0; g_vb_last = 0; g_vb_acc = 0;
 }
 
 static void fade_ui(const char *why) {
@@ -67,7 +52,7 @@ static void fade_ui(const char *why) {
 
 void metro_tribute_tick(void) {
     if (!in_tribute_song()) {
-        if (g_notes || g_fired || g_played || g_hold) reset();
+        if (g_fired || g_played || g_hold) reset();
         return;
     }
     if (g_fired || g_hold) return;
@@ -77,14 +62,7 @@ void metro_tribute_tick(void) {
         return;
     }
     g_played = 1;
-    if (!g_notes) {
-        g_notes = count_notes(sp);
-        if (g_notes) psp_log("tribute: %u lane notes in the chart\n", g_notes);
-        else return;
-    }
-    uint32_t j = mg + METRO_MG_OFF_JUDGE + METRO_JUDGE_OFF_COUNTS, judged = 0u;
-    for (int i = 0; i < 13; i++) judged += psp_read32(j + 4u * (uint32_t)i);
-    if (judged >= g_notes) fade_ui("last note");
+    if (psp_read32(sp + METRO_SP_OFF_TICK) >= METRO_TRIBUTE_FADE_TICK) fade_ui("fixed tick");
 }
 
 /* ---- the hold ---- */

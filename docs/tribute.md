@@ -6,11 +6,12 @@ any difficulty and mode (Supersonic is a 5B song on this disc). The song ID is p
 `game/editions/<key>.h`), so Black Square reuses the code with its own table.
 
 ## What happens (measured on ULKS-46190 1.04)
-1. **Last note.** `game/tribute.c` counts the chart's lane notes once (events at `chart + 77740`, 36 bytes each, kind `1`, lane `3..8`:
-   536 in Supersonic 5B NM, equal to the judged total) and, when the judge counters (13 buckets at `Judge + 0x128`) reach it, starts the
-   **game's own Panel fade-out**: `Panel+0x3665 = 1`, `Panel+0x3668 = 255` (the same two writes the score event `0xF1` does at
-   `0x0005EAF4`; the Panel then lowers the alpha by 5 per frame, 51 frames). Fallback: if the chart counts differently, the fade
-   starts when the score ends.
+1. **Fixed tick.** When the ScorePlayer tick (`sp+9580`, 192 per beat, 156 BPM fixed in Supersonic) reaches `METRO_TRIBUTE_FADE_TICK`
+   (51168 = 102.5 s; the last chart note is tick 50973 = 102.1 s, judged ~tick 50967), `game/tribute.c` starts the **game's own Panel
+   fade-out**: `Panel+0x3665 = 1`, `Panel+0x3668 = 255` (the same two writes the score event `0xF1` does at `0x0005EAF4`; alpha falls 5
+   per frame, 51 frames, so it ends ~103.35 s). The tick freezes on pause. (A judged-count trigger was tried first and dropped: it
+   fired as soon as the last note was judged and, in a human play, too early.) Fallback: if the tick is never reached, the fade starts
+   when the score ends.
 2. **The change to Result is held.** When the stage ends, `EndStage` (`0x00041904`) picks the result scene (`0x1A` at `0x00134244`),
    sets the request byte (`0x001342CC`) and the scene manager's step (`0x00017FD4`, once per frame) ramps a black overlay
    (`0x001342D0`, +10 per frame) and changes the scene at 255. `--wrap` of `0x00017FD4`, only in Supersonic with Result requested,
@@ -33,7 +34,7 @@ A pause during the tribute stands still: the tribute clock only advances while t
 | Song ID (`METRO_GAME_SONG_BYTE` `0x0019D069`) | `28` |
 | ScorePlayer in MainGame | `MG + 0x2E7A8` (`sp+0` chart, `sp+9580` tick, `sp+9600` started) |
 | Panel fade (in/out flags, alpha) | `Panel + 0x3664 / 0x3665 / 0x3668`, Panel = `MG + 0x30D3C` |
-| Chart event count / events | `chart + 140` / `chart + 77740`, stride 36 |
+| Chart event count / events (study only) | `chart + 140` / `chart + 77740`, stride 36 |
 | `IsFinished` / its call in the update (not used) | `0x0005DF78` / return `0x000416BC` |
 | Scene step / black alpha / request byte / next scene | `0x00017FD4` / `0x001342D0` / `0x001342CC` / `0x00134244` |
 | Stage end (result scene `0x1A`) | `0x00041904` |

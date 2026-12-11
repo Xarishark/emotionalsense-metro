@@ -153,14 +153,9 @@
  * manager below 255 holds the Result scene with everything else (judge, score, records) already done. */
 #define METRO_TRIBUTE_SONG_ID          28u          /* Supersonic (5B only on this disc) in METRO_GAME_SONG_BYTE */
 #define METRO_MG_OFF_SP                0x0002E7A8u  /* ScorePlayer inside MainGame */
-#define METRO_SP_OFF_CHART             0u
-#define METRO_CHART_OFF_EVENT_COUNT    140u
-#define METRO_CHART_OFF_EVENTS         77740u
-#define METRO_CHART_EVENT_STRIDE       36u
-#define METRO_CHART_EVENT_KIND_OFF     4u
-#define METRO_CHART_EVENT_LANE_OFF     5u
-#define METRO_CHART_LANE_MIN           3u
-#define METRO_CHART_LANE_MAX           8u
+#define METRO_SP_OFF_TICK              9580u        /* u32 ScorePlayer tick counter (192 per beat) */
+/* Supersonic only, 156 BPM fixed: last chart note at tick 50973 (102.1 s); tick 51168 = 102.5 s, the fade ends ~103.35 s. */
+#define METRO_TRIBUTE_FADE_TICK        51168u
 #define METRO_PANEL_OFF_FADE_OUT       0x00003665u
 #define METRO_PANEL_OFF_FADE_ALPHA     0x00003668u
 #define METRO_SCENE_NEXT_WORD          0x00134244u  /* u32 scene to change to (0x1E = none) */
