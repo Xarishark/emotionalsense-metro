@@ -17,7 +17,7 @@ Documentação técnica do launcher (`launcher/`), do pipeline de preparação p
 | `launcher/metro_pad.py` | Gamepad pelo SDL2 já presente (ctypes, só a API de game controller). |
 | `launcher/assets/build_assets.py` | Gera os PNG de fundo, cabeçalho e barra de seleção dos dois temas (`launcher/assets/generated/`, fora do git; a janela os desenha na partida se faltarem). |
 | `launcher/metro_pipeline.py` | Pipeline idempotente em 7 passos (imagem → `<data>/game/emotionalsense-metro`), leitor ISO9660 e parser `PARAM.SFO`. |
-| `launcher/metro_edition.py` | Tabela de edições suportadas (`ce_kr`: `ULKS46190` ver `1.04`), validação do SHA-256 do `eboot.raw.elf` decifrado e gravação de `<data>/disc_lba.txt`. |
+| `launcher/metro_edition.py` | Tabela de edições suportadas (`ce_kr`: `ULKS46190` ver `1.04`; `bs_kr`: `ULKS46189` ver `1.13`, Rodada 30), validação do SHA-256 do `eboot.raw.elf` decifrado e gravação de `<data>/disc_lba.txt`. |
 | `launcher/metro_prxreloc.py` | Aplicação estática das relocações segment-relative `PT_PRXRELOC`/`SHT_PRXRELOC` (`0x700000A0`) antes da recompilação; rejeita `0x700000A1`. |
 | `launcher/metro_cso.py` / `launcher/metro_chd.py` | Leitura transparente de imagens comprimidas **CSO** (deflate), **ZSO** (LZ4 em Python puro) e **CHD** (via `libchdr` por `ctypes`), sem criar ISO temporário. |
 | `launcher/metro_config.py` | Persistência em `<data>/launcher.json`, validação de opções, montagem da linha de comando e variáveis `EMOTIONALSENSE_METRO_*`. |
@@ -65,13 +65,18 @@ Apenas opções já suportadas pelo host atual são expostas na CLI e na janela 
 ```text
 Imagem (ISO/CHD/CSO/ZSO, somente leitura)
   └─ [1/7] check    : verifica cmake, ninja/make, cc, pkg-config (sdl2, libavcodec, libavutil) e recusa psp-files/
-  └─ [2/7] verify   : lê PSP_GAME/PARAM.SFO e confirma edição suportada (ce_kr / ULKS46190 1.04)
+  └─ [2/7] verify   : lê PSP_GAME/PARAM.SFO e confirma edição suportada (ce_kr / ULKS46190 1.04, bs_kr / ULKS46189 1.13)
   └─ [3/7] extract  : extrai PSP_GAME/... para <data>/disc/ e gera <data>/disc_lba.txt
   └─ [4/7] decrypt  : executa pspdecrypt (GPL-3.0, processo separado, nunca linkado) -> valida SHA-256 -> metro_prxreloc -> <data>/module/eboot.elf
   └─ [5/7] toolkit  : reutiliza ou compila allegrexrecomp no build do toolkit
   └─ [6/7] recomp   : allegrexrecomp funcs + emit (prefixo metro) -> <data>/gen/ -> scripts/check_delay_slots.py
   └─ [7/7] compile  : CMake (-DMETRO_GEN_DIR=<data>/gen -DMETRO_EDITION=ce_kr) -> <data>/game/emotionalsense-metro + prepared.json
 ```
+
+### Edições e pastas de dados (Rodada 30)
+- `ce_kr` usa a raiz da pasta de dados (`<data>/disc`, `<data>/game`, ...); as outras edições usam `<data>/editions/<chave>/` (`metro_edition.edition_dir`). Cada edição é preparada e roda sozinha: `--prepare --edition bs_kr` numa pasta **sem** o CE funciona (medido na Rodada 30, ver [bringup-bs.md](bringup-bs.md)).
+- `bs_kr` (Black Square, Coreia, `ULKS46189` `1.13`; `sha256` do `eboot.raw.elf` decifrado `718df390...ef130`): `python3 launcher/metro_launcher.py --iso <BS.iso> --edition bs_kr --prepare --data <pasta>` e `--run --edition bs_kr`. O binário sai de `-DMETRO_EDITION=bs_kr`; os recursos do host que dependem de endereços do CE (Respect, botões, destrave, tributo, texfix, upscaler em jogo, diálogos, AV offset, extrapolação do alto FPS) ficam compilados fora (`METRO_HAS_*`, `game/edition.h`); as opções continuam aceitas e não têm efeito.
+- **O que o launcher ainda presume o CE (não refatorado):** `metro_edition.DEFAULT = "ce_kr"` (padrão de `--edition`, do `launcher.json` e de `edition_dir`); a janela (`metro_gui.py`) prepara e roda sempre `DEFAULT` e mostra o texto fixo do Clazziquai (`welcome.ok`); `metro_texpack.py` copia o `ULKS46190DAT` (Season 2) para o cenário do pack; os testes de `test_gui` assumem o CE. A CLI já funciona só com o BS.
 
 ### Uso rápido (janela e CLI)
 ```bash

@@ -25,7 +25,7 @@
 #define METRO_SCENE_TABLE          0x001403ECu  /* CE 0x00134254 */
 
 /* Scene IDs (METRO_SCENE_WORD), the same numbering as the CE; measured with EMOTIONALSENSE_METRO_TRACE_SCENE=1. */
-#define METRO_SCENE_BOOT           0x00u        /* the opening (movie/1.pmf, 125 s, skippable with START after ~2 s) */
+#define METRO_SCENE_BOOT           0x00u        /* the opening (movie/1.pmf, 125 s, skipped with START at vblank 120 in the routes) */
 #define METRO_SCENE_TITLE          0x03u        /* title carousel (CLUB TOUR | BS) and, after START, the mode list (4B ...) */
 #define METRO_SCENE_SELECT_MUSIC   0x0Cu
 #define METRO_SCENE_MAINGAME       0x19u        /* active gameplay */
