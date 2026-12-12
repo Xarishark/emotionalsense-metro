@@ -1,0 +1,882 @@
+"""The launcher window: screens drawn on one Tk Canvas (PC, Linux and Windows).
+
+Ported from the P3 launcher's design: every screen is composed as a Pillow image (metro_theme draws the two looks) and
+shown on the Canvas; Tk only supplies the window, the keyboard, the timer and the file dialogs. A frame being just an
+image, screenshots and tests need no display (`python3 -m launcher --shots DIR`).
+
+Screens: SETUP (choose the disc), LOADING (prepare), PLAY, OPTIONS, TEXTURES (the AI pack).
+Keyboard: arrows move / change, Enter = OK, Esc = back, Q/E or Ctrl+Tab = options tab, T = theme.
+Gamepad (metro_pad): d-pad / stick move, the south and east buttons are OK and Back per the "confirm" option, LB/RB or
+LT/RT switch the tab. Screen titles keep their English stylised names in every language; everything else is translated.
+"""
+
+from __future__ import annotations
+
+import base64
+import io
+import os
+import queue
+import re
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+from typing import List, Optional
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import metro_config  # noqa: E402
+import metro_edition  # noqa: E402
+import metro_i18n  # noqa: E402
+import metro_pipeline  # noqa: E402
+import metro_texdl  # noqa: E402
+import metro_texpack  # noqa: E402
+import metro_theme as th  # noqa: E402
+from metro_i18n import t  # noqa: E402
+from PIL import Image, ImageDraw  # noqa: E402
+
+W, H = th.W, th.H
+PAD_POLL_MS = 8
+STEP_KEYS = [k for k, _ in metro_pipeline.Pipeline.STEPS]
+FPS_CHOICES = (0, 30, 60, 75, 90, 120, 144, 165, 240)
+AUDIO_OFFSET_STEP = 5
+
+# The option tabs: name, rows. Each row is a launcher.json key, or an action (texpack_build, texpack_queue, open_data).
+OPTION_TABS = (
+    ("video", ("renderer", "scale", "internal_scale", "fullscreen", "fps", "high_fps")),
+    ("textures", ("tex_pack", "tex_filter", "tex_model", "texpack_build", "texpack_queue")),
+    ("controls", ("buttons", "confirm")),
+    ("rules", ("speed", "fever", "score", "unlock_all")),
+    ("audio", ("audio_buf", "audio_offset")),
+    ("general", ("language", "theme", "verbose", "perf", "trace_audio", "open_data")),
+)
+ACTIONS = ("texpack_build", "texpack_queue", "open_data")
+CHOICES = {   # launcher.json key -> the values the left/right keys go through
+    "renderer": metro_config.RENDERER_VALUES, "scale": tuple(range(0, 9)), "internal_scale": tuple(range(1, 9)),
+    "fullscreen": metro_config.FULLSCREEN_VALUES, "fps": FPS_CHOICES, "high_fps": metro_config.HIGH_FPS_VALUES,
+    "tex_pack": metro_config.TEX_PACK_VALUES, "tex_filter": metro_config.TEX_FILTER_VALUES,
+    "tex_model": metro_config.TEX_MODEL_VALUES, "buttons": metro_config.BUTTONS_VALUES,
+    "confirm": metro_config.CONFIRM_VALUES, "speed": metro_config.RESPECT_VALUES, "fever": metro_config.RESPECT_VALUES,
+    "score": metro_config.RESPECT_VALUES, "unlock_all": metro_config.UNLOCK_VALUES,
+    "audio_buf": metro_config.AUDIO_BUF_VALUES, "language": metro_config.LANGUAGE_VALUES,
+    "theme": metro_config.THEME_VALUES, "verbose": (False, True), "perf": (False, True), "trace_audio": (False, True),
+}
+
+
+def short_path(p: Path, width_px: int, ui: "Optional[Ui]" = None, size: int = 19) -> str:
+    """A path that fits `width_px`: the home folder becomes ~ (Linux), and when it is still too long the middle is
+    replaced by an ellipsis, keeping the beginning and the last two folders."""
+    s = str(p)
+    home = str(Path.home())
+    if not sys.platform.startswith("win") and s.startswith(home):
+        s = "~" + s[len(home):]
+    f = th.font_for(metro_i18n.language(), size) if ui is not None else None
+    fits = (lambda x: f.getlength(x) <= width_px) if f else (lambda x: len(x) * size * 0.55 <= width_px)  # noqa: E731
+    if fits(s):
+        return s
+    parts = s.replace("\\", "/").split("/")
+    sep = "\\" if "\\" in s else "/"
+    tail = sep.join(parts[-2:])
+    for n in range(len(parts) - 3, 0, -1):
+        cand = sep.join(parts[:n]) + sep + "..." + sep + tail
+        if fits(cand):
+            return cand
+    return (parts[0] or sep) + sep + "..." + sep + tail
+
+
+def open_folder(p: Path) -> None:
+    """Show a folder in the system file manager."""
+    p.mkdir(parents=True, exist_ok=True)
+    if sys.platform.startswith("win"):
+        os.startfile(str(p))                                   # type: ignore[attr-defined]
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", str(p)])
+    else:
+        import metro_env
+        subprocess.Popen(["xdg-open", str(p)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         env=metro_env.child_env())
+
+
+class Ui:
+    """State and drawing, no Tk."""
+
+    def __init__(self, data: Path, jobs: int = 4, system_theme: Optional[str] = None):
+        self.data, self.jobs = Path(data), jobs
+        self.cfg = metro_config.load_config(self.data)
+        metro_i18n.set_language(self.cfg["language"])
+        self.system_theme = system_theme            # a test or a shot may fix what "system" means
+        self.theme = self._resolve_theme()
+        self.screen = "play" if self.game_ready() else "setup"
+        self.sel = {"setup": 0, "play": 0, "options": 0, "loading": 0, "texpack": 0}
+        self.tab = 0
+        self.iso: Optional[Path] = None
+        self.iso_status = ("", "")                  # (kind ok|err|"", text)
+        self.setup_back = False                     # the setup screen was opened from PLAY: back returns there
+        self.message = ""
+        self.progress = 0.0
+        self.step = ""
+        self.last_log = ""
+        self.running: Optional[subprocess.Popen] = None
+        self.asset_cache: dict = {}
+        self.text_cache: dict = {}
+        self.prev_img: Optional[Image.Image] = None
+        self.trans_t0 = 0.0
+        self.dirty = True
+        self.cancel_flag = False
+        self.tp_state = "confirm"                   # texpack screen: confirm, working, done, failed
+        self.tp_text = ""
+        self.tp_mode = "build"                      # "build": the whole pack; "queue": only what the game queued
+
+    # -- theme and assets -----------------------------------------------------
+
+    def _resolve_theme(self) -> th.Theme:
+        if self.cfg["theme"] == "system" and self.system_theme:
+            return th.THEMES[self.system_theme]
+        return th.resolve_theme(self.cfg["theme"])
+
+    def assets(self) -> dict:
+        n = self.theme.name
+        if n not in self.asset_cache:
+            g = th.assets_dir() / "generated"
+            try:
+                self.asset_cache[n] = {k: Image.open(g / f"{n}-{k}.png").convert("RGBA") for k in ("bg", "header", "band")}
+            except OSError:
+                self.asset_cache[n] = th.render_assets(self.theme)
+        return self.asset_cache[n]
+
+    def set_theme_choice(self, choice: str) -> None:
+        self.cfg["theme"] = choice
+        self.theme = self._resolve_theme()
+        self.save()
+
+    def toggle_theme(self) -> None:
+        """The theme button: the opposite of the one on screen, kept as an explicit choice."""
+        self.set_theme_choice(th.next_theme(self.cfg["theme"], self.theme.name))
+
+    def save(self) -> None:
+        self.cfg = metro_config.validate_config(self.cfg)
+        try:
+            metro_config.save_config(self.data, self.cfg)
+        except OSError:
+            pass
+
+    def text(self, s: str, size: int, color=None, kind: str = "ui", **kw) -> Image.Image:
+        color = tuple(color or self.theme.text)
+        lang = metro_i18n.language()
+        key = (s, size, color, kind, lang, self.theme.name, tuple(sorted(kw.items())))
+        im = self.text_cache.get(key)
+        if im is None:
+            kw.setdefault("shadow", self.theme.shadow)
+            if "slant" not in kw:
+                kw["slant"] = 0.16 if kind == "ui" and lang in ("ja", "ko") and self.theme.slant else self.theme.slant if kind == "title" else 0.0
+            im = self.text_cache[key] = th.text_image(s, th.font_for(lang, size, kind), color, **kw)
+        return im
+
+    def wrap(self, s: str, size: int, width: int) -> List[str]:
+        f = th.font_for(metro_i18n.language(), size)
+        lines, cur = [], ""
+        cjk = metro_i18n.language() in ("ja", "ko")
+        # CJK text breaks anywhere, but a Latin word or a number stays whole
+        tokens = re.findall(r"[A-Za-z0-9_.,:;%/+\-()\[\]]+|.", s) if cjk else s.split(" ")
+        for tok in tokens:
+            trial = cur + ("" if cjk else " " if cur else "") + tok
+            if f.getlength(trial) <= width or not cur or (cjk and tok in "）)、。，．：；！？」』"):   # no line starts with a closing mark
+                cur = trial
+            else:
+                lines.append(cur)
+                cur = tok
+        if cur:
+            lines.append(cur)
+        return lines
+
+    # -- drawing --------------------------------------------------------------
+
+    def _title(self, img, header: str, chrome: str, accent: str, accent_col=None):
+        a = self.assets()
+        img.alpha_composite(a["header"], (0, 26))
+        img.alpha_composite(self.text(header, 24, (255, 255, 255), kind="title", slant=0.0, shadow=False), (22, 30))
+        c = self.text(chrome, 58, self.theme.title_a, kind="title")
+        img.alpha_composite(c, (50, 80))
+        img.alpha_composite(self.text(accent, 58, accent_col or self.theme.title_b, kind="title",
+                                      stroke=(0, 0, 0) if self.theme.name == "dark" else None), (50 + c.width - 14, 80))
+
+    def _panel(self, img, x, y, w, h, lines, size=19):
+        img.alpha_composite(th.render_panel(self.theme, w, h), (x, y))
+        yy = y + 12
+        for ln, col in lines:
+            img.alpha_composite(self.text(ln, size, col), (x + 20, yy))
+            yy += size + 9
+
+    def confirm_cross(self) -> bool:
+        return self.cfg.get("confirm") == "cross"
+
+    def _footer(self, img, back=True, ok=True, move=True):
+        d = ImageDraw.Draw(img)
+        x, y = 56, H - 40
+        col = tuple(self.theme.text)
+        label = lambda s: self.text(s, 17, col)  # noqa: E731
+
+        def glyph(x, action):
+            circle = (action == "ok") != self.confirm_cross()
+            if circle:
+                d.ellipse([x, y, x + 20, y + 20], outline=col, width=3)
+            else:
+                d.line([x + 2, y + 2, x + 18, y + 18], fill=col, width=3)
+                d.line([x + 18, y + 2, x + 2, y + 18], fill=col, width=3)
+        for show, action, name, key in ((ok, "ok", "nav.ok", "Enter"), (back, "back", "nav.back", "Esc")):
+            if show:
+                glyph(x, action)
+                im = label(t(name) + "  " + key)
+                img.alpha_composite(im, (x + 28, y - 3))
+                x += 28 + im.width + 26
+        if move:
+            for pts in ([(x + 10, y), (x + 1, y + 9), (x + 19, y + 9)], [(x + 10, y + 20), (x + 1, y + 11), (x + 19, y + 11)]):
+                d.polygon(pts, fill=col)
+            im = label(t("nav.move"))
+            img.alpha_composite(im, (x + 28, y - 3))
+            x += 28 + im.width + 26
+        img.alpha_composite(label(t("nav.theme") + "  T"), (x, y - 3))
+
+    def item_window(self, n, sel, y0, step):
+        """(first row, rows drawn): the rows end above the footer; more than fit scroll with the selection."""
+        vis = max(1, min(n, (H - 94 - y0) // step + 1))
+        return min(max(sel - vis + 1, 0), n - vis), vis
+
+    def _items(self, img, items, sel, y0=268, step=58, x=56):
+        a = self.assets()
+        first, vis = self.item_window(len(items), sel, y0, step)
+        for j, (label, enabled) in enumerate(items[first:first + vis]):
+            i, y = first + j, y0 + j * step
+            if i == sel:
+                img.alpha_composite(a["band"], (x - 24, y - 16))
+                col = self.theme.on_band if enabled else (200, 210, 220)
+            else:
+                col = self.theme.text if enabled else self.theme.dim
+            img.alpha_composite(self.text(label, 30, col), (x + 8, y - 2))
+
+    def compose(self) -> Image.Image:
+        img = self.assets()["bg"].copy()
+        getattr(self, "draw_" + self.screen)(img)
+        im = self.text(t("main.version", version=metro_pipeline.VERSION), 14, self.theme.dim)
+        img.alpha_composite(im, (W - 24 - im.width, H - 34))
+        return img
+
+    def game_exe(self) -> Path:
+        return metro_config.game_binary(self.data)
+
+    def game_ready(self) -> bool:
+        return self.game_exe().is_file()
+
+    def draw_setup(self, img):
+        th_ = self.theme
+        self._title(img, "SETUP", "GAME ", "DISC")
+        kind, status = self.iso_status
+        lines = [(ln, th_.text) for ln in self.wrap(t("welcome.body"), 19, 800)]
+        lines.append((t("welcome.data", path=short_path(self.data, 640, self)), th_.dim))
+        if self.game_ready():
+            lines.append((t("welcome.have_game"), th_.ok))
+        for ln in self.wrap(status or t("welcome.no_iso"), 19, 800)[:2]:
+            lines.append((ln, th_.ok if kind == "ok" else th_.err if kind == "err" else th_.dim))
+        self._panel(img, 56, 168, 848, 24 + len(lines) * 28, lines)
+        items = [(t("welcome.browse"), True), (t("welcome.continue"), kind == "ok")]
+        self._items(img, items, self.sel["setup"], y0=168 + 24 + len(lines) * 28 + 36, step=50)
+        if self.message:
+            img.alpha_composite(self.text(self.message, 17, th_.err), (56, H - 78))
+        self._footer(img, back=self.setup_back)
+
+    def draw_loading(self, img):
+        th_ = self.theme
+        self._title(img, "LOADING", "BUILD ", "%d%%" % int(self.progress * 100))
+        d = ImageDraw.Draw(img)
+        x0, x1, y = 56, 904, 330
+        d.rectangle([x0, y, x1, y + 8], fill=th_.bar_bg)
+        fx = x0 + int((x1 - x0) * self.progress)
+        if fx > x0:
+            img.alpha_composite(th.hgradient(fx - x0, 8, [(0, th_.bar_a + (255,)), (1, th_.bar_b + (255,))]), (x0, y))
+        img.alpha_composite(self.text(t("prepare.step." + self.step) if self.step else "", 32, th_.text), (56, 270))
+        lines = [(ln, th_.text) for ln in self.wrap(t("prepare.first_run"), 19, 800)]
+        if self.last_log:
+            lines.append((short_path(Path(self.last_log), 800, self) if "/" in self.last_log and len(self.last_log) > 90 else self.last_log[:110], th_.dim))
+        if self.message:
+            lines += [(ln, th_.err) for ln in self.wrap(self.message, 19, 800)]
+        self._panel(img, 56, 372, 848, 24 + len(lines) * 28, lines)
+        self._footer(img, ok=False, move=False)
+
+    def play_items(self) -> list:
+        """(id, label) of the PLAY rows."""
+        rows = [("play", t("main.play"))] if self.game_ready() else []
+        return rows + [("options", t("main.options")), ("theme", t("main.theme", name=self.theme_label(self.cfg["theme"]))),
+                       ("open_data", t("main.open_data")), ("other_disc", t("main.other_disc")), ("quit", t("main.quit"))]
+
+    def theme_label(self, choice: str) -> str:
+        return t("val." + choice) if choice != "system" else t("val.system") + " (" + t("val." + self.theme.name) + ")"
+
+    def draw_play(self, img):
+        self._title(img, "PLAY", "EMOTIONALSENSE-", "METRO")
+        lines = [(t("main.data_path", path=short_path(self.data, 640, self)), self.theme.text)]
+        for ln in self.wrap(self.message, 19, 800)[:4] if self.message else []:
+            lines.append((ln, self.theme.accent))
+        self._panel(img, 56, 176, 848, 24 + len(lines) * 28, lines)
+        rows = self.play_items()
+        self._items(img, [(label, True) for _, label in rows], self.sel["play"], y0=262 + max(0, len(lines) - 1) * 28, step=42 if len(rows) < 6 else 38)
+        self._footer(img, back=False)
+
+    # -- options --------------------------------------------------------------
+
+    def options_rows(self) -> list:
+        """(key, label, value text) of the current tab."""
+        return [(k, t("opt." + k), self.value_label(k)) for k in OPTION_TABS[self.tab][1]]
+
+    def value_label(self, key: str) -> str:
+        if key in ACTIONS:
+            return ""
+        v = self.cfg[key]
+        if isinstance(v, bool):
+            return t("val.on" if v else "val.off")
+        s = str(v)
+        if key in ("scale", "internal_scale"):
+            return t("val.auto") if v == 0 else f"{v}x"
+        if key == "audio_offset":
+            return f"{v:+d} ms" if v else "0 ms"
+        if key == "high_fps" and s.isdigit():
+            return f"{s} Hz"
+        if key == "audio_buf" and s.isdigit():
+            return f"{s} ms"
+        if key == "tex_pack" and s not in CHOICES["tex_pack"]:
+            return t("val.tex_pack.custom", name=Path(s).name or s)
+        if key == "language" and s != "auto":
+            return metro_i18n.NAMES[s]
+        if key == "theme":
+            return self.theme_label(s)
+        for k in (f"val.{key}.{s}", f"val.{s}"):
+            if metro_i18n.load(metro_i18n.language()).get(k) or metro_i18n.load("en").get(k):
+                return t(k)
+        return s
+
+    def _tab_bar(self, img, y=148):
+        th_ = self.theme
+        d = ImageDraw.Draw(img)
+        x = 32
+        for lab in ("LB",):
+            im = self.text(lab, 15, th_.text, kind="title", slant=0.0, shadow=False)
+            d.rounded_rectangle([x, y + 2, x + im.width + 14, y + 26], radius=6, fill=th_.chip, outline=th_.chip_edge)
+            img.alpha_composite(im, (x + 7, y + 14 - im.height // 2))
+            x += im.width + 14 + 18
+        for i, (name, _) in enumerate(OPTION_TABS):
+            cur = i == self.tab
+            im = self.text(t("options.tab." + name), 20, th_.text if cur else th_.dim)
+            img.alpha_composite(im, (x, y + 2))
+            if cur:
+                d.rectangle([x, y + 34, x + im.width, y + 36], fill=th_.accent)
+            x += im.width + 26
+        im = self.text("RB", 15, th_.text, kind="title", slant=0.0, shadow=False)
+        d.rounded_rectangle([x - 8, y + 2, x + im.width + 6, y + 26], radius=6, fill=th_.chip, outline=th_.chip_edge)
+        img.alpha_composite(im, (x - 1, y + 14 - im.height // 2))
+        keys = self.text("Q / E   Ctrl+Tab", 14, th_.dim)
+        img.alpha_composite(keys, (W - 24 - keys.width, y + 8))
+
+    def draw_options(self, img):
+        th_ = self.theme
+        self._title(img, "OPTIONS", "GAME ", "OPTIONS")
+        self._tab_bar(img)
+        rows = self.options_rows()
+        y0 = 200
+        step = min(34, 240 // len(rows))
+        fs = 24 if step >= 30 else max(13, step - 4)
+        sel = self.sel["options"]
+        band = self.assets()["band"]
+        c_lang = self.cfg["language"] if self.cfg["language"] in metro_i18n.LANGS else None
+        d = ImageDraw.Draw(img)
+        for i, (key, label, val) in enumerate(rows):
+            y = y0 + i * step
+            if i == sel:
+                img.alpha_composite(band.resize((848, band.height - 6)), (32, y - 14))
+            img.alpha_composite(self.text(label, fs, th_.on_band if i == sel else th_.text), (56, y - 2))
+            if val:
+                v = self.text(val, fs, th_.on_band if i == sel else th_.dim)
+                img.alpha_composite(v, (860 - v.width - 28, y - 2))
+                if i == sel and key not in ACTIONS:
+                    d.polygon([(860 - v.width - 52, y + 12), (860 - v.width - 40, y + 4), (860 - v.width - 40, y + 20)], fill=th_.on_band)
+                    d.polygon([(870, y + 4), (870, y + 20), (882, y + 12)], fill=th_.on_band)
+        key = rows[sel][0]
+        for j, ln in enumerate(self.wrap(t("hint." + key), 15, 860)[:3]):
+            img.alpha_composite(self.text(ln, 15, th_.dim), (56, 447 + j * 18))
+        self._footer(img)
+
+    # -- textures -------------------------------------------------------------
+
+    def tp_model(self) -> str:
+        return self.cfg["tex_model"]
+
+    def draw_texpack(self, img):
+        th_ = self.theme
+        self._title(img, "TEXTURES", "HI-RES ", "AI")
+        if self.tp_state == "confirm":
+            model = self.tp_model()
+            lines = [(t("texpack.confirm", model=model), th_.accent)]
+            lines += [(ln, th_.text) for ln in self.wrap(t("texpack.body", estimate=metro_texpack.dump_estimate_text(model)), 17, 800)[:5]]
+            self._panel(img, 56, 176, 848, 24 + len(lines) * 28, lines)
+            self._items(img, [(t("texpack.go"), True), (t("nav.back"), True)], self.sel["texpack"], y0=190 + 24 + len(lines) * 28 + 34, step=46)
+            self._footer(img)
+        elif self.tp_state == "working":
+            d = ImageDraw.Draw(img)
+            x0, x1, y = 56, 904, 330
+            d.rectangle([x0, y, x1, y + 8], fill=th_.bar_bg)
+            fx = x0 + int((x1 - x0) * self.progress)
+            if fx > x0:
+                img.alpha_composite(th.hgradient(fx - x0, 8, [(0, th_.bar_a + (255,)), (1, th_.bar_b + (255,))]), (x0, y))
+            img.alpha_composite(self.text(t("texpack.working"), 32, th_.text), (56, 270))
+            lines = [(self.step[:110], th_.dim)] if self.step else []
+            self._panel(img, 56, 372, 848, 24 + max(1, len(lines)) * 28, lines or [("", th_.dim)])
+            self._footer(img, ok=False, move=False)
+        else:
+            col = th_.ok if self.tp_state == "done" else th_.err
+            lines = [(ln, col) for ln in self.wrap(self.tp_text, 19, 800)[:6]]
+            self._panel(img, 56, 176, 848, 24 + len(lines) * 28, lines)
+            self._items(img, [(t("nav.ok"), True)], 0, y0=190 + 24 + len(lines) * 28 + 34)
+            self._footer(img, back=False, move=False)
+
+    # -- screen changes and input ---------------------------------------------
+
+    def goto(self, screen: str):
+        self.prev_img = self.compose()
+        self.screen = screen
+        if screen == "play":
+            self.setup_back = False
+        self.trans_t0 = time.monotonic()
+        self.message = "" if screen != "loading" else self.message
+        self.dirty = True
+
+    def frame(self) -> Image.Image:
+        img = self.compose()
+        if self.prev_img is not None:
+            tt = (time.monotonic() - self.trans_t0) / 0.22
+            if tt >= 1:
+                self.prev_img = None
+            else:
+                e = 1 - (1 - tt) ** 3
+                out = self.prev_img.copy()
+                moved = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+                moved.alpha_composite(img, (int((1 - e) * 70), 0))
+                moved.putalpha(moved.getchannel("A").point(lambda v: int(v * e)))
+                out.alpha_composite(moved)
+                self.dirty = True
+                return out
+        return img
+
+    def key(self, k: str, host) -> None:
+        """k in up/down/left/right/ok/back/tab_prev/tab_next/theme; host provides ask_iso/start_prepare/launch/quit/start_texpack."""
+        s = self.screen
+        self.dirty = True
+        if k == "theme":
+            self.toggle_theme()
+        elif s == "setup":
+            if k in ("up", "down"):
+                self.sel[s] = (self.sel[s] + (1 if k == "down" else -1)) % 2
+            elif k == "back" and (self.setup_back or self.game_ready()):
+                self.goto("play")
+            elif k == "ok":
+                self.message = ""
+                if self.sel[s] == 0:
+                    p = host.ask_iso()
+                    if p:
+                        self.set_iso(Path(p))
+                elif self.iso_status[0] == "ok":
+                    host.start_prepare(self.iso)
+        elif s == "loading":
+            if k == "back":
+                self.cancel_flag = True
+        elif s == "texpack":
+            if self.tp_state == "confirm":
+                if k in ("up", "down"):
+                    self.sel[s] = 1 - self.sel[s]
+                elif k == "back" or (k == "ok" and self.sel[s] == 1):
+                    self.goto("options")
+                elif k == "ok":
+                    self.tp_state, self.tp_text = "working", ""
+                    self.progress, self.step, self.cancel_flag = 0.0, "", False
+                    host.start_texpack()
+            elif self.tp_state == "working":
+                if k == "back":
+                    self.cancel_flag = True
+            elif k in ("ok", "back"):
+                self.goto("options")
+        elif s == "play":
+            rows = [r for r, _ in self.play_items()]
+            self.sel[s] = min(self.sel[s], len(rows) - 1)
+            cur = rows[self.sel[s]]
+            if k in ("up", "down"):
+                self.sel[s] = (self.sel[s] + (1 if k == "down" else -1)) % len(rows)
+            elif cur == "theme" and k in ("left", "right", "ok"):
+                self.cycle("theme", -1 if k == "left" else 1)
+            elif k == "ok":
+                self.message = ""
+                if cur == "play":
+                    host.launch()
+                elif cur == "options":
+                    self.sel["options"] = 0
+                    self.goto("options")
+                elif cur == "open_data":
+                    self.open_data()
+                elif cur == "other_disc":
+                    self.iso, self.iso_status = None, ("", "")
+                    self.sel["setup"], self.setup_back = 0, True
+                    self.goto("setup")
+                else:
+                    host.quit()
+        elif s == "options":
+            if k in ("tab_prev", "tab_next"):
+                self.tab = (self.tab + (1 if k == "tab_next" else -1)) % len(OPTION_TABS)
+                self.sel[s] = 0
+                return
+            rows = self.options_rows()
+            if k == "back":
+                self.goto("play")
+            elif k in ("up", "down"):
+                self.sel[s] = (self.sel[s] + (1 if k == "down" else -1)) % len(rows)
+            elif k in ("left", "right", "ok"):
+                self.change(rows[self.sel[s]][0], -1 if k == "left" else 1, host)
+
+    def open_data(self) -> None:
+        try:
+            open_folder(self.data)
+        except OSError as e:
+            self.message = t("main.open_failed", error=str(e))
+
+    def cycle(self, key: str, d: int) -> None:
+        """Move `key` one step through its choices (the value in the file, even a custom one, is replaced)."""
+        lst = list(CHOICES[key])
+        cur = self.cfg[key]
+        if key == "fps" and cur not in lst:
+            nxt = next((v for v in lst if v > cur), lst[0]) if d > 0 else next((v for v in reversed(lst) if v < cur), lst[-1])
+        else:
+            nxt = lst[(lst.index(cur) + d) % len(lst)] if cur in lst else lst[0]
+        if key == "theme":
+            self.set_theme_choice(nxt)
+            return
+        self.cfg[key] = nxt
+        if key == "language":
+            metro_i18n.set_language(nxt)
+            self.text_cache.clear()
+        self.save()
+
+    def change(self, key: str, d: int, host) -> None:
+        if key in ACTIONS:
+            if key == "open_data":
+                self.open_data()
+            elif not self.game_ready():
+                self.message = t("texpack.no_game")
+            else:
+                self.tp_mode = "build" if key == "texpack_build" else "queue"
+                self.tp_state, self.tp_text, self.sel["texpack"] = "confirm", "", 0
+                if self.tp_mode == "queue":
+                    self.tp_state, self.progress, self.step, self.cancel_flag = "working", 0.0, "", False
+                    self.goto("texpack")
+                    host.start_texpack()
+                else:
+                    self.goto("texpack")
+            return
+        if key == "audio_offset":
+            lo, hi = metro_config.AUDIO_OFFSET_RANGE
+            v = self.cfg[key] + d * AUDIO_OFFSET_STEP
+            self.cfg[key] = lo if v > hi else hi if v < lo else v
+            self.save()
+            return
+        self.cycle(key, d)
+
+    def set_iso(self, p: Path) -> None:
+        """A disc image chosen: recognise it, say so."""
+        self.iso, self.dirty = None, True
+        try:
+            sfo, ed = metro_pipeline.inspect_image(p)
+        except Exception as e:      # noqa: BLE001  a bad file must show a message, not stop the launcher
+            self.iso_status = ("err", t("welcome.unreadable", error=str(e)))
+            return
+        title, ident = sfo.get("TITLE", "?"), sfo.get("DISC_ID", "?")
+        if ed is None or not ed.supported:
+            self.iso_status = ("err", t("welcome.unsupported", title=title, id=ident))
+            return
+        self.iso = p
+        self.iso_status = ("ok", t("welcome.ok", title=title, id=ident) + "  -  " + p.name)
+        self.sel["setup"] = 1
+
+
+# ---------------------------------------------------------------------------
+# Tk
+# ---------------------------------------------------------------------------
+
+def to_photo(tk, img: Image.Image):
+    buf = io.BytesIO()
+    img.save(buf, "PNG", compress_level=1)
+    return tk.PhotoImage(data=base64.b64encode(buf.getvalue()))
+
+
+def frame_photo(tk, img: Image.Image, photo=None):
+    """An opaque frame as a Tk photo through raw PPM (no PNG encode); with `photo`, that image is updated in place."""
+    rgb = img.convert("RGB")
+    data = b"P6 %d %d 255\n" % rgb.size + rgb.tobytes()
+    if photo is None:
+        return tk.PhotoImage(data=data, format="PPM")
+    photo.configure(data=data, format="PPM")
+    return photo
+
+
+class App:
+    def __init__(self, ui: Ui):
+        import tkinter as tk
+        from tkinter import filedialog
+        self.tk, self.fd = tk, filedialog
+        self.ui = ui
+        self.root = tk.Tk()
+        self.root.title(t("app.title"))
+        self.root.resizable(False, False)
+        self.canvas = tk.Canvas(self.root, width=W, height=H, highlightthickness=0, bg="black")
+        self.canvas.pack()
+        self.item = self.canvas.create_image(0, 0, anchor="nw")
+        self.photo = None
+        self.q: queue.Queue = queue.Queue()
+        self.modal = 0                         # >0 while a dialog is open: the pad must not drive the screen behind
+        self._anim = False
+        names = {"Up": "up", "Down": "down", "Left": "left", "Right": "right", "Return": "ok",
+                 "KP_Enter": "ok", "space": "ok", "Escape": "back", "BackSpace": "back"}
+        for ks, nm in names.items():
+            self.root.bind(f"<{ks}>", lambda e, nm=nm: self.press(nm))
+        for ks, nm in (("q", "tab_prev"), ("Q", "tab_prev"), ("e", "tab_next"), ("E", "tab_next"),
+                       ("Control-Tab", "tab_next"), ("Control-Shift-Tab", "tab_prev"),
+                       ("Control-ISO_Left_Tab", "tab_prev"), ("t", "theme"), ("T", "theme")):
+            self.root.bind(f"<{ks}>", lambda e, nm=nm: self.press(nm))
+        self.root.protocol("WM_DELETE_WINDOW", self.quit)
+        import metro_pad
+        self.pad = metro_pad.Pad(None)
+        self.pad.confirm_cross = ui.confirm_cross()
+        self.tick()
+        if self.pad.available:
+            self.pad_tick()
+
+    def press(self, k: str):
+        if not k:
+            return
+        if k in ("ok", "back") and self.pad.confirm_cross != self.ui.confirm_cross():
+            self.pad.confirm_cross = self.ui.confirm_cross()
+        self.ui.key(k, self)
+        self.ui.dirty = True
+        self.root.after_idle(self.redraw)
+
+    def redraw(self):
+        ui = self.ui
+        if not ui.dirty:
+            return
+        ui.dirty = False
+        t0 = time.perf_counter()
+        self.photo = frame_photo(self.tk, ui.frame(), self.photo)
+        self.canvas.itemconfig(self.item, image=self.photo)
+        self.root.title(t("app.title"))
+        if ui.prev_img is not None and not self._anim:
+            self._anim = True
+            self.root.after(max(1, 16 - int((time.perf_counter() - t0) * 1000)), self._next_anim)
+
+    def _next_anim(self):
+        self._anim = False
+        self.redraw()
+
+    def pad_tick(self):
+        keys = self.pad.poll()
+        if not self.ui.running and not self.modal:
+            for k in keys:
+                self.press(k)
+        self.root.after(PAD_POLL_MS, self.pad_tick)
+
+    def bring_back(self):
+        try:
+            self.root.deiconify()
+            self.root.lift()
+            self.root.attributes("-topmost", True)
+            self.root.after(300, lambda: self.root.attributes("-topmost", False))
+            self.root.focus_force()
+        except Exception:                      # noqa: BLE001
+            pass
+
+    def _modal(self, fn):
+        """A blocking system dialog: the pad is mute while it is open, and what is held when it closes must be released first."""
+        self.modal += 1
+        try:
+            return fn()
+        finally:
+            self.modal -= 1
+            self.pad.rearm()
+
+    def ask_iso(self):
+        return self._modal(lambda: self.fd.askopenfilename(
+            title=t("welcome.browse"),
+            filetypes=[("ISO / CHD / CSO / ZSO", "*.iso *.ISO *.chd *.CHD *.cso *.CSO *.zso *.ZSO"), ("*", "*")]))
+
+    def quit(self):
+        if self.ui.running and self.ui.running.poll() is None:
+            self.ui.running.terminate()
+        self.root.destroy()
+
+    def start_prepare(self, iso: Path):
+        ui = self.ui
+        ui.progress, ui.step, ui.message, ui.last_log, ui.cancel_flag = 0.0, "check", "", "", False
+        ui.goto("loading")
+        opts = metro_pipeline.PipelineOptions(iso=Path(iso), data_dir=ui.data, edition=metro_edition.DEFAULT, jobs=ui.jobs)
+
+        def progress(f, _s):
+            self.q.put(("p", f))
+            self.q.put(("s", STEP_KEYS[min(len(STEP_KEYS) - 1, int(f * len(STEP_KEYS)))]))
+
+        def work():
+            try:
+                pipe = metro_pipeline.Pipeline(opts, log=lambda m: self.q.put(("log", m)), progress=progress,
+                                               cancelled=lambda: ui.cancel_flag)
+                pipe.run()
+                self.q.put(("done", None))
+            except Exception as e:             # noqa: BLE001  whatever went wrong is shown, not raised
+                self.q.put(("fail", str(e)))
+        threading.Thread(target=work, daemon=True).start()
+
+    def start_texpack(self):
+        ui = self.ui
+        edata = metro_edition.edition_dir(ui.data, metro_edition.DEFAULT)
+        job = metro_texpack.Job(
+            edata, ui.game_exe(), ui.tp_model(), cancelled=lambda: ui.cancel_flag,
+            progress=lambda f: self.q.put(("tp", f)), step=lambda s: self.q.put(("ts", s)), log=lambda m: self.q.put(("ts", m)))
+
+        def work():
+            try:
+                made = job.run() if ui.tp_mode == "build" else job.run_queue()
+                self.q.put(("tdone", (made, metro_texpack.pack_textures(edata))))
+            except metro_texdl.Cancelled:
+                self.q.put(("tcancel", None))
+            except Exception as e:             # noqa: BLE001
+                self.q.put(("tfail", str(e)))
+        threading.Thread(target=work, daemon=True).start()
+
+    def launch(self):
+        ui = self.ui
+        if not ui.game_ready():
+            ui.message = t("main.game_missing")
+            return
+        ui.cfg = metro_config.load_config(ui.data)
+        cmd = metro_config.build_run_cmd(ui.data, ui.cfg)
+        ui.running = subprocess.Popen(cmd, env=metro_config.build_run_env(ui.cfg))
+        ui.message = ""
+        try:
+            self.root.withdraw()               # out of the way while the game runs; tick() brings it back
+        except Exception:                      # noqa: BLE001
+            pass
+
+    def tick(self):
+        ui = self.ui
+        try:
+            while True:
+                kind, v = self.q.get_nowait()
+                if kind in ("p", "tp"):
+                    ui.progress = v
+                elif kind == "s":
+                    ui.step = v
+                elif kind == "log":
+                    ui.last_log = v
+                elif kind == "ts":
+                    ui.step = v
+                elif kind == "tdone":
+                    ui.tp_state, ui.tp_text = "done", t("texpack.done", made=v[0], total=v[1])
+                    if ui.cfg["tex_pack"] == "off":
+                        ui.cfg["tex_pack"] = "on"
+                        ui.save()
+                elif kind == "tcancel":
+                    ui.tp_state, ui.tp_text = "failed", t("texpack.cancelled")
+                elif kind == "tfail":
+                    ui.tp_state, ui.tp_text = "failed", t("texpack.failed", error=v)
+                elif kind == "done":
+                    ui.message = ""
+                    ui.goto("play")
+                elif kind == "fail":
+                    cancelled = ui.cancel_flag
+                    ui.message = t("prepare.cancelled") if cancelled else t("prepare.failed", error=v)
+                    ui.goto("setup")
+                    ui.iso_status = ("err" if not cancelled else "", ui.message)
+                ui.dirty = True
+        except queue.Empty:
+            pass
+        if ui.running and ui.running.poll() is not None:
+            code = ui.running.returncode
+            ui.running = None
+            # the game's options dialog writes launcher.json: take it before any save of ours
+            ui.cfg = metro_config.load_config(ui.data)
+            ui.theme = ui._resolve_theme()
+            if code == metro_config.GAME_EXIT_RESTART:     # "Restart the game": again, with the options just saved
+                self.launch()
+                if ui.running:
+                    self.root.after(60, self.tick)
+                    return
+            ui.message = t("main.game_ended", code=code) if code not in (0, metro_config.GAME_EXIT_OPEN_LAUNCHER) else ""
+            ui.dirty = True
+            self.pad.rearm()
+            self.bring_back()
+        if not self._anim:
+            self.redraw()
+        working = ui.screen == "loading" or (ui.screen == "texpack" and ui.tp_state == "working")
+        self.root.after(8 if working else 16 if ui.prev_img is not None else 60, self.tick)
+
+    def run(self):
+        self.root.mainloop()
+
+
+def smoke(data: Path, steps: Optional[list] = None, show: bool = False) -> int:
+    """Open the real window for a moment and press keys: proves the Tk path (PhotoImage, bindings, timer) works."""
+    app = App(Ui(data))
+    seq = steps or ["Down", "t", "Up", "e", "q", "t", "Down", "Up"]   # nothing that opens a dialog or starts a build
+
+    def press(i=0):
+        if i < len(seq):
+            app.root.event_generate(f"<{seq[i]}>")
+            app.root.after(150, press, i + 1)
+        else:
+            app.root.after(200, app.root.destroy)
+    app.root.after(300, press)
+    app.run()
+    print("gui smoke ok: screen =", app.ui.screen)
+    return 0
+
+
+def run_gui(data: Path, jobs: int, iso: Optional[Path] = None) -> int:
+    ui = Ui(data, jobs)
+    app = App(ui)
+    if iso is not None:
+        ui.screen, ui.setup_back = "setup", False
+        ui.set_iso(Path(iso))
+    app.run()
+    return 0
+
+
+def shots(out: Path, data: Path, langs=None, themes=("light", "dark")) -> list:
+    """Write PNG screenshots of every screen in every theme (no display needed). Returns the files."""
+    out.mkdir(parents=True, exist_ok=True)
+    files = []
+    for lang in langs or ["en"]:
+        for tn in themes:
+            ui = Ui(data, system_theme=tn)
+            ui.cfg.update(language=lang, theme=tn)
+            metro_i18n.set_language(lang)
+            ui.theme = ui._resolve_theme()
+            ui.text_cache.clear()
+            ui.iso_status = ("ok", t("welcome.ok", title="DJMAX Portable Clazziquai Edition", id="ULKS46190") + "  -  game.iso")
+            ui.sel["setup"] = 1
+            ui.progress, ui.step, ui.last_log = 0.42, "recomp", "=== [6/7] Recompiling game code to C ==="
+            ui.tp_text = t("texpack.done", made=1234, total=2345)
+            screens = [("setup", None), ("loading", None), ("play", None), ("texpack", "confirm"), ("texpack", "working"), ("texpack", "done")]
+            screens += [("options", i) for i in range(len(OPTION_TABS))]
+            for name, sub in screens:
+                ui.screen, ui.prev_img = name, None
+                if name == "texpack":
+                    ui.tp_state, ui.progress = sub, 0.42
+                if name == "options":
+                    ui.tab, ui.sel["options"] = sub, 0
+                    tag = "-" + OPTION_TABS[sub][0]
+                else:
+                    tag = "-" + sub if sub else ""
+                f = out / f"{lang}-{tn}-{name}{tag}.png"
+                ui.compose().convert("RGB").save(f)
+                files.append(f)
+    return files

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""EmotionalSense-Metro launcher (CLI and GTK 3).
+"""EmotionalSense-Metro launcher (window and CLI).
 
 Examples:
-    python3 launcher/metro_launcher.py                                 # open GTK window
+    python3 -m launcher                                                 # open the window
     python3 launcher/metro_launcher.py --check-iso /path/to/game.iso   # identify disc
     python3 launcher/metro_launcher.py --iso /path/to/game.iso --prepare --data /tmp/metro
     python3 launcher/metro_launcher.py --run --data /tmp/metro [-- --frames 600]
@@ -56,7 +56,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--force", action="store_true", help="Re-run extraction and decryption steps")
     p.add_argument("--pspdecrypt", type=Path, default=None, help="Path to pspdecrypt executable (GPL-3.0)")
     p.add_argument("--allegrexrecomp", type=Path, default=None, help="Path to allegrexrecomp executable")
-    p.add_argument("--gtk", action="store_true", help="Force opening the GTK 3 window")
+    p.add_argument("--shots", type=Path, metavar="DIR",
+                   help="Write screenshots of every screen in both themes to DIR (no display needed) and exit")
+    p.add_argument("--smoke", action="store_true", help="Open the window, press a few keys, close it (needs a display)")
 
     # Host options supported by game/host.c
     p.add_argument("--renderer", choices=metro_config.RENDERER_VALUES, default=None, help="Renderer backend")
@@ -96,6 +98,10 @@ def build_parser() -> argparse.ArgumentParser:
                         "headless along scripts/dump/, upscales, compresses to BC7; resumable, Ctrl-C cancels)")
     p.add_argument("--process-texqueue", action="store_true",
                    help="Upscale the textures the game queued in <data>/texqueue/ into <data>/texpack/ (resumable)")
+    p.add_argument("--theme", choices=metro_config.THEME_VALUES, default=None,
+                   help="Launcher look: system (the OS's light/dark), light (Clazziquai) or dark (Black Square); saved in launcher.json")
+    p.add_argument("--language", choices=metro_config.LANGUAGE_VALUES, default=None,
+                   help="Launcher language: auto (the system's), en, pt-BR, es, ja or ko; saved in launcher.json")
     p.add_argument("--version", "-V", action="store_true", help="Print launcher version")
     return p
 
@@ -112,7 +118,7 @@ def _apply_cli_overrides(cfg: dict, args: argparse.Namespace) -> dict:
     merged["edition"] = args.edition
     for key in ("renderer", "scale", "internal_scale", "fullscreen", "fps", "verbose", "perf", "trace_audio",
                 *metro_config.RESPECT_KEYS, "unlock_all", "buttons", "confirm", "high_fps",
-                "tex_pack", "tex_filter", "tex_model", "audio_buf", "audio_offset"):
+                "tex_pack", "tex_filter", "tex_model", "audio_buf", "audio_offset", "theme", "language"):
         val = getattr(args, key)
         if val is not None:
             merged[key] = val
@@ -218,9 +224,23 @@ def main(argv: Optional[list[str]] = None) -> int:
             return 1
         return run_game(data_dir, cfg, extra_args)
 
-    # Default: GTK 3 window
-    import metro_gtk
-    return metro_gtk.run_gtk(data_dir=data_dir, initial_iso=args.iso, jobs=args.jobs)
+    if args.shots is not None:
+        import metro_gui
+        files = metro_gui.shots(args.shots, data_dir, langs=sorted({"en", metro_config.load_config(data_dir)["language"]} - {"auto"}))
+        print(f"{len(files)} screenshots in {args.shots}")
+        return 0
+
+    # Default: the window. A theme or language given here is kept, like the options.
+    if args.theme is not None or args.language is not None:
+        metro_config.save_config(data_dir, _apply_cli_overrides(metro_config.load_config(data_dir), args))
+    try:
+        import metro_gui
+        if args.smoke:
+            return metro_gui.smoke(data_dir)
+        return metro_gui.run_gui(data_dir, args.jobs, args.iso)
+    except ImportError as e:        # tkinter or Pillow missing
+        print(f"The window needs Tk and Pillow ({e}). Use the command line (--help).", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":
