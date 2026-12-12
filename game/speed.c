@@ -457,22 +457,6 @@ static void blend_px(uint32_t *px, int w, int h, int x, int y, unsigned rgb, flo
     *d = (unsigned)(r * a + dr * ia) | (unsigned)(g * a + dg * ia) << 8 | (unsigned)(b * a + db * ia) << 16 | (oa > 255u ? 255u : oa) << 24;
 }
 
-/* a rounded rectangle (units of the 480x272 frame scaled by s), solid `rgb` at alpha `a`; `ring` > 0 draws only that border width */
-static void rrect(uint32_t *px, int w, int h, float s, float x0, float y0, float x1, float y1, float rad, unsigned rgb, float a, float ring) {
-    for (int y = (int)(y0 * s); y < (int)(y1 * s) + 1; y++)
-        for (int x = (int)(x0 * s); x < (int)(x1 * s) + 1; x++) {
-            const float fx = ((float)x + 0.5f) / s, fy = ((float)y + 0.5f) / s;
-            if (fx < x0 || fx > x1 || fy < y0 || fy > y1) continue;
-            float dx = fx < x0 + rad ? x0 + rad - fx : fx > x1 - rad ? fx - (x1 - rad) : 0.0f;
-            float dy = fy < y0 + rad ? y0 + rad - fy : fy > y1 - rad ? fy - (y1 - rad) : 0.0f;
-            const float d = sqrtf(dx * dx + dy * dy) - rad;          /* < 0 inside the rounded shape */
-            if (d > 0.0f) continue;
-            const float edge = fminf(fminf(fx - x0, x1 - fx), fminf(fy - y0, y1 - fy));
-            if (ring > 0.0f && fmaxf(-d, edge < rad ? 0.0f : edge) > ring && edge > ring) continue;
-            blend_px(px, w, h, x, y, rgb, a);
-        }
-}
-
 static void text_c(uint32_t *px, int w, int h, float s, const char *t, float em, float cx, float base, unsigned rgb, float a) {
     mfont_draw(px, w, h, t, 1, em * s, cx * s - mfont_width(t, 1, em * s) * 0.5f, base * s, rgb, a);
 }
