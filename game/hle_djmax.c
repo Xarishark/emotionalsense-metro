@@ -1498,6 +1498,10 @@ void metro_hle_register(void) {
     psp_hle_register(0x1B4217BC, "SysMemUserForUser", "sceKernelSetCompiledSdkVersion603_605", hle_ok);
     psp_hle_register_unnamed(0xEBD5C3E6, "SysMemUserForUser", hle_ok);
 
+    /* scePower (BS-KR): sets the clocks (an SDK 5.x variant of scePowerSetClockFrequency); returns 0 */
+    psp_hle_register_unnamed(0xEBD177D6, "scePower", hle_ok);
+    psp_hle_register(0xB1A52C83, "scePower", "scePowerGetCpuClockFrequencyFloat", hle_ok); /* not called in the measured routes */
+
     /* ThreadManForUser */
     psp_hle_register(0xBA6B92E2, "ThreadManForUser", "sceKernelSysClock2USec", hle_KernelSysClock2USec);
 

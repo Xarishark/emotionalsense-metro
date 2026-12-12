@@ -36,6 +36,15 @@ EDITIONS: dict[str, Edition] = {
             title="DJMAX Portable Clazziquai Edition (Korea)",
             supported=True,
         ),
+        Edition(
+            key="bs_kr",
+            disc_id="ULKS46189",
+            disc_version="1.13",
+            app_ver="",
+            sha256="718df390bb93b4a240c8a74634bfcd6e670207103d80b25df65d0fb4f00ef130",
+            title="DJMAX Portable Black Square (Korea)",
+            supported=True,
+        ),
     )
 }
 

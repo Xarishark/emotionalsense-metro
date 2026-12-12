@@ -29,7 +29,7 @@ class TestEdition(unittest.TestCase):
 
     def test_require_supported_errors(self):
         with self.assertRaises(metro_edition.EditionError):
-            metro_edition.require_supported({"DISC_ID": "ULKS46189", "DISC_VERSION": "1.13"})
+            metro_edition.require_supported({"DISC_ID": "ULJM06034", "DISC_VERSION": "1.01"})
         with self.assertRaises(metro_edition.EditionError):
             metro_edition.require_supported(
                 {"DISC_ID": "ULKS46190", "DISC_VERSION": "1.04"}, want="other"
@@ -39,7 +39,14 @@ class TestEdition(unittest.TestCase):
         ed = metro_edition.check_key("ce_kr")
         self.assertEqual(ed.disc_id, "ULKS46190")
         with self.assertRaises(metro_edition.EditionError):
-            metro_edition.check_key("bs_kr")
+            metro_edition.check_key("bs_jp")
+        bs = metro_edition.check_key("bs_kr")
+        self.assertEqual((bs.disc_id, bs.disc_version), ("ULKS46189", "1.13"))
+
+    def test_identify_bs_kr_and_data_dir_without_ce(self):
+        ed = metro_edition.identify({"DISC_ID": "ULKS46189", "DISC_VERSION": "1.13"})
+        self.assertEqual(ed.key, "bs_kr")
+        self.assertEqual(metro_edition.edition_dir(Path("/d"), "bs_kr"), Path("/d/editions/bs_kr"))
 
     def test_check_executable_mismatch_raises(self):
         with self.assertRaises(metro_edition.EditionError):
