@@ -25,6 +25,7 @@
 #include "score.h"
 #include "speed.h"
 #include "tribute.h"
+#include "texqueue.h"
 #include "mfont.h"
 #include "dialog.h"
 #include "unlock.h"
@@ -564,6 +565,7 @@ int main(int argc, char **argv) {
     metro_texfix_init();
     metro_tribute_init();
     metro_speed_init();
+    metro_texqueue_init();      /* before the dialog: the options box is drawn over the notice */
     metro_dialog_init(data);
     metro_dialog_seed("speed", metro_speed_respect ? "respect" : "original");
     metro_dialog_seed("fever", metro_fever_respect ? "respect" : "original");
@@ -591,6 +593,7 @@ int main(int argc, char **argv) {
             metro_unlock_tick();
             metro_buttons_tick();
             metro_tribute_tick();
+            metro_texqueue_tick();
             trace_respect_tick(vb_now);
         }
         if (max_frames > 0 && vb_now >= (uint64_t)max_frames) {

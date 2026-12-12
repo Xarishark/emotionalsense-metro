@@ -44,6 +44,7 @@ set(_game_srcs
     score.c
     av_offset.c
     tribute.c
+    texqueue.c
     mfont.c
     overlay.c
     dialog.c
