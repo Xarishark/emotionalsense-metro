@@ -9,6 +9,7 @@ Nos moldes do EmotionalSense-P3, usando o motor do `psprecomp` (Vulkan). Priorid
 | Filtro em tempo real | `off`, `lanczos` | `off` | `--tex-filter` | `EMOTIONALSENSE_METRO_TEX_FILTER` | `tex_filter` |
 | Dump de texturas | `<dir>` | — | `--tex-dump` | `EMOTIONALSENSE_METRO_TEX_DUMP` | — |
 | Modelo do pack (launcher) | `avideo4`, `dat2` | `avideo4` | `--tex-model` | — | `tex_model` |
+| Upscaler automático (launcher) | `on`, `off` | `on` | `--texpack-auto` (launcher) | `EMOTIONALSENSE_METRO_TEXPACK_AUTO` | `texpack_auto` |
 
 - `--tex-pack on` carrega texturas de `<data>/texpack/` em threads de fundo e ativa a fila automática `<data>/texqueue/` para capturar chaves ainda ausentes no pack.
 - `--tex-filter lanczos` aplica **Lanczos-3 4×** em thread auxiliar para texturas `>= 8×8` sem entrada no pack.
@@ -103,6 +104,16 @@ Chaves: `475b91c8` (256x256, painel de recordes, 118 cores, 82 % visível, alfa 
 ### Pendências conhecidas
 - A franja magenta foi corrigida para o avideo4; o dat2 passa pelo mesmo `_bleed` e foi refeito na Rodada 21b.
 - `menus` e `season2` acabam entrando numa música (provável demo).
+
+## Upscaler automático durante o jogo (Rodada 28)
+O que as rotas do dump não pegam chega pela `texqueue/` enquanto se joga. Antes só `--process-texqueue` (manual) a transformava em pack; agora o launcher faz isso sozinho, como no P3.
+
+- **Quando liga:** o launcher que abre o jogo (CLI `run_game`, janela Tk `launch`) chama `metro_texpack.start_auto` **antes** de abrir cada processo (o reinício 76 ganha um novo) e `stop()` quando ele termina (exceção e Ctrl+C incluídos; a janela também ao fechar). Só com `tex_pack: on` (a pasta padrão, nunca uma escolhida à mão), pack pronto (`.metro-complete`, modelo `avideo4`, regras atuais) e as ferramentas já em `<data>/tools` (`tools_ready`): **nada é baixado durante o jogo**. `dat2` fica de fora (pesado demais ao lado do jogo).
+- **Nunca durante a música:** o host (`game/texqueue.c`, uma vez por vblank) grava `<data>/texqueue/.scene` (`play` quando a cena é MainGame, Club Tour incluído; `out` no resto) **só quando muda** (temp + rename). O upscaler lê o arquivo a cada segundo (e a cada 0,1 s durante um lote): se virar `play` no meio de um lote, mata o `realesrgan-ncnn-vulkan`, descarta o staging e **deixa os arquivos na fila**; ao voltar para `out` retoma na hora (não espera o período de 30 s). Nos 30 s iniciais do jogo ele não roda (boot).
+- **Lotes:** 8 arquivos por vez, com mais de 3 s de idade (o jogo pode estar escrevendo), em `nice 19` (BELOW_NORMAL no Windows), copiados para `<data>/texbatch`, ampliados para `<data>/texstage` pelo mesmo `build_pack` (regras sprite/texto/interface, Lanczos e modelo), comprimidos (BC7) e movidos para `texpack/` por `rename` (o jogo nunca vê meio arquivo), `.metro-complete` atualizado (com `rules`) e `.added` incrementado (o motor recarrega, `render_vulkan.c`, e só fora da música). Três falhas seguidas encerram o upscaler (o jogo segue).
+- **Aviso no jogo:** o launcher escreve `texqueue/.status` (`run <n> <seq>` / `done <n> <seq>` / `idle 0 <seq>`); o host o lê no máximo 1 vez por segundo, nunca na música, e desenha no canto inferior direito, em inglês, "Upscaling textures (N)" / "Textures upscaled (N)" (`mfont` Noto Sans Bold): fade de 15 vb, 180 vb parado, fade de 30 vb. É um cliente do `metro_overlay_add` (gen 0 parado, não custa nada). Sem `EMOTIONALSENSE_TEX_QUEUE` (pack off) o host não grava, não lê e não desenha nada.
+- **Arquivos temporários na pasta de dados:** `texbatch/`, `texstage/` (apagados no fim de cada lote e ao iniciar), `texqueue/.scene`, `.status` (apagados ao iniciar o jogo).
+- **Testes:** `launcher/tests/test_texpack_auto.py` (11 casos, portados do P3 e adaptados); o host, por captura (abaixo).
 
 ## Licenças
 BSD-3-Clause (Real-ESRGAN, realesr-animevideov3, realesrgan-ncnn-vulkan, ncnn), CC BY 4.0 (4xTextureDAT2_otf), MIT (ONNX Runtime). Nenhum modelo NC. Nada é distribuído
