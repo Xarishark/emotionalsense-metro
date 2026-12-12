@@ -420,7 +420,11 @@ static const psp_hide_rule k_hide[] = {
 };
 static int g_hide_on;
 
+#define HUD_STILL 8
+static int g_hud_still;      /* vblanks the digits' hidden rect has sat at the resting place */
 static void hide_update(void) {
+    int hr[5];
+    g_hud_still = (g_hide_on && psp_render_hide_seen(HW_HUDDIG, hr) > 0 && hr[0] == 419 && hr[2] - hr[0] == 42) ? g_hud_still + 1 : 0;
     const int want = speed_active();
     if (want == g_hide_on) return;
     psp_render_set_hide_rules(k_hide, want ? (int)(sizeof k_hide / sizeof k_hide[0]) : 0);
@@ -517,7 +521,9 @@ static int box_draw(uint32_t *px, int w, int h) {
         text_c(px, w, h, s, t, 11.5f, (float)bx + 24.5f, (float)by + 12.2f, 0xEAEAEA, a);
         drew = 1;
     }
-    if (seen(HW_HUDDIG, hr)) {                                   /* the play's "SPEED x 2.0" digits */
+    /* shortcut: digits only once the label has rested (x 419) for HUD_STILL vblanks; while it slides the hidden rect and the label disagree by a frame
+     * or two, so they stay off rather than touch the 'x'. Upgrade: read the label's own quad. */
+    if (seen(HW_HUDDIG, hr) && hr[0] == 419 && g_hud_still >= HUD_STILL) {                                   /* the play's "SPEED x 2.0" digits */
         const float a = (float)hr[4] / 255.0f;
         if (getenv("EMOTIONALSENSE_METRO_TRACE_SPEEDUI")) psp_log("speedui: hud digits %d,%d..%d,%d a=%d\n", hr[0], hr[1], hr[2], hr[3], hr[4]);
         char t[8];
