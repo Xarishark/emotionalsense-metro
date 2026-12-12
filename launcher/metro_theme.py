@@ -1,7 +1,7 @@
 """The launcher's two looks, drawn from scratch with Pillow.
 
 * **light**, in the language of the Clazziquai Edition: airy pastel stage, soft bokeh discs, halftone dots,
-  rounded pills, a gold header and a gold selection pill;
+  rounded pills on a pearl-white stage, polished gold header and selection pill;
 * **dark**, in the language of the Black Square: black stage, thin tilted square outlines, a magenta glow,
   hard diagonal cuts, a magenta selection bar.
 
@@ -36,9 +36,9 @@ class Theme:
 
 LIGHT = Theme(
     "light",
-    text=(48, 38, 22), dim=(142, 124, 92), on_band=(255, 255, 255), accent=(196, 146, 30), accent2=(168, 120, 20),
-    ok=(16, 150, 110), err=(214, 52, 80), bar_bg=(238, 230, 210), bar_a=(214, 170, 62), bar_b=(170, 120, 24),
-    chip=(255, 255, 255), chip_edge=(220, 198, 146), shadow=False, slant=0.0, title_a=(48, 38, 22), title_b=(196, 146, 30),
+    text=(22, 20, 16), dim=(118, 112, 100), on_band=(20, 16, 6), accent=(190, 144, 12), accent2=(150, 110, 8),
+    ok=(16, 150, 110), err=(214, 52, 80), bar_bg=(222, 220, 214), bar_a=(250, 214, 80), bar_b=(176, 128, 10),
+    chip=(255, 255, 255), chip_edge=(206, 188, 128), shadow=False, slant=0.0, title_a=(22, 20, 16), title_b=(196, 148, 10),
 )
 DARK = Theme(
     "dark",
@@ -46,6 +46,7 @@ DARK = Theme(
     ok=(120, 230, 130), err=(255, 96, 96), bar_bg=(28, 24, 30), bar_a=(255, 40, 170), bar_b=(176, 40, 230),
     chip=(18, 18, 22), chip_edge=(96, 96, 106), shadow=True, slant=0.12, title_a=(236, 238, 242), title_b=(255, 40, 170),
 )
+GOLD = [(0, (140, 100, 6, 255)), (0.3, (236, 190, 36, 255)), (0.48, (255, 246, 196, 255)), (0.62, (230, 184, 28, 255)), (1, (124, 88, 4, 255))]
 THEMES = {"light": LIGHT, "dark": DARK}
 
 
@@ -171,11 +172,12 @@ def render_background(theme: Theme, w: int = W, h: int = H) -> Image.Image:
 
 
 def _bg_light(w: int, h: int) -> Image.Image:
-    img = vgradient(w, h, [(0, (255, 255, 255, 255)), (0.6, (252, 248, 238, 255)), (1, (244, 234, 210, 255))])
+    img = vgradient(w, h, [(0, (236, 236, 232, 255)), (0.5, (250, 250, 248, 255)), (1, (214, 214, 210, 255))])
+    _disc(img, w * 0.5, h * 0.42, 330, (255, 255, 255, 200), 120)   # pearl glow in the middle
     rnd = random.Random(26)
     bokeh = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    tints = [(240, 196, 96), (255, 226, 150), (226, 206, 166), (250, 212, 120)]
-    for _ in range(16):                       # soft discs of pastel light, placed by a fixed seed
+    tints = [(255, 255, 255), (206, 206, 202), (230, 222, 196), (244, 214, 120)]
+    for _ in range(16):                       # soft discs of pearl and silver light, placed by a fixed seed
         _disc(bokeh, rnd.uniform(0, w), rnd.uniform(0, h), rnd.uniform(26, 120), rnd.choice(tints) + (rnd.randint(34, 70),), 6)
     img.alpha_composite(bokeh)
     d = ImageDraw.Draw(img)
@@ -184,7 +186,7 @@ def _bg_light(w: int, h: int) -> Image.Image:
             r = max(0.0, 4.4 - math.hypot(gx, gy) / 60)
             if r > 0.4:
                 x, y = w - 20 - gx, 20 + gy
-                d.ellipse([x - r, y - r, x + r, y + r], fill=(222, 186, 106, 255))
+                d.ellipse([x - r, y - r, x + r, y + r], fill=(212, 174, 52, 255))
     stripes = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     sd = ImageDraw.Draw(stripes)
     for i in range(-4, 12):                   # a few long white diagonals, like a light-struck stage
@@ -224,7 +226,7 @@ def _bg_dark(w: int, h: int) -> Image.Image:
 
 def render_header(theme: Theme, w: int = 420, h: int = 46) -> Image.Image:
     if theme.name == "light":
-        base = vgradient(w, h, [(0, (232, 196, 104, 255)), (0.5, (208, 162, 56, 255)), (1, (172, 124, 28, 255))])
+        base = vgradient(w, h, GOLD)
         mask = Image.new("L", (w * 4, h * 4), 0)
         ImageDraw.Draw(mask).rounded_rectangle([-h * 4, 0, w * 4, h * 4], radius=h * 2, fill=255)
         base.putalpha(mask.resize((w, h), Image.Resampling.LANCZOS))
@@ -247,7 +249,7 @@ def render_band(theme: Theme, w: int = 600, h: int = 50) -> Image.Image:
     md = ImageDraw.Draw(mask)
     if theme.name == "light":
         md.rounded_rectangle([0, 0, w * s - 1, h * s - 1], radius=h * s // 2, fill=255)
-        body = hgradient(w * s, h * s, [(0, theme.bar_a + (255,)), (1, theme.bar_b + (255,))])
+        body = vgradient(w * s, h * s, GOLD)      # polished metal: dark edges, a bright streak across the middle
     else:
         cut = h * s // 2
         md.polygon([(0, 0), (w * s, 0), (w * s - cut, h * s), (0, h * s)], fill=255)

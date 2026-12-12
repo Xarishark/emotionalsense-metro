@@ -194,7 +194,7 @@ class Ui:
     def _title(self, img, header: str, chrome: str, accent: str, accent_col=None):
         a = self.assets()
         img.alpha_composite(a["header"], (0, 26))
-        img.alpha_composite(self.text(header, 24, (255, 255, 255), kind="title", slant=0.0, shadow=False), (22, 30))
+        img.alpha_composite(self.text(header, 24, self.theme.on_band, kind="title", slant=0.0, shadow=False), (22, 30))
         c = self.text(chrome, 58, self.theme.title_a, kind="title")
         img.alpha_composite(c, (50, 80))
         img.alpha_composite(self.text(accent, 58, accent_col or self.theme.title_b, kind="title",
