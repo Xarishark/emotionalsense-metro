@@ -16,6 +16,8 @@
 
 #include "edition.h"
 #include "score.h"
+
+#if METRO_HAS_RESPECT
 #include "speed.h"
 
 #include <psprecomp/cpu.h>
@@ -265,3 +267,10 @@ void METRO_WRAP(METRO_FN_HUD_SET_RECORD)(void) {
     psp_cpu.r[PSP_REG_A1] = hud;
     METRO_REAL(METRO_FN_HUD_SET_RECORD)();
 }
+#else /* edition without this feature: the options stay accepted and have no effect */
+int metro_score_respect = 0;
+void metro_score_set_dir(const char *dir) { (void)dir; }
+void metro_score_tick(void) {}
+int metro_score_record_update(uint32_t mode, uint32_t song, uint32_t diff, uint32_t score) { (void)mode; (void)song; (void)diff; (void)score; return 0; }
+uint32_t metro_score_record_get(uint32_t mode, uint32_t song, uint32_t diff) { (void)mode; (void)song; (void)diff; return 0; }
+#endif

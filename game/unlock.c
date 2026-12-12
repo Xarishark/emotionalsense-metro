@@ -11,6 +11,8 @@
 #include "edition.h"
 #include "unlock.h"
 
+#if METRO_HAS_UNLOCK
+
 #include <psprecomp/log.h>
 #include <psprecomp/mem.h>
 
@@ -89,3 +91,7 @@ void metro_unlock_tick(void) {
     g_last_scene = scene;
     apply_unlock_pass();
 }
+#else /* edition without this feature: the options stay accepted and have no effect */
+int metro_unlock_all = 1;
+void metro_unlock_tick(void) {}
+#endif

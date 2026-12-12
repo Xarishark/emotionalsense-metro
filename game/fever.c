@@ -15,6 +15,8 @@
 
 #include "edition.h"
 #include "fever.h"
+
+#if METRO_HAS_RESPECT
 #include "speed.h"
 
 #include <psprecomp/log.h>
@@ -87,3 +89,8 @@ void metro_fever_tick(void) {
         }
     }
 }
+#else /* edition without this feature: the options stay accepted and have no effect */
+int metro_fever_respect = 0;
+void metro_fever_tick(void) {}
+int metro_fever_should_block_speedup(uint32_t ra) { (void)ra; return 0; }
+#endif

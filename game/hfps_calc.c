@@ -23,6 +23,7 @@ int metro_hfps_parse(const char *val, int *out_mode, int *out_rate) {
 int metro_hfps_calc_motion(uint32_t scene, uint32_t sp_state, float bpm, float cur_speed,
                            psp_hfps_motion *out) {
     if (out) { out->vy = 0.0f; out->line_y = 0.0f; }
+#if METRO_HAS_HFPS_MOTION
     if (scene != METRO_SCENE_MAINGAME || sp_state != 1u) return 0;
     if (!(bpm >= 20.0f && bpm <= 1000.0f) || !(cur_speed > 0.0f && cur_speed < 100.0f)) return 0;
     if (out) {
@@ -30,4 +31,8 @@ int metro_hfps_calc_motion(uint32_t scene, uint32_t sp_state, float bpm, float c
         out->line_y = METRO_LANE_LINE_Y;
     }
     return 1;
+#else
+    (void)scene; (void)sp_state; (void)bpm; (void)cur_speed;
+    return 0;
+#endif
 }

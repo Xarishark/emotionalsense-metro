@@ -10,6 +10,8 @@
 #include "overlay.h"
 #include "texqueue.h"
 
+#if METRO_HAS_TEXQUEUE
+
 #include <psprecomp/hle.h>
 #include <psprecomp/log.h>
 #include <psprecomp/mem.h>
@@ -142,3 +144,7 @@ void metro_texqueue_init(void) {
     snprintf(g_dir, sizeof g_dir, "%s", q);
     metro_overlay_add(notice_draw, notice_gen);
 }
+#else /* edition without this feature: the options stay accepted and have no effect */
+void metro_texqueue_init(void) {}
+void metro_texqueue_tick(void) {}
+#endif

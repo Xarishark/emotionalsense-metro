@@ -11,3 +11,33 @@
 #define METRO_CAT(a, b)  METRO_CAT_(a, b)
 #define METRO_WRAP(f)    METRO_CAT(__wrap_psp_func_, f)
 #define METRO_REAL(f)    METRO_CAT(__real_psp_func_, f)
+
+/* Host features that depend on addresses of one edition: an edition header turns each on with
+ * #define METRO_HAS_<X> 1; without it the feature is compiled out (its options stay accepted and do nothing). */
+#ifndef METRO_HAS_RESPECT
+#define METRO_HAS_RESPECT 0        /* speed, fever, score, New Record (speed.c, fever.c, score.c) */
+#endif
+#ifndef METRO_HAS_BUTTONS
+#define METRO_HAS_BUTTONS 0        /* glyph rules + confirm swap (buttons.c) */
+#endif
+#ifndef METRO_HAS_TEXFIX
+#define METRO_HAS_TEXFIX 0
+#endif
+#ifndef METRO_HAS_TRIBUTE
+#define METRO_HAS_TRIBUTE 0
+#endif
+#ifndef METRO_HAS_UNLOCK
+#define METRO_HAS_UNLOCK 0
+#endif
+#ifndef METRO_HAS_TEXQUEUE
+#define METRO_HAS_TEXQUEUE 0       /* needs METRO_SCENE_WORD / METRO_SCENE_MAINGAME */
+#endif
+#ifndef METRO_HAS_HFPS_MOTION
+#define METRO_HAS_HFPS_MOTION 0    /* lane extrapolation of the high-FPS mode (the mode itself works anywhere) */
+#endif
+#ifndef METRO_HAS_AUDIO_OFFSET
+#define METRO_HAS_AUDIO_OFFSET 0   /* needs the ScorePlayer::Start hook */
+#endif
+#ifndef METRO_HAS_DIALOG
+#define METRO_HAS_DIALOG 0         /* options box on the title scene */
+#endif

@@ -150,6 +150,7 @@ static void write_renderer_report(const char *data, const char *requested, const
     if (f) { fwrite(buf, 1, n, f); fclose(f); }
 }
 
+#if METRO_HAS_RESPECT
 static void trace_respect_tick(uint64_t vb) {
     static int enabled = -1;
     if (enabled < 0) {
@@ -211,6 +212,10 @@ static void trace_respect_tick(uint64_t vb) {
         p_jscore = j_score; p_jtot = j_tot;
     }
 }
+
+#else
+static void trace_respect_tick(uint64_t vb) { (void)vb; }
+#endif
 
 static int parse_mode_respect(const char *v, const char *opt_name, int *out) {
     if (!v || !*v) return 0;
@@ -487,8 +492,10 @@ int main(int argc, char **argv) {
     metro_hle_register();
     psp_io_set_root(data);
     psp_recomp_register();
+#ifdef METRO_SCENE_WORD
     psp_set_scene_source_ptr(0, 0, METRO_SCENE_WORD);
     psp_set_scene_gameplay_id(METRO_SCENE_MAINGAME);
+#endif
     {
         const char *ww = getenv("EMOTIONALSENSE_METRO_WATCH_W");
         if (ww && *ww) psp_mem_watch_write((uint32_t)strtoul(ww, NULL, 0));

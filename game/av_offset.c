@@ -12,6 +12,7 @@
 
 int metro_audio_offset_ms = 0;
 
+#if METRO_HAS_AUDIO_OFFSET
 void METRO_REAL(METRO_FN_SCORE_START)(void);
 void METRO_WRAP(METRO_FN_SCORE_START)(void) {
     uint32_t sp = psp_cpu.r[PSP_REG_A0];
@@ -30,3 +31,4 @@ void METRO_WRAP(METRO_FN_SCORE_START)(void) {
     psp_log("av_offset: score %s %d ms at song start\n", metro_audio_offset_ms > 0 ? "delayed" : "advanced",
             metro_audio_offset_ms < 0 ? -metro_audio_offset_ms : metro_audio_offset_ms);
 }
+#endif

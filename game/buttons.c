@@ -1,7 +1,9 @@
 /* buttons.c -- Optional button glyph repainting and outside-song O/X confirm swap. */
 
-#include "buttons.h"
 #include "edition.h"
+#include "buttons.h"
+
+#if METRO_HAS_BUTTONS
 
 #include <psprecomp/hle.h>
 #include <psprecomp/log.h>
@@ -167,3 +169,13 @@ void metro_buttons_tick(void) {
             metro_buttons_style_name(style), swap ? "cross" : "original", id);
     g_cur_map_id = id;
 }
+#else /* edition without this feature: the options stay accepted and have no effect */
+int metro_buttons_style = METRO_BTN_AUTO;
+int metro_confirm_cross = 0;
+const char *metro_buttons_style_name(int style) { (void)style; return "auto"; }
+int metro_buttons_effective_style(void) { return METRO_BTN_PLAYSTATION; }
+int metro_buttons_swap_now(void) { return 0; }
+void metro_buttons_shoulder_label(int right, char out[4]) { out[0] = right ? 'R' : 'L'; out[1] = 0; }
+void metro_buttons_init(void) {}
+void metro_buttons_tick(void) {}
+#endif

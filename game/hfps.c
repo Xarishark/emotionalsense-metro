@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#if METRO_HAS_HFPS_MOTION
 static int ram_ptr(uint32_t a) {
     return a >= 0x08000000u && a < 0x0A000000u;
 }
@@ -58,6 +59,8 @@ static int motion_cb(psp_hfps_motion *out) {
     return 1;
 }
 
+#endif
+
 void metro_hfps_apply(int mode, int rate) {
     psp_render_high_fps = mode;
     if (rate > 60) {
@@ -72,5 +75,7 @@ void metro_hfps_apply(int mode, int rate) {
 #endif
         }
     }
+#if METRO_HAS_HFPS_MOTION
     psp_render_set_hfps_motion(motion_cb);
+#endif
 }

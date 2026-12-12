@@ -7,6 +7,8 @@
 #include "edition.h"
 #include "texfix.h"
 
+#if METRO_HAS_TEXFIX
+
 #include <psprecomp/render.h>
 
 static const psp_tex_patch k_patches[] = {
@@ -17,3 +19,6 @@ static const psp_tex_patch k_patches[] = {
 void metro_texfix_init(void) {
     psp_render_set_tex_patches(k_patches, (int)(sizeof k_patches / sizeof k_patches[0]));
 }
+#else /* edition without this feature: the options stay accepted and have no effect */
+void metro_texfix_init(void) {}
+#endif

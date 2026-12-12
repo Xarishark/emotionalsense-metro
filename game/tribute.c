@@ -5,6 +5,8 @@
  * host overlay draws two lines of text over the black the game leaves. Nothing else is touched: judge, score and records run as in a normal end. */
 #include "edition.h"
 #include "tribute.h"
+
+#if METRO_HAS_TRIBUTE
 #include "tribute_calc.h"
 #include "overlay.h"
 
@@ -187,3 +189,7 @@ static uint64_t overlay_gen(void) {
 void metro_tribute_init(void) {
     metro_overlay_add(overlay, overlay_gen);
 }
+#else /* edition without this feature: the options stay accepted and have no effect */
+void metro_tribute_init(void) {}
+void metro_tribute_tick(void) {}
+#endif

@@ -16,6 +16,8 @@
 
 #include "edition.h"
 #include "speed.h"
+
+#if METRO_HAS_RESPECT
 #include "buttons.h"
 #include "mfont.h"
 #include <math.h>
@@ -523,3 +525,12 @@ static int box_draw(uint32_t *px, int w, int h) {
 void metro_speed_init(void) {
     metro_overlay_add(box_draw, box_gen);
 }
+#else /* edition without this feature: the options stay accepted and have no effect */
+int metro_speed_respect = 0;
+int metro_club_tour_active(void) { return 0; }
+void metro_speed_set_dir(const char *dir) { (void)dir; }
+void metro_speed_init(void) {}
+void metro_speed_tick(void) {}
+void metro_speed_flush(void) {}
+int metro_speed_get_tenths(void) { return 0; }
+#endif

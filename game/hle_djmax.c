@@ -193,6 +193,11 @@ static void hle_RtcGetCurrentClockLocalTime(void) {
 
 /* ---- sceUtility ---------------------------------------------------------- */
 
+#ifdef METRO_SCENE_WORD
+#define SCENE_FOR_LOG psp_read32(METRO_SCENE_WORD)
+#else
+#define SCENE_FOR_LOG 0u /* the edition has no scene word yet */
+#endif
 static int g_confirm_cross = METRO_NATIVE_CONFIRM_CROSS;
 
 static void hle_UtilityGetSystemParamInt(void) {
@@ -554,7 +559,7 @@ static void hle_FontGetCharGlyphImage(void) {
         mfont_seen(ch, found || ch < 0x20u);
         static uint64_t last_vb;
         const uint64_t vb = psp_display_vblanks();
-        if (vb - last_vb > 20) psp_log("font: text drawn at vblank %llu (scene %u)\n", (unsigned long long)vb, psp_read32(METRO_SCENE_WORD));
+        if (vb - last_vb > 20) psp_log("font: text drawn at vblank %llu (scene %u)\n", (unsigned long long)vb, SCENE_FOR_LOG);
         last_vb = vb;
         static int c;
         if (c++ < 24)

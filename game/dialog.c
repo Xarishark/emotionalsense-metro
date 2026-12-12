@@ -9,7 +9,10 @@
  * The title is told by the scene machine: scene METRO_SCENE_TITLE, whose object (vtable METRO_TITLE_CLASS) has a byte at
  * METRO_TITLE_FLAG_OFF that is 1 on the title proper and 0 in the mode list after START (cancel there goes back by itself). */
 
+#include "edition.h"
 #include "dialog.h"
+
+#if METRO_HAS_DIALOG
 
 #include "buttons.h"
 #include "edition.h"
@@ -473,3 +476,8 @@ void metro_dialog_init(const char *root) {
     metro_overlay_add(dialog_overlay, dialog_gen);
     psp_log("dialog: %s, launcher rows %s\n", g_enabled ? "on" : "off", g_launcher_row ? "on" : "off");
 }
+#else /* edition without the options box (needs the title scene object) */
+void metro_dialog_init(const char *root) { (void)root; }
+void metro_dialog_seed(const char *key, const char *val) { (void)key; (void)val; }
+int metro_dialog_exit_code(void) { return 0; }
+#endif

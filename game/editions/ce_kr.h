@@ -9,6 +9,17 @@
 #define METRO_DISC_ID              "ULKS46190"
 #define METRO_DISC_TITLE           "DJMAX Portable Clazziquai Edition"
 
+/* Host features this edition supports (see edition.h). */
+#define METRO_HAS_RESPECT          1
+#define METRO_HAS_BUTTONS          1
+#define METRO_HAS_TEXFIX           1
+#define METRO_HAS_TRIBUTE          1
+#define METRO_HAS_UNLOCK           1
+#define METRO_HAS_TEXQUEUE         1
+#define METRO_HAS_HFPS_MOTION      1
+#define METRO_HAS_AUDIO_OFFSET     1
+#define METRO_HAS_DIALOG           1
+
 /* Korean release confirms with Circle in menus (0 = circle, 1 = cross). */
 #define METRO_NATIVE_CONFIRM_CROSS 0
 
