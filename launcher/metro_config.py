@@ -2,6 +2,7 @@
 
 Only exposes options currently supported by `game/host.c`:
   renderer, scale, internal_scale, fullscreen, fps, verbose, perf, trace_audio, edition, speed, fever, score (original|respect).
+Launcher-only keys (the game ignores them): theme, language.
 """
 
 from __future__ import annotations
@@ -33,6 +34,8 @@ HIGH_FPS_VALUES = ("auto", "off", "on", "75", "90", "120", "144", "240")
 TEX_PACK_VALUES = ("off", "on")
 TEX_FILTER_VALUES = ("off", "lanczos")
 TEX_MODEL_VALUES = ("avideo4", "dat2")
+THEME_VALUES = ("system", "light", "dark")
+LANGUAGE_VALUES = ("auto", "en", "pt-BR", "es", "ja", "ko")
 AUDIO_OFFSET_RANGE = (-200, 200)
 AUDIO_BUF_VALUES = ("auto", "low", "normal", "high", "16", "24", "32", "40", "60")
 
@@ -91,6 +94,8 @@ CONFIG_DEFAULTS: dict = {
     "tex_model": "avideo4",   # avideo4 | dat2 (AI pack upscaler model)
     "audio_offset": 0,        # ms, -200..200: >0 delays notes/Judge against the music (sound arrives late)
     "audio_buf": "auto",      # auto (32 ms desktop / 40 ms Android) | low | normal | high | 5..100 ms
+    "theme": "system",        # launcher look: system (the OS's light/dark) | light (Clazziquai) | dark (Black Square)
+    "language": "auto",       # launcher language: auto (the system's) | en | pt-BR | es | ja | ko
 }
 
 
@@ -170,6 +175,10 @@ def validate_config(raw: Mapping) -> dict:
         cfg["audio_buf"] = str(raw["audio_buf"]).strip().lower()
     if "audio_offset" in raw and valid_audio_offset(raw["audio_offset"]) is not None:
         cfg["audio_offset"] = valid_audio_offset(raw["audio_offset"])
+    if "theme" in raw and str(raw["theme"]) in THEME_VALUES:
+        cfg["theme"] = str(raw["theme"])
+    if "language" in raw and str(raw["language"]) in LANGUAGE_VALUES:
+        cfg["language"] = str(raw["language"])
     for bkey in ("verbose", "perf", "trace_audio"):
         if bkey in raw:
             cfg[bkey] = bool(raw[bkey])

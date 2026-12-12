@@ -13,3 +13,4 @@ build/
 work/
 gen/
 __pycache__/
+launcher/assets/generated/
