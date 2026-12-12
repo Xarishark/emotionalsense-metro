@@ -274,7 +274,7 @@ for r in $routes; do
             fi
             log="$tmp/$r.log"
             if [ "$r" = buttons_xbox ]; then
-                opt_args="--buttons xbox --confirm cross"
+                opt_args="--buttons xbox"   # no --confirm cross: the route confirms with CIRCLE, which cross-confirm would make a cancel
                 run_route buttons_xbox 700 "$sc" "" arcade_2b_play
             else
                 # a faked controller kind (Xbox, then PlayStation at vblank 650): the symbols must follow
@@ -285,11 +285,11 @@ for r in $routes; do
             fi
             opt_args=""
             if [ "$r" = buttons_xbox ]; then
-                grep -q "options: .*buttons=xbox confirm=cross" "$log" || {
-                    echo "FAIL [$r]: host did not report buttons=xbox confirm=cross" >&2
+                grep -q "options: .*buttons=xbox confirm=original" "$log" || {
+                    echo "FAIL [$r]: host did not report buttons=xbox" >&2
                     exit 1
                 }
-                grep -q "buttons: style=xbox confirm=cross" "$log" || {
+                grep -q "buttons: style=xbox confirm=original" "$log" || {
                     echo "FAIL [$r]: buttons hook did not apply" >&2
                     exit 1
                 }
