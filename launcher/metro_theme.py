@@ -1,9 +1,9 @@
 """The launcher's two looks, drawn from scratch with Pillow.
 
 * **light**, in the language of the Clazziquai Edition: airy pastel stage, soft bokeh discs, halftone dots,
-  rounded pills, a sky-blue header and a blue-to-violet selection pill;
-* **dark**, in the language of the Black Square: black stage, thin tilted square outlines, a red glow,
-  hard diagonal cuts, a red selection bar.
+  rounded pills, a gold header and a gold selection pill;
+* **dark**, in the language of the Black Square: black stage, thin tilted square outlines, a magenta glow,
+  hard diagonal cuts, a magenta selection bar.
 
 Nothing here is taken from the games or the discs (no image, logo, font outline or colour table): only palettes and
 shapes written as numbers below, and the open fonts already in `third_party/` (Lato, Noto Sans CJK, SIL OFL).
@@ -36,15 +36,15 @@ class Theme:
 
 LIGHT = Theme(
     "light",
-    text=(30, 44, 74), dim=(112, 128, 156), on_band=(255, 255, 255), accent=(255, 92, 150), accent2=(24, 170, 205),
-    ok=(16, 150, 110), err=(214, 52, 80), bar_bg=(206, 224, 240), bar_a=(34, 190, 220), bar_b=(120, 110, 255),
-    chip=(255, 255, 255), chip_edge=(160, 190, 215), shadow=False, slant=0.0, title_a=(30, 44, 74), title_b=(255, 92, 150),
+    text=(48, 38, 22), dim=(142, 124, 92), on_band=(255, 255, 255), accent=(196, 146, 30), accent2=(168, 120, 20),
+    ok=(16, 150, 110), err=(214, 52, 80), bar_bg=(238, 230, 210), bar_a=(214, 170, 62), bar_b=(170, 120, 24),
+    chip=(255, 255, 255), chip_edge=(220, 198, 146), shadow=False, slant=0.0, title_a=(48, 38, 22), title_b=(196, 146, 30),
 )
 DARK = Theme(
     "dark",
-    text=(236, 238, 242), dim=(128, 132, 142), on_band=(255, 255, 255), accent=(255, 64, 48), accent2=(255, 176, 40),
-    ok=(120, 230, 130), err=(255, 96, 96), bar_bg=(32, 32, 38), bar_a=(255, 64, 48), bar_b=(255, 150, 40),
-    chip=(18, 18, 22), chip_edge=(96, 96, 106), shadow=True, slant=0.12, title_a=(236, 238, 242), title_b=(255, 64, 48),
+    text=(236, 238, 242), dim=(128, 132, 142), on_band=(255, 255, 255), accent=(255, 40, 170), accent2=(214, 92, 255),
+    ok=(120, 230, 130), err=(255, 96, 96), bar_bg=(28, 24, 30), bar_a=(255, 40, 170), bar_b=(176, 40, 230),
+    chip=(18, 18, 22), chip_edge=(96, 96, 106), shadow=True, slant=0.12, title_a=(236, 238, 242), title_b=(255, 40, 170),
 )
 THEMES = {"light": LIGHT, "dark": DARK}
 
@@ -171,10 +171,10 @@ def render_background(theme: Theme, w: int = W, h: int = H) -> Image.Image:
 
 
 def _bg_light(w: int, h: int) -> Image.Image:
-    img = vgradient(w, h, [(0, (250, 253, 255, 255)), (0.6, (226, 240, 251, 255)), (1, (205, 228, 246, 255))])
+    img = vgradient(w, h, [(0, (255, 255, 255, 255)), (0.6, (252, 248, 238, 255)), (1, (244, 234, 210, 255))])
     rnd = random.Random(26)
     bokeh = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    tints = [(255, 150, 190), (110, 215, 230), (255, 224, 130), (170, 160, 255)]
+    tints = [(240, 196, 96), (255, 226, 150), (226, 206, 166), (250, 212, 120)]
     for _ in range(16):                       # soft discs of pastel light, placed by a fixed seed
         _disc(bokeh, rnd.uniform(0, w), rnd.uniform(0, h), rnd.uniform(26, 120), rnd.choice(tints) + (rnd.randint(34, 70),), 6)
     img.alpha_composite(bokeh)
@@ -184,7 +184,7 @@ def _bg_light(w: int, h: int) -> Image.Image:
             r = max(0.0, 4.4 - math.hypot(gx, gy) / 60)
             if r > 0.4:
                 x, y = w - 20 - gx, 20 + gy
-                d.ellipse([x - r, y - r, x + r, y + r], fill=(120, 190, 225, 255))
+                d.ellipse([x - r, y - r, x + r, y + r], fill=(222, 186, 106, 255))
     stripes = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     sd = ImageDraw.Draw(stripes)
     for i in range(-4, 12):                   # a few long white diagonals, like a light-struck stage
@@ -195,16 +195,16 @@ def _bg_light(w: int, h: int) -> Image.Image:
 
 
 def _bg_dark(w: int, h: int) -> Image.Image:
-    img = vgradient(w, h, [(0, (22, 22, 28, 255)), (0.5, (9, 9, 12, 255)), (1, (2, 2, 3, 255))])
+    img = vgradient(w, h, [(0, (14, 10, 14, 255)), (0.5, (5, 4, 6, 255)), (1, (0, 0, 0, 255))])
     glow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    _disc(glow, w * 0.28, h * 0.30, 190, (255, 50, 36, 64), 70)
-    _disc(glow, w * 0.86, h * 0.84, 150, (255, 150, 40, 32), 60)
+    _disc(glow, w * 0.28, h * 0.30, 190, (255, 30, 160, 64), 70)
+    _disc(glow, w * 0.86, h * 0.84, 150, (180, 40, 230, 32), 60)
     img.alpha_composite(glow)
     sq = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     d = ImageDraw.Draw(sq)
-    for cx, cy, half, ang, col in ((w * 0.30, h * 0.30, 190, 45, (255, 64, 48, 120)), (w * 0.30, h * 0.30, 128, 45, (255, 255, 255, 46)),
-                                   (w * 0.30, h * 0.30, 70, 45, (255, 64, 48, 150)), (w * 0.82, h * 0.78, 230, 30, (255, 255, 255, 30)),
-                                   (w * 0.82, h * 0.78, 150, 30, (255, 150, 40, 56)), (w * 1.02, h * 0.10, 120, 60, (255, 255, 255, 34))):
+    for cx, cy, half, ang, col in ((w * 0.30, h * 0.30, 190, 45, (255, 40, 170, 120)), (w * 0.30, h * 0.30, 128, 45, (255, 255, 255, 46)),
+                                   (w * 0.30, h * 0.30, 70, 45, (255, 40, 170, 150)), (w * 0.82, h * 0.78, 230, 30, (255, 255, 255, 30)),
+                                   (w * 0.82, h * 0.78, 150, 30, (180, 40, 230, 56)), (w * 1.02, h * 0.10, 120, 60, (255, 255, 255, 34))):
         a = math.radians(ang)
         pts = [(cx + half * math.cos(a + k * math.pi / 2), cy + half * math.sin(a + k * math.pi / 2)) for k in range(4)]
         d.polygon(pts, outline=col, width=2)
@@ -224,7 +224,7 @@ def _bg_dark(w: int, h: int) -> Image.Image:
 
 def render_header(theme: Theme, w: int = 420, h: int = 46) -> Image.Image:
     if theme.name == "light":
-        base = vgradient(w, h, [(0, (80, 214, 232, 255)), (0.5, (34, 176, 214, 255)), (1, (24, 140, 196, 255))])
+        base = vgradient(w, h, [(0, (232, 196, 104, 255)), (0.5, (208, 162, 56, 255)), (1, (172, 124, 28, 255))])
         mask = Image.new("L", (w * 4, h * 4), 0)
         ImageDraw.Draw(mask).rounded_rectangle([-h * 4, 0, w * 4, h * 4], radius=h * 2, fill=255)
         base.putalpha(mask.resize((w, h), Image.Resampling.LANCZOS))
@@ -235,7 +235,7 @@ def render_header(theme: Theme, w: int = 420, h: int = 46) -> Image.Image:
     ImageDraw.Draw(mask).polygon([(0, 0), (w * 4, 0), (w * 4 - h * 3, h * 4), (0, h * 4)], fill=255)
     base.putalpha(mask.resize((w, h), Image.Resampling.LANCZOS))
     d = ImageDraw.Draw(base)
-    d.line([(0, h - 2), (w - h * 3 // 4, h - 2)], fill=(255, 64, 48, 255), width=3)
+    d.line([(0, h - 2), (w - h * 3 // 4, h - 2)], fill=(255, 40, 170, 255), width=3)
     d.line([(0, 0), (w, 0)], fill=(120, 120, 128, 180))
     return base
 
@@ -251,7 +251,7 @@ def render_band(theme: Theme, w: int = 600, h: int = 50) -> Image.Image:
     else:
         cut = h * s // 2
         md.polygon([(0, 0), (w * s, 0), (w * s - cut, h * s), (0, h * s)], fill=255)
-        body = hgradient(w * s, h * s, [(0, (110, 12, 8, 235)), (0.5, theme.bar_a + (255,)), (1, theme.bar_b + (255,))])
+        body = hgradient(w * s, h * s, [(0, (100, 6, 62, 235)), (0.5, theme.bar_a + (255,)), (1, theme.bar_b + (255,))])
     mask = mask.resize((w, h), Image.Resampling.LANCZOS)
     body = body.resize((w, h), Image.Resampling.LANCZOS)
     body.putalpha(ImageChops.multiply(body.getchannel("A"), mask))
@@ -287,10 +287,10 @@ def _render_panel(theme: Theme, w: int, h: int) -> Image.Image:
     mask = Image.new("L", big.size, 0)
     if theme.name == "light":
         ImageDraw.Draw(mask).rounded_rectangle([0, 0, w * s - 1, h * s - 1], radius=20 * s, fill=255)
-        fill = vgradient(w * s, h * s, [(0, (255, 255, 255, 236)), (1, (240, 248, 255, 226))])
+        fill = vgradient(w * s, h * s, [(0, (255, 255, 255, 236)), (1, (255, 251, 240, 226))])
         fill.putalpha(ImageChops.multiply(fill.getchannel("A"), mask))
         big.alpha_composite(fill)
-        ImageDraw.Draw(big).rounded_rectangle([0, 0, w * s - 1, h * s - 1], radius=20 * s, outline=(150, 196, 226, 255), width=2 * s)
+        ImageDraw.Draw(big).rounded_rectangle([0, 0, w * s - 1, h * s - 1], radius=20 * s, outline=(222, 198, 140, 255), width=2 * s)
         ImageDraw.Draw(big).rounded_rectangle([5 * s, 5 * s, 5 * s + 64 * s, 5 * s + 4 * s], radius=2 * s, fill=theme.accent2 + (255,))
     else:
         ImageDraw.Draw(mask).rectangle([0, 0, w * s - 1, h * s - 1], fill=255)
