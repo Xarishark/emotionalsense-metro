@@ -10,8 +10,12 @@ Documentação técnica do launcher (`launcher/`), do pipeline de preparação p
 
 | Módulo | Responsabilidade |
 |---|---|
-| `launcher/metro_launcher.py` (`python3 -m launcher`) | Ponto de entrada CLI e GTK 3 (`--check-iso`, `--prepare`, `--run`, `--status`, `--gtk`). |
-| `launcher/metro_gtk.py` | Interface GTK 3 (seleção de imagem ISO/CHD/CSO/ZSO e pasta `<data>`, progresso e log em thread separada, opções suportadas pelo host atual e botão Jogar). |
+| `launcher/metro_launcher.py` (`python3 -m launcher`) | Ponto de entrada: abre a janela (sem argumentos) ou roda a CLI (`--check-iso`, `--prepare`, `--run`, `--status`, `--build-texpack`, `--shots`, `--smoke`). |
+| `launcher/metro_gui.py` | A janela (Tk Canvas + Pillow, portada do launcher do P3): telas SETUP, LOADING, PLAY, OPTIONS e TEXTURES, teclado, gamepad, tema e idioma. Cada tela é uma imagem Pillow; testes e capturas não precisam de display. |
+| `launcher/metro_theme.py` | Os dois temas desenhados do zero (claro, na linguagem do Clazziquai; escuro, na do Black Square), fontes (Lato e Noto Sans CJK de `third_party/`) e detecção do tema do sistema. |
+| `launcher/metro_i18n.py`, `launcher/locales/` | Idioma (en, pt-BR, es, ja, ko) e as strings, um JSON por idioma com as mesmas chaves. |
+| `launcher/metro_pad.py` | Gamepad pelo SDL2 já presente (ctypes, só a API de game controller). |
+| `launcher/assets/build_assets.py` | Gera os PNG de fundo, cabeçalho e barra de seleção dos dois temas (`launcher/assets/generated/`, fora do git; a janela os desenha na partida se faltarem). |
 | `launcher/metro_pipeline.py` | Pipeline idempotente em 7 passos (imagem → `<data>/game/emotionalsense-metro`), leitor ISO9660 e parser `PARAM.SFO`. |
 | `launcher/metro_edition.py` | Tabela de edições suportadas (`ce_kr`: `ULKS46190` ver `1.04`), validação do SHA-256 do `eboot.raw.elf` decifrado e gravação de `<data>/disc_lba.txt`. |
 | `launcher/metro_prxreloc.py` | Aplicação estática das relocações segment-relative `PT_PRXRELOC`/`SHT_PRXRELOC` (`0x700000A0`) antes da recompilação; rejeita `0x700000A1`. |
@@ -32,7 +36,7 @@ Documentação técnica do launcher (`launcher/`), do pipeline de preparação p
   - `launcher.json` e `prepared.json` — preferências e metadados da última preparação
 
 ### Opções expostas pelo launcher (suportadas por `game/host.c`)
-Apenas opções já suportadas pelo host atual são expostas na CLI e na interface GTK:
+Apenas opções já suportadas pelo host atual são expostas na CLI e na janela (todas têm linha e dica nas abas Video, Textures, Controls, Rules, Audio e General):
 - `renderer`: `auto` (Vulkan com fallback software), `vulkan`, `software`, `null`
 - `scale`: escala da janela (`0` = auto, `1`..`8`)
 - `internal_scale`: escala interna de renderização (`1`..`8`)
@@ -49,6 +53,8 @@ Apenas opções já suportadas pelo host atual são expostas na CLI e na interfa
 - `tex_pack`: `off` (padrão), `on` (`<data>/texpack/`) ou caminho de pack de texturas; ver [tex-upscale.md](tex-upscale.md)
 - `tex_filter`: `off` (padrão) ou `lanczos` (filtro 4× em tempo real quando não há arquivo no pack); ver [tex-upscale.md](tex-upscale.md)
 - `audio_offset`: inteiro em ms, `-200`..`200` (padrão `0` = original); `--audio-offset` / `EMOTIONALSENSE_METRO_AUDIO_OFFSET`. Positivo atrasa notas e `Judge` em relação à música; ver [timing-ce.md](timing-ce.md) §4
+- `theme`: `system` (padrão; segue o claro/escuro do sistema), `light` (aparência Clazziquai) ou `dark` (aparência Black Square); `--theme`. Só do launcher: o jogo ignora a chave.
+- `language`: `auto` (padrão; idioma do sistema), `en`, `pt-BR`, `es`, `ja` ou `ko`; `--language`. Só do launcher.
 - `tex_model`: `avideo4` (padrão, BSD-3) ou `dat2` (CC BY 4.0) para processar `<data>/texqueue/` → `<data>/texpack/`
 
 ---
@@ -66,10 +72,14 @@ Imagem (ISO/CHD/CSO/ZSO, somente leitura)
   └─ [7/7] compile  : CMake (-DMETRO_GEN_DIR=<data>/gen -DMETRO_EDITION=ce_kr) -> <data>/game/emotionalsense-metro + prepared.json
 ```
 
-### Uso rápido (CLI e GTK)
+### Uso rápido (janela e CLI)
 ```bash
-# Abrir interface GTK 3
-python3 launcher/metro_launcher.py
+# Abrir a janela (Tk + Pillow; no Linux: python3-tk e python3-pil)
+python3 -m launcher
+# Abrir com outro tema e escolher o idioma (ficam em launcher.json)
+python3 -m launcher --theme dark --language pt-BR
+# Capturas de todas as telas nos dois temas, sem display
+python3 -m launcher --shots ~/.cache/capturas
 
 # Inspecionar imagem sem extrair
 python3 launcher/metro_launcher.py --check-iso /caminho/para/ce_kr.iso
@@ -90,13 +100,23 @@ python3 launcher/metro_launcher.py --run --data /caminho/para/dados --audio-offs
 
 ---
 
+### A janela (`metro_gui.py`)
+- **Telas:** SETUP (escolher o disco: o launcher reconhece pelo `PARAM.SFO`), LOADING (as 7 etapas do pipeline, progresso, última linha do log, cancelar com Esc), PLAY (Jogar, Opções, Tema, pasta de dados, outro disco, Sair), OPTIONS (6 abas: todas as chaves do `launcher.json`, com dica por linha; as ações "Criar o pacote de texturas" e "Ampliar a fila" ficam na aba Textures) e TEXTURES (confirmar, progresso, resultado).
+- **Entrada:** setas e Enter/Esc; Q/E ou Ctrl+Tab trocam a aba; **T** troca o tema em qualquer tela. Gamepad: d-pad ou analógico, o botão sul/leste é OK/Voltar conforme a opção `confirm`, LB/RB ou LT/RT trocam a aba.
+- **Tema:** começa pelo do sistema (Windows: `AppsUseLightTheme` no registro; Linux: portal `org.freedesktop.appearance color-scheme`, depois `gsettings`, depois `GTK_THEME`; claro se nada responder). O botão (linha "Tema" do PLAY, a aba General e a tecla T) grava a escolha explícita (`light`/`dark`) em `launcher.json`.
+- **Jogo:** Jogar roda o binário com as opções do `launcher.json`; os códigos de saída 76 (reiniciar) e 75 (abrir o launcher) do diálogo de opções do jogo são tratados, e a janela lê de novo o `launcher.json` ao voltar.
+- **Aparência e legal:** nada vem do jogo ou do disco; só paletas e formas escritas como números em `metro_theme.py` e as fontes abertas já no repositório.
+- **Windows:** o código usa só Python, Tk e Pillow (registro do Windows para o tema, `os.startfile`, `%LOCALAPPDATA%`). Não foi executado no Windows nem no Wine nesta rodada (ver o relatório); o pipeline de build (`pkg-config`, `pspdecrypt` sem `.exe`, compilador do kit) ainda não conhece o Windows e fica para a rodada de CI e empacotamento.
+
+---
+
 ## 3. Testes unitários e guardas (`scripts/`)
 
 - **Testes unitários do launcher** (`launcher/tests/`, sem depender de arquivos do jogo):
   ```bash
   python3 -m unittest discover -s launcher/tests -v
   ```
-  Cobre `metro_edition` (`ce_kr`, `disc_lba.txt`, SHA-256), `metro_prxreloc` (ELF sintético com `R_MIPS_32/26/HI16/LO16` e rejeição de `0x700000A1`), ISO9660/SFO/CSO/ZSO sintéticos, `metro_config`/`launcher.json`, sanitização de ambiente, CLI, pipeline mockada ponta a ponta, `release_guard` e `check_delay_slots`.
+  Cobre `metro_edition` (`ce_kr`, `disc_lba.txt`, SHA-256), `metro_prxreloc` (ELF sintético com `R_MIPS_32/26/HI16/LO16` e rejeição de `0x700000A1`), ISO9660/SFO/CSO/ZSO sintéticos, `metro_config`/`launcher.json`, sanitização de ambiente, CLI, a janela (`test_gui.py`: detecção do tema com ambiente simulado, i18n, carga e gravação de cada opção, fluxo das telas e capturas dos dois temas em 5 idiomas), pipeline mockada ponta a ponta, `release_guard` e `check_delay_slots`.
 - **Guarda de limpeza e legalidade (`scripts/release_guard.py`):**
   ```bash
   python3 scripts/release_guard.py                 # verifica git ls-files do repositório
