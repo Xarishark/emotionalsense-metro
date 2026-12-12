@@ -32,7 +32,14 @@ def run_game(data_dir: Path, cfg: dict, extra_args: list, call=subprocess.call) 
     """Runs the game. Its in-game "Restart the game" (exit code 76) starts it again with launcher.json read afresh, so the options
     changed in the game apply; "Open the launcher" (75) ends here, which is the CLI's way of opening it."""
     while True:
-        rc = call(metro_config.build_run_cmd(data_dir, cfg, extra_args), env=metro_config.build_run_env(cfg))
+        # the background upscaler lives exactly as long as this game process (every restart, exception and Ctrl+C included)
+        auto = metro_texpack.start_auto(metro_edition.edition_dir(data_dir, cfg["edition"]), metro_config.game_binary(data_dir, cfg["edition"]),
+                                        cfg, log=lambda s: print(s, file=sys.stderr, flush=True))
+        try:
+            rc = call(metro_config.build_run_cmd(data_dir, cfg, extra_args), env=metro_config.build_run_env(cfg))
+        finally:
+            if auto:
+                auto.stop()
         if rc != metro_config.GAME_EXIT_RESTART:
             return 0 if rc == metro_config.GAME_EXIT_OPEN_LAUNCHER else rc
         cfg = metro_config.load_config(data_dir)
@@ -89,6 +96,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="Real-time 4x texture filter (default: off; Vulkan only)")
     p.add_argument("--tex-model", choices=metro_config.TEX_MODEL_VALUES, default=None,
                    help="AI upscaler model for --build-texpack / --process-texqueue: avideo4 (any Vulkan GPU) or dat2 (CUDA/DirectML, else CPU) (default: avideo4)")
+    p.add_argument("--texpack-auto", choices=("on", "off"), default=None,
+                   help="Upscale the textures the game queues while it runs, outside songs only (default: on; needs the pack built and the tools downloaded)")
     p.add_argument("--audio-buf", default=None,
                    help="Audio prefill/device buffer: auto (32 ms), low (16 ms), normal, high (40 ms), or 5..100 ms")
     p.add_argument("--audio-offset", type=int, default=None, metavar="MS",
@@ -118,7 +127,7 @@ def _apply_cli_overrides(cfg: dict, args: argparse.Namespace) -> dict:
     merged["edition"] = args.edition
     for key in ("renderer", "scale", "internal_scale", "fullscreen", "fps", "verbose", "perf", "trace_audio",
                 *metro_config.RESPECT_KEYS, "unlock_all", "buttons", "confirm", "high_fps",
-                "tex_pack", "tex_filter", "tex_model", "audio_buf", "audio_offset", "theme", "language"):
+                "tex_pack", "tex_filter", "tex_model", "texpack_auto", "audio_buf", "audio_offset", "theme", "language"):
         val = getattr(args, key)
         if val is not None:
             merged[key] = val

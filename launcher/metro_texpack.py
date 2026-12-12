@@ -21,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
@@ -186,8 +187,8 @@ def _low_priority() -> dict:
 class Ncnn:
     """realesrgan-ncnn-vulkan with realesr-animevideov3, one process per size group (mixed sizes in a batch corrupt
     some outputs; `-j 1:1:1` keeps same-size batches deterministic: measured in the P3 project)."""
-    def __init__(self, exe: Path, cancelled: Callable[[], bool] = lambda: False):
-        self.exe, self.cancelled = Path(exe), cancelled
+    def __init__(self, exe: Path, cancelled: Callable[[], bool] = lambda: False, on_spawn: Optional[Callable] = None):
+        self.exe, self.cancelled, self.on_spawn = Path(exe), cancelled, on_spawn   # on_spawn(proc): the auto upscaler can kill it
 
     def __call__(self, imgs: Dict[str, object]) -> Dict[str, object]:
         from PIL import Image
@@ -207,11 +208,14 @@ class Ncnn:
                     imgs[n].save(src / f"{n}.png")
                 cmd = [str(self.exe), "-i", str(src), "-o", str(dst), "-s", str(SCALE), "-n", "realesr-animevideov3",
                        "-j", "1:1:1", "-f", "png"]
-                p = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, **_low_priority())
+                p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, **_low_priority())
+                if self.on_spawn:
+                    self.on_spawn(p)
+                err = p.communicate()[1]
                 for n in names:
                     f = dst / f"{n}.png"
                     if p.returncode != 0 or not f.is_file():
-                        raise TexPackError(f"{self.exe.name} failed on {size} (rc={p.returncode}): {(p.stderr or '').strip()[-200:]}")
+                        raise TexPackError(f"{self.exe.name} failed on {size} (rc={p.returncode}): {(err or '').strip()[-200:]}")
                     with Image.open(f) as im:
                         out[n] = im.convert("RGB")
         return out
@@ -375,11 +379,11 @@ def build_pack(src: Path, out: Path, backend: Callable, cancelled: Callable[[], 
     return done
 
 
-def compress_pack(edata: Path, game_exe: Path, log: Callable[[str], None] = lambda s: None) -> int:
+def compress_pack(edata: Path, game_exe: Path, log: Callable[[str], None] = lambda s: None, folder: Optional[Path] = None) -> int:
     """Turn the PNG files of the pack into BC7 .estx with the game's own converter (`--compress-textures`, which leaves
     the button-rule textures as PNG); -> how many were converted. x86-64 only (the GPUs there have BC7)."""
     import platform
-    d = pack_dir(edata)
+    d = folder or pack_dir(edata)
     if platform.machine().lower() not in ("x86_64", "amd64") or not d.is_dir():
         return 0
     env = metro_env.child_env()
@@ -652,3 +656,243 @@ def dump_estimate_text(model: str) -> str:
     """For the build screen: what will be downloaded and how long it takes ("about")."""
     return (f"{dl.download_size_mb(model)} MB to download, about {dl.estimate_minutes(model)} min"
             + ("" if model == "avideo4" or dl.uses_gpu(model) else " (CPU)"))
+
+
+# -- upscale new textures while the game runs (Round 28; ported from the P3 launcher) -------------------------
+
+AUTO_ENV = "EMOTIONALSENSE_METRO_TEXPACK_AUTO"
+STAGE_DIR, BATCH_DIR = "texstage", "texbatch"       # inside the edition data: the finished files, and the copies being upscaled
+ADDED_MARKER = ".added"                             # inside texpack/: its content changes when files were added (the engine reloads)
+SCENE_FILE, STATUS_FILE = ".scene", ".status"       # inside texqueue/: the game writes the first (on a change), the launcher the second
+
+
+def auto_wanted(edata: Path, cfg: dict) -> bool:
+    """Only with the pack on (the stock folder, never a hand-chosen one) and built, the option on, and the pack's own model the
+    small one: nothing is downloaded in the middle of a game, and dat2 is too heavy to run beside it."""
+    v = os.environ.get(AUTO_ENV) or str(cfg.get("texpack_auto", "on"))
+    return (v == "on" and cfg.get("tex_pack", "off") == "on" and pack_built(edata)
+            and not needs_rebuild(edata, cfg.get("tex_model", DEFAULT_MODEL)) and pack_model(edata) == "avideo4")
+
+
+def tools_ready(edata: Path) -> bool:
+    key = dl.platform_key()
+    return bool(key) and all((Path(edata) / "tools" / t.exe).exists() and (Path(edata) / "tools" / t.models).exists()
+                             for t in dl.tools_for(key, "avideo4"))
+
+
+def ensure_tools_present(edata: Path) -> Dict[str, Path]:
+    """The avideo4 tools if they are on disk (never downloads)."""
+    return {t.name: Path(edata) / "tools" / t.exe for t in dl.tools_for(dl.platform_key(), "avideo4")}
+
+
+def bump_added(edata: Path) -> None:
+    """Tell a running game that files were added: the marker's content changes (a counter), written beside it and renamed."""
+    m = pack_dir(edata) / ADDED_MARKER
+    try:
+        n = int(m.read_text().strip() or 0)
+    except (OSError, ValueError):
+        n = 0
+    write_atomic(m, f"{n + 1}\n")
+
+
+def write_atomic(path: Path, text: str) -> None:
+    tmp = path.with_name(path.name + ".part")
+    tmp.write_text(text)
+    os.replace(tmp, path)
+
+
+def game_in_match(edata: Path) -> bool:
+    """The game says it is in a song (MainGame) in <data>/texqueue/.scene: `play`, or `out` for menus and the song list.
+    No file (the game has not said yet) counts as outside."""
+    try:
+        return (queue_dir(edata) / SCENE_FILE).read_text().split()[0] == "play"
+    except (OSError, IndexError):
+        return False
+
+
+class AutoUpscaler(threading.Thread):
+    """While the game runs, and only outside a song (the game says so in texqueue/.scene): look at <data>/texqueue and upscale what
+    the game queued, a few files at a time, at low priority, into a staging folder, then move the finished files into the pack
+    (rename: the game never sees half a file) and bump `.added`. A song that starts in the middle of a batch kills the upscaler
+    process: the files stay queued, nothing partial enters the pack, and the work resumes when the song is over (at once, not
+    after `period`). Progress goes to texqueue/.status for the game's notice (`run <n left> <seq>`, `done <n made> <seq>`,
+    `idle 0 <seq>`). `stop()` (the game ended) cuts the batch in hand short and ends."""
+
+    def __init__(self, edata: Path, game_exe: Optional[Path], cfg: dict, period: float = 30.0, batch: int = 8, min_age: float = 3.0,
+                 log: Callable[[str], None] = lambda s: None, tick: float = 1.0, boot_wait: Optional[float] = None):
+        super().__init__(daemon=True, name="texpack-auto")
+        self.edata, self.game_exe, self.cfg, self.period, self.batch, self.min_age, self.log, self.tick = \
+            Path(edata), game_exe, cfg, period, batch, min_age, log, tick
+        self.halt = threading.Event()
+        self.abort = threading.Event()                    # a song began: the batch in hand is cut short
+        self.lock = threading.Lock()
+        self.child: Optional[subprocess.Popen] = None
+        self.done = 0
+        self.seq = 0
+        self.was_play = False
+        self.boot_wait = period if boot_wait is None else boot_wait
+
+    def stop(self, wait: float = 60.0) -> None:
+        """The game is over: halt, and cut a batch in hand short (its files stay queued for the next session)."""
+        self.halt.set()
+        self.interrupt()
+        if self.is_alive():
+            self.join(wait)
+
+    def note(self, msg: str) -> None:
+        self.log(f"{time.strftime('%H:%M:%S')} auto upscale: {msg}")
+
+    def status(self, state: str, n: int = 0) -> None:
+        self.seq += 1
+        try:
+            write_atomic(queue_dir(self.edata) / STATUS_FILE, f"{state} {n} {self.seq}\n")
+        except OSError:
+            pass
+
+    def in_match(self) -> bool:
+        p = game_in_match(self.edata)
+        if p != self.was_play:
+            self.note("song started" if p else "song over")
+        self.was_play = p
+        return p
+
+    def spawned(self, proc: subprocess.Popen) -> None:
+        with self.lock:
+            self.child = proc
+            if self.abort.is_set():
+                proc.kill()
+
+    def interrupt(self) -> None:
+        with self.lock:
+            self.abort.set()
+            if self.child is not None and self.child.poll() is None:
+                self.child.kill()
+
+    def pending(self) -> List[Path]:
+        q, pack, now = queue_dir(self.edata), pack_dir(self.edata), time.time()
+        out = []
+        for f in sorted(q.glob("*.png")) if q.is_dir() else []:
+            if _in_pack(pack, f.name):
+                f.unlink(missing_ok=True)                  # already in the pack
+            elif now - f.stat().st_mtime >= self.min_age:   # the game may still be writing it
+                out.append(f)
+        return out
+
+    def _watch(self, finished: threading.Event) -> None:
+        while not finished.wait(min(self.tick, 0.1)):     # a tiny file read: the tool is gone a tenth of a second after the song began
+            if game_in_match(self.edata):
+                self.interrupt()
+                return
+
+    def process(self, files: List[Path]) -> int:
+        """One batch: upscale into <data>/texstage, move into the pack, bump .added, drop them from the queue.
+        Raises Cancelled when a song interrupted it (the files are still queued, the pack untouched)."""
+        stage, batch, pack = self.edata / STAGE_DIR, self.edata / BATCH_DIR, pack_dir(self.edata)
+        for d in (stage, batch):
+            shutil.rmtree(d, ignore_errors=True)
+        batch.mkdir(parents=True)
+        finished = threading.Event()
+        watcher = threading.Thread(target=self._watch, args=(finished,), daemon=True, name="texpack-watch")
+        self.abort.clear()
+        self.child = None
+        try:
+            for f in files:
+                shutil.copy2(f, batch / f.name)
+            watcher.start()
+            backend = Ncnn(ensure_tools_present(self.edata)["realesrgan"], self.abort.is_set, self.spawned)
+            try:
+                build_pack(batch, stage, backend, self.abort.is_set)
+            except TexPackError:
+                if self.abort.is_set():                    # the tool was killed: not a failure
+                    raise Cancelled("a song started")
+                raise
+            if self.abort.is_set():
+                raise Cancelled("a song started")
+            if self.game_exe is not None:
+                compress_pack(self.edata, self.game_exe, self.log, folder=stage)
+            moved = 0
+            for g in sorted(stage.iterdir(), key=lambda p: p.suffix != ".estx"):   # .estx first: a key with both uses it
+                if g.suffix in (".png", ".estx"):
+                    os.replace(g, pack / g.name)
+                    moved += 1
+            for f in files:
+                f.unlink(missing_ok=True)
+            if moved:
+                try:
+                    (pack / COMPLETE_MARKER).write_text(json.dumps({"textures": pack_textures(self.edata), "model": "avideo4",
+                                                                    "rules": RULES_VERSION}) + "\n")
+                except OSError:
+                    pass
+                bump_added(self.edata)
+            return moved
+        finally:
+            finished.set()
+            if watcher.is_alive():
+                watcher.join(5)
+            for d in (stage, batch):
+                shutil.rmtree(d, ignore_errors=True)
+
+    def _wait(self, seconds: float) -> None:
+        """Sleep up to `seconds` in ticks; return early when the game leaves a song (work may be waiting) or stops."""
+        end = time.time() + seconds
+        while not self.halt.is_set() and time.time() < end:
+            was = self.was_play
+            if self.halt.wait(self.tick):
+                return
+            if self.in_match() is False and was:
+                return
+
+    def run(self) -> None:
+        try:
+            if sys.platform.startswith("win"):
+                import ctypes
+                ctypes.windll.kernel32.SetThreadPriority(ctypes.windll.kernel32.GetCurrentThread(), -1)
+            else:
+                os.nice(19)                               # Linux: this thread (and what it starts) only
+        except Exception:                                 # noqa: BLE001  priority is a courtesy
+            pass
+        fails, burst = 0, 0
+        self.halt.wait(self.boot_wait)                    # not while the game boots: the first seconds lose frames
+        while not self.halt.is_set():
+            if self.in_match():                           # never upscale during a song
+                self.halt.wait(self.tick)
+                continue
+            files = self.pending()
+            if files:
+                self.status("run", len(files))
+                self.note(f"batch start, {min(len(files), self.batch)} of {len(files)} queued")
+                try:
+                    n = self.process(files[:self.batch])
+                    self.done += n
+                    burst += n
+                    fails = 0
+                    self.note(f"batch end, {n} textures")
+                except Cancelled:                         # a song began: the queue is intact, resume after it
+                    self.note("batch interrupted by a song, files stay queued")
+                    self.status("idle")
+                    burst = 0
+                except Exception as e:                    # noqa: BLE001  never take the game down; stop after 3 in a row
+                    fails += 1
+                    self.log(f"auto upscale: {e}")
+                    if fails >= 3:
+                        self.status("idle")
+                        return
+                continue                                  # more may be waiting: no sleep between batches
+            if burst:
+                self.status("done", burst)
+                burst = 0
+            self._wait(self.period)
+
+
+def start_auto(edata: Path, game_exe: Path, cfg: dict, log: Callable[[str], None] = lambda s: None) -> Optional[AutoUpscaler]:
+    """Start the background upscaler beside a game that is starting, or None when it is not wanted (or nothing to use).
+    A scene/status file left by a game that crashed is cleared first (it would say `play` to nobody)."""
+    for f in (SCENE_FILE, STATUS_FILE):
+        (queue_dir(edata) / f).unlink(missing_ok=True)
+    if not (auto_wanted(edata, cfg) and tools_ready(edata)):
+        return None
+    shutil.rmtree(Path(edata) / STAGE_DIR, ignore_errors=True)    # a batch cut short by a crash
+    shutil.rmtree(Path(edata) / BATCH_DIR, ignore_errors=True)
+    u = AutoUpscaler(edata, game_exe, cfg, log=log)
+    u.start()
+    return u

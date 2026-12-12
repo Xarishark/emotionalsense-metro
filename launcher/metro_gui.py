@@ -44,7 +44,7 @@ AUDIO_OFFSET_STEP = 5
 # The option tabs: name, rows. Each row is a launcher.json key, or an action (texpack_build, texpack_queue, open_data).
 OPTION_TABS = (
     ("video", ("renderer", "scale", "internal_scale", "fullscreen", "fps", "high_fps")),
-    ("textures", ("tex_pack", "tex_filter", "tex_model", "texpack_build", "texpack_queue")),
+    ("textures", ("tex_pack", "tex_filter", "tex_model", "texpack_auto", "texpack_build", "texpack_queue")),
     ("controls", ("buttons", "confirm")),
     ("rules", ("speed", "fever", "score", "unlock_all")),
     ("audio", ("audio_buf", "audio_offset")),
@@ -55,7 +55,7 @@ CHOICES = {   # launcher.json key -> the values the left/right keys go through
     "renderer": metro_config.RENDERER_VALUES, "scale": tuple(range(0, 9)), "internal_scale": tuple(range(1, 9)),
     "fullscreen": metro_config.FULLSCREEN_VALUES, "fps": FPS_CHOICES, "high_fps": metro_config.HIGH_FPS_VALUES,
     "tex_pack": metro_config.TEX_PACK_VALUES, "tex_filter": metro_config.TEX_FILTER_VALUES,
-    "tex_model": metro_config.TEX_MODEL_VALUES, "buttons": metro_config.BUTTONS_VALUES,
+    "tex_model": metro_config.TEX_MODEL_VALUES, "texpack_auto": metro_config.UNLOCK_VALUES, "buttons": metro_config.BUTTONS_VALUES,
     "confirm": metro_config.CONFIRM_VALUES, "speed": metro_config.RESPECT_VALUES, "fever": metro_config.RESPECT_VALUES,
     "score": metro_config.RESPECT_VALUES, "unlock_all": metro_config.UNLOCK_VALUES,
     "audio_buf": metro_config.AUDIO_BUF_VALUES, "language": metro_config.LANGUAGE_VALUES,
@@ -117,6 +117,7 @@ class Ui:
         self.step = ""
         self.last_log = ""
         self.running: Optional[subprocess.Popen] = None
+        self.auto = None                            # the background texture upscaler beside the running game (metro_texpack.AutoUpscaler)
         self.asset_cache: dict = {}
         self.text_cache: dict = {}
         self.prev_img: Optional[Image.Image] = None
@@ -710,6 +711,8 @@ class App:
     def quit(self):
         if self.ui.running and self.ui.running.poll() is None:
             self.ui.running.terminate()
+        if self.ui.auto:
+            self.ui.auto.stop()
         self.root.destroy()
 
     def start_prepare(self, iso: Path):
@@ -756,6 +759,7 @@ class App:
             return
         ui.cfg = metro_config.load_config(ui.data)
         cmd = metro_config.build_run_cmd(ui.data, ui.cfg)
+        ui.auto = metro_texpack.start_auto(metro_edition.edition_dir(ui.data, ui.cfg["edition"]), ui.game_exe(), ui.cfg)
         ui.running = subprocess.Popen(cmd, env=metro_config.build_run_env(ui.cfg))
         ui.message = ""
         try:
@@ -799,6 +803,9 @@ class App:
         if ui.running and ui.running.poll() is not None:
             code = ui.running.returncode
             ui.running = None
+            if ui.auto:                                    # the upscaler ends with the game (before a restart starts a new one)
+                ui.auto.stop()
+                ui.auto = None
             # the game's options dialog writes launcher.json: take it before any save of ours
             ui.cfg = metro_config.load_config(ui.data)
             ui.theme = ui._resolve_theme()

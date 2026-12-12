@@ -92,6 +92,7 @@ CONFIG_DEFAULTS: dict = {
     "tex_pack": "off",        # off | on | <custom path>
     "tex_filter": "off",      # off | lanczos (real-time 4x filter)
     "tex_model": "avideo4",   # avideo4 | dat2 (AI pack upscaler model)
+    "texpack_auto": "on",     # on | off: upscale the textures the game queues while it runs, never during a song (launcher-side only)
     "audio_offset": 0,        # ms, -200..200: >0 delays notes/Judge against the music (sound arrives late)
     "audio_buf": "auto",      # auto (32 ms desktop / 40 ms Android) | low | normal | high | 5..100 ms
     "theme": "system",        # launcher look: system (the OS's light/dark) | light (Clazziquai) | dark (Black Square)
@@ -171,6 +172,12 @@ def validate_config(raw: Mapping) -> dict:
         cfg["tex_filter"] = str(raw["tex_filter"])
     if "tex_model" in raw and str(raw["tex_model"]) in TEX_MODEL_VALUES:
         cfg["tex_model"] = str(raw["tex_model"])
+    if "texpack_auto" in raw:
+        v = str(raw["texpack_auto"]).lower()
+        if v in ("on", "1", "true"):
+            cfg["texpack_auto"] = "on"
+        elif v in ("off", "0", "false"):
+            cfg["texpack_auto"] = "off"
     if "audio_buf" in raw and is_valid_audio_buf(raw["audio_buf"]):
         cfg["audio_buf"] = str(raw["audio_buf"]).strip().lower()
     if "audio_offset" in raw and valid_audio_offset(raw["audio_offset"]) is not None:
