@@ -150,6 +150,45 @@ static void write_renderer_report(const char *data, const char *requested, const
     if (f) { fwrite(buf, 1, n, f); fclose(f); }
 }
 
+/* EMOTIONALSENSE_METRO_TRACE_SCENE=1: logs every change of the scene word (bring-up of an edition); =2 also logs the scene object's
+ * vtable and its bytes +0x80..+0xDF whenever they change (to find the byte that tells the title proper from the mode list). */
+static void trace_scene_tick(uint64_t vb) {
+#ifdef METRO_SCENE_WORD
+    static int enabled = -1;
+    static uint32_t last = ~0u;
+    if (enabled < 0) {
+        const char *e = getenv("EMOTIONALSENSE_METRO_TRACE_SCENE");
+        enabled = (e && *e && strcmp(e, "0") != 0) ? (atoi(e) >= 2 ? 2 : 1) : 0;
+    }
+    if (!enabled) return;
+    if (enabled == 2) {
+        enum { N = 0x400 };
+        static uint8_t prev[N];
+        static uint32_t prev_app;
+        uint32_t app = psp_read32(METRO_APP_PTR);
+        if (app >= 0x08000000u && app < 0x0A000000u && psp_mem_ptr(app, N)) {
+            char d[1024];
+            int n = 0, k = 0;
+            for (int i = 0; i < N; i++) {
+                uint8_t c = psp_read8(app + (uint32_t)i);
+                if (app == prev_app && c != prev[i] && k < 12) { n += snprintf(d + n, sizeof d - (size_t)n, " +0x%X:%02x>%02x", i, prev[i], c); k++; }
+                prev[i] = c;
+            }
+            if (app != prev_app || k)
+                psp_log("scene-obj: vb=%llu app=0x%08X vtable=0x%08X%s\n", (unsigned long long)vb, app, psp_read32(app), app != prev_app ? " (new)" : (k ? d : ""));
+            prev_app = app;
+        }
+    }
+    uint32_t sc = psp_read32(METRO_SCENE_WORD);
+    if (sc != last) {
+        psp_log("scene: vb=%llu %u -> %u (app 0x%08X)\n", (unsigned long long)vb, last, sc, psp_read32(METRO_APP_PTR));
+        last = sc;
+    }
+#else
+    (void)vb;
+#endif
+}
+
 #if METRO_HAS_RESPECT
 static void trace_respect_tick(uint64_t vb) {
     static int enabled = -1;
@@ -494,7 +533,9 @@ int main(int argc, char **argv) {
     psp_recomp_register();
 #ifdef METRO_SCENE_WORD
     psp_set_scene_source_ptr(0, 0, METRO_SCENE_WORD);
+#ifdef METRO_SCENE_MAINGAME
     psp_set_scene_gameplay_id(METRO_SCENE_MAINGAME);
+#endif
 #endif
     {
         const char *ww = getenv("EMOTIONALSENSE_METRO_WATCH_W");
@@ -602,6 +643,7 @@ int main(int argc, char **argv) {
             metro_tribute_tick();
             metro_texqueue_tick();
             trace_respect_tick(vb_now);
+            trace_scene_tick(vb_now);
         }
         if (max_frames > 0 && vb_now >= (uint64_t)max_frames) {
             if (capture_path) {

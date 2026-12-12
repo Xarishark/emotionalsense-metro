@@ -11,6 +11,9 @@
 #
 # Optional env vars:
 #   METRO_GAME         path to emotionalsense-metro binary (default: <data>/game/emotionalsense-metro)
+#   METRO_CHECK_BS_DATA  prepared bs_kr directory (<data>/editions/bs_kr): enables bs_boot_title and bs_arcade_2b_play
+#                      (METRO_BS_GAME: its binary, default <dir>/game/emotionalsense-metro). With it set and no route
+#                      given the two run after the CE routes.
 #   METRO_RENDERER     null (default, fast headless) | vulkan | software
 #   METRO_SEASON2_DIR  read-only folder containing DATA.TPA for season2_smoke
 #                      (default: <repo>/psp-files/save_data/ce-season2/ULKS46190DAT(CE Season2))
@@ -51,6 +54,23 @@ fi
 if [ ! -d "$abs_data/disc" ] || [ ! -f "$abs_data/module/eboot.elf" ]; then
     echo "error: incomplete prepared data in $abs_data (missing disc/ or module/eboot.elf)" >&2
     exit 1
+fi
+
+bs_data="${METRO_CHECK_BS_DATA:-}"
+bs_abs=""
+if [ -n "$bs_data" ]; then
+    bs_abs=$(cd "$bs_data" 2>/dev/null && pwd -P || true)
+    case "$bs_abs" in
+        ""|*"/psp-files"*|"$default_user_data"|"$default_user_data/"*)
+            echo "error: bad METRO_CHECK_BS_DATA: $bs_data" >&2
+            exit 2
+            ;;
+    esac
+    bs_game="${METRO_BS_GAME:-$bs_abs/game/emotionalsense-metro}"
+    if [ ! -x "$bs_game" ] || [ ! -d "$bs_abs/disc" ] || [ ! -f "$bs_abs/module/eboot.elf" ]; then
+        echo "error: incomplete bs_kr data or binary in $bs_abs" >&2
+        exit 1
+    fi
 fi
 
 tmp=$(mktemp -d)
@@ -99,13 +119,13 @@ run_route() {
     echo "=== route: $name (frames=$frames, renderer=$renderer) ==="
     if [ -n "$extra_trace" ]; then
         env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
-            EMOTIONALSENSE_METRO_LOG=1 \
+            EMOTIONALSENSE_METRO_LOG=1 EMOTIONALSENSE_METRO_TRACE_SCENE=1 \
             EMOTIONALSENSE_METRO_SCRIPT="@$script_file" \
             PSPRECOMP_TRACE_IO=1 \
             "$game" --data "$scratch" --renderer "$renderer" --frames "$frames" $opt_args >"$log" 2>&1
     else
         env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
-            EMOTIONALSENSE_METRO_LOG=1 \
+            EMOTIONALSENSE_METRO_LOG=1 EMOTIONALSENSE_METRO_TRACE_SCENE=1 \
             EMOTIONALSENSE_METRO_SCRIPT="@$script_file" \
             "$game" --data "$scratch" --renderer "$renderer" --frames "$frames" $opt_args >"$log" 2>&1
     fi
@@ -124,6 +144,7 @@ if [ "$#" -gt 0 ]; then
     routes="$*"
 else
     routes="boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart"
+    [ -n "$bs_data" ] && routes="$routes bs_boot_title bs_arcade_2b_play"
 fi
 
 # Keep the SD.BIN produced by boot_title so subsequent routes test save reload
@@ -434,8 +455,57 @@ for r in $routes; do
             }
             echo "PASS [tex_upscale]: Title reached with --tex-pack on --tex-filter lanczos"
             ;;
+        bs_boot_title|bs_arcade_2b_play)
+            [ -n "$bs_data" ] || { echo "error: route $r needs METRO_CHECK_BS_DATA (a prepared bs_kr directory)" >&2; exit 2; }
+            ce_abs="$abs_data"; ce_game="$game"; abs_data="$bs_abs"; game="$bs_game"
+            sc="$tmp/sc_$r"
+            mk_scratch "$sc"
+            if [ "$r" = bs_boot_title ]; then
+                # first run of the Black Square: no SD.BIN: scenes 0 (opening) -> 1 -> 2 (profile name) -> 29 (save) -> 3 (title)
+                run_route bs_boot_title 1000 "$sc" "trace_io"
+                log="$tmp/bs_boot_title.log"
+                grep -q "^scene: vb=[0-9]* [0-9]* -> 3 " "$log" || {
+                    echo "FAIL [bs_boot_title]: did not reach the title scene (3)" >&2
+                    grep "^scene:" "$log" >&2
+                    exit 1
+                }
+                if [ -d "$sc/ms/PSP/SAVEDATA" ]; then
+                    mkdir -p "$tmp/saved_bs_ms"
+                    cp -a "$sc/ms/." "$tmp/saved_bs_ms/"
+                else
+                    echo "FAIL [bs_boot_title]: no SD.BIN created" >&2
+                    exit 1
+                fi
+                echo "PASS [bs_boot_title]: opening skipped, title reached, profile created (SD.BIN)"
+            else
+                if [ -d "$tmp/saved_bs_ms/PSP/SAVEDATA" ]; then
+                    cp -a "$tmp/saved_bs_ms/." "$sc/ms/"
+                elif [ -d "$abs_data/ms/PSP/SAVEDATA" ]; then
+                    cp -a "$abs_data/ms/." "$sc/ms/"
+                else
+                    echo "FAIL [bs_arcade_2b_play]: needs a profile: run bs_boot_title first or prepare ms/ in the bs_kr data" >&2
+                    exit 1
+                fi
+                # ~100 s song: title -> mode list -> music select (12) -> MainGame (25) -> Result (26); the anti-copy check runs at the start
+                run_route bs_arcade_2b_play 6900 "$sc" "trace_io"
+                log="$tmp/bs_arcade_2b_play.log"
+                for sc_id in 12 25 26; do
+                    grep -q "^scene: vb=[0-9]* [0-9]* -> $sc_id " "$log" || {
+                        echo "FAIL [bs_arcade_2b_play]: did not reach scene $sc_id" >&2
+                        grep "^scene:" "$log" >&2
+                        exit 1
+                    }
+                done
+                grep -q "io: ioctl raw read lba=[0-9]* sectors=1" "$log" || {
+                    echo "FAIL [bs_arcade_2b_play]: the anti-copy raw read did not run" >&2
+                    exit 1
+                }
+                echo "PASS [bs_arcade_2b_play]: title, music select, a full 4B song and the Result screen (anti-copy read ok)"
+            fi
+            abs_data="$ce_abs"; game="$ce_game"
+            ;;
         *)
-            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart)" >&2
+            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart bs_boot_title bs_arcade_2b_play)" >&2
             exit 2
             ;;
     esac
