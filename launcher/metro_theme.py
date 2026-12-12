@@ -2,8 +2,8 @@
 
 * **light**, in the language of the Clazziquai Edition: airy pastel stage, soft bokeh discs, halftone dots,
   rounded pills on a pearl-white stage, polished gold header and selection pill;
-* **dark**, in the language of the Black Square: black stage, thin tilted square outlines, a magenta glow,
-  hard diagonal cuts, a magenta selection bar.
+* **dark**, in the language of the Black Square: black stage, thin tilted square outlines, a ruby glow,
+  silver type, hard diagonal cuts, a ruby selection bar.
 
 Nothing here is taken from the games or the discs (no image, logo, font outline or colour table): only palettes and
 shapes written as numbers below, and the open fonts already in `third_party/` (Lato, Noto Sans CJK, SIL OFL).
@@ -42,9 +42,9 @@ LIGHT = Theme(
 )
 DARK = Theme(
     "dark",
-    text=(236, 238, 242), dim=(128, 132, 142), on_band=(255, 255, 255), accent=(255, 40, 170), accent2=(214, 92, 255),
-    ok=(120, 230, 130), err=(255, 96, 96), bar_bg=(28, 24, 30), bar_a=(255, 40, 170), bar_b=(176, 40, 230),
-    chip=(18, 18, 22), chip_edge=(96, 96, 106), shadow=True, slant=0.12, title_a=(236, 238, 242), title_b=(255, 40, 170),
+    text=(226, 228, 234), dim=(124, 126, 134), on_band=(255, 255, 255), accent=(236, 24, 92), accent2=(255, 112, 156),
+    ok=(120, 230, 130), err=(255, 96, 96), bar_bg=(28, 22, 24), bar_a=(226, 20, 86), bar_b=(255, 92, 146),
+    chip=(18, 18, 22), chip_edge=(96, 96, 106), shadow=True, slant=0.12, title_a=(214, 216, 224), title_b=(236, 24, 92),
 )
 GOLD = [(0, (140, 100, 6, 255)), (0.3, (236, 190, 36, 255)), (0.48, (255, 246, 196, 255)), (0.62, (230, 184, 28, 255)), (1, (124, 88, 4, 255))]
 THEMES = {"light": LIGHT, "dark": DARK}
@@ -197,16 +197,16 @@ def _bg_light(w: int, h: int) -> Image.Image:
 
 
 def _bg_dark(w: int, h: int) -> Image.Image:
-    img = vgradient(w, h, [(0, (14, 10, 14, 255)), (0.5, (5, 4, 6, 255)), (1, (0, 0, 0, 255))])
+    img = vgradient(w, h, [(0, (4, 2, 3, 255)), (1, (0, 0, 0, 255))])
     glow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    _disc(glow, w * 0.28, h * 0.30, 190, (255, 30, 160, 64), 70)
-    _disc(glow, w * 0.86, h * 0.84, 150, (180, 40, 230, 32), 60)
+    _disc(glow, w * 0.50, h * 0.22, 230, (230, 16, 80, 96), 90)   # ruby spotlight
+    _disc(glow, w * 0.86, h * 0.84, 150, (230, 16, 80, 24), 60)
     img.alpha_composite(glow)
     sq = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     d = ImageDraw.Draw(sq)
-    for cx, cy, half, ang, col in ((w * 0.30, h * 0.30, 190, 45, (255, 40, 170, 120)), (w * 0.30, h * 0.30, 128, 45, (255, 255, 255, 46)),
-                                   (w * 0.30, h * 0.30, 70, 45, (255, 40, 170, 150)), (w * 0.82, h * 0.78, 230, 30, (255, 255, 255, 30)),
-                                   (w * 0.82, h * 0.78, 150, 30, (180, 40, 230, 56)), (w * 1.02, h * 0.10, 120, 60, (255, 255, 255, 34))):
+    for cx, cy, half, ang, col in ((w * 0.30, h * 0.30, 190, 45, (236, 24, 92, 120)), (w * 0.30, h * 0.30, 128, 45, (255, 255, 255, 46)),
+                                   (w * 0.30, h * 0.30, 70, 45, (236, 24, 92, 150)), (w * 0.82, h * 0.78, 230, 30, (255, 255, 255, 30)),
+                                   (w * 0.82, h * 0.78, 150, 30, (236, 24, 92, 56)), (w * 1.02, h * 0.10, 120, 60, (255, 255, 255, 34))):
         a = math.radians(ang)
         pts = [(cx + half * math.cos(a + k * math.pi / 2), cy + half * math.sin(a + k * math.pi / 2)) for k in range(4)]
         d.polygon(pts, outline=col, width=2)
@@ -237,7 +237,7 @@ def render_header(theme: Theme, w: int = 420, h: int = 46) -> Image.Image:
     ImageDraw.Draw(mask).polygon([(0, 0), (w * 4, 0), (w * 4 - h * 3, h * 4), (0, h * 4)], fill=255)
     base.putalpha(mask.resize((w, h), Image.Resampling.LANCZOS))
     d = ImageDraw.Draw(base)
-    d.line([(0, h - 2), (w - h * 3 // 4, h - 2)], fill=(255, 40, 170, 255), width=3)
+    d.line([(0, h - 2), (w - h * 3 // 4, h - 2)], fill=(236, 24, 92, 255), width=3)
     d.line([(0, 0), (w, 0)], fill=(120, 120, 128, 180))
     return base
 
@@ -253,7 +253,7 @@ def render_band(theme: Theme, w: int = 600, h: int = 50) -> Image.Image:
     else:
         cut = h * s // 2
         md.polygon([(0, 0), (w * s, 0), (w * s - cut, h * s), (0, h * s)], fill=255)
-        body = hgradient(w * s, h * s, [(0, (100, 6, 62, 235)), (0.5, theme.bar_a + (255,)), (1, theme.bar_b + (255,))])
+        body = hgradient(w * s, h * s, [(0, (80, 4, 26, 235)), (0.5, theme.bar_a + (255,)), (1, theme.bar_b + (255,))])
     mask = mask.resize((w, h), Image.Resampling.LANCZOS)
     body = body.resize((w, h), Image.Resampling.LANCZOS)
     body.putalpha(ImageChops.multiply(body.getchannel("A"), mask))
