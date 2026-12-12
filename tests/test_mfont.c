@@ -1,4 +1,5 @@
 /* test_mfont.c -- the Noto subsets answer for Latin, Hangul, kana and level 1 kanji, proportionally, and say so for what they lack. */
+#undef NDEBUG          /* the asserts call mfont_metrics: a release build must keep them */
 #include "mfont.h"
 
 #include <assert.h>
