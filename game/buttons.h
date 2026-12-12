@@ -31,3 +31,6 @@ int metro_buttons_effective_style(void);
 
 /* String name of a button style ("auto", "playstation", "xbox", "steamdeck", "nintendo", "keyboard"). */
 const char *metro_buttons_style_name(int style);
+
+/* Label of the left (right = 0) or right shoulder pill in the current style ("L", "LB", "L1", ...), `out` of 4 bytes. */
+void metro_buttons_shoulder_label(int right, char out[4]);

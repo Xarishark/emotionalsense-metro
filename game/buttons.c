@@ -131,6 +131,13 @@ static psp_glyph_look resolve_pill_look(int style, int which) {
     return r;
 }
 
+/* The label of the left (right = 0) or right shoulder pill of the current style ("L", "LB", "L1", ...) for the host's widgets. */
+void metro_buttons_shoulder_label(int right, char out[4]) {
+    const psp_glyph_look l = resolve_pill_look(metro_buttons_effective_style(), 2 + (right ? 1 : 0));
+    memcpy(out, l.label, 4);
+    if (!out[0]) { out[0] = right ? 'R' : 'L'; out[1] = 0; }
+}
+
 void metro_buttons_init(void) {
     int n = (int)(sizeof k_glyph_rules / sizeof k_glyph_rules[0]);
     psp_render_set_glyph_rules(k_glyph_rules, n);

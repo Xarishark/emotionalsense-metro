@@ -16,7 +16,10 @@
 
 #include "edition.h"
 #include "speed.h"
+#include "buttons.h"
 #include "mfont.h"
+#include <math.h>
+#include <psprecomp/render.h>
 #include "overlay.h"
 
 #include <psprecomp/cpu.h>
@@ -216,7 +219,9 @@ static int apply_to_panel(uint32_t panel_override, int snap, float *out_target, 
     return 1;
 }
 
+static void hide_update(void);
 void metro_speed_tick(void) {
+    hide_update();
     if (!metro_speed_respect) return;
 
     uint32_t scene = psp_read32(METRO_SCENE_WORD);
@@ -401,30 +406,128 @@ void METRO_WRAP(METRO_FN_SELECT_SPEED_STEP)(void) {
     psp_log("speed: selection %s -> AV %d.%d (byte %u) vb=%llu\n", down ? "L" : "R", g_v / 10, g_v % 10, (unsigned)opt_idx_from_tenths(g_v), (unsigned long long)psp_display_vblanks());
 }
 
-static int box_visible(void) {
-    return g_inited && speed_active() && psp_read32(METRO_SCENE_WORD) == METRO_SCENE_SELECT_MUSIC;
+/* ---- The widgets the game draws with a speed of its own, redrawn by the host (Respect only) ----
+ * The selection's bar ("L -[3.0x]- R": the bar strip, the box frame and the digits, three textures) and the "SPEED x 2.0" digits of
+ * the play. psprecomp does not draw them (psp_render_set_hide_rules) and reports where they were this frame (psp_render_hide_seen,
+ * the real geometry and alpha, so the animation is followed to the pixel); the overlay draws the host's version there: the box
+ * with the tenths, the L / R pills labelled by the button style, the play's digits. Original keeps the game's own. */
+enum { HW_BAR, HW_FRAME, HW_SELDIG, HW_HUDDIG };
+static const psp_hide_rule k_hide[] = {
+    { METRO_SPEEDUI_BAR_KEY,    METRO_SPEEDUI_BAR_RECT },
+    { METRO_SPEEDUI_FRAME_KEY,  METRO_SPEEDUI_FRAME_RECT },
+    { METRO_SPEEDUI_SELDIG_KEY, METRO_SPEEDUI_SELDIG_RECT },
+    { METRO_SPEEDUI_HUDDIG_KEY, METRO_SPEEDUI_HUDDIG_RECT },
+};
+static int g_hide_on;
+
+static void hide_update(void) {
+    const int want = speed_active();
+    if (want == g_hide_on) return;
+    psp_render_set_hide_rules(k_hide, want ? (int)(sizeof k_hide / sizeof k_hide[0]) : 0);
+    g_hide_on = want;
 }
+
+static int seen(int i, int r[5]) { return g_hide_on && psp_render_hide_seen(i, r) > 0; }
 
 static uint64_t box_gen(void) {
-    return box_visible() ? (uint64_t)g_v + 1u : 0u;
+    if (!g_hide_on) return 0;
+    uint64_t h = 1469598103934665603ull;
+    int r[5];
+    for (int i = 0; i < 4; i++) {
+        const int n = seen(i, r);
+        h = (h ^ (uint64_t)n) * 1099511628211ull;
+        for (int k = 0; k < 5 && n; k++) h = (h ^ (uint64_t)(unsigned)r[k]) * 1099511628211ull;
+    }
+    h = (h ^ (uint64_t)(unsigned)(g_v + g_fever_boost) ^ ((uint64_t)(unsigned)metro_buttons_effective_style() << 16)) * 1099511628211ull;
+    return h | 1u;
 }
 
-static int box_draw(uint32_t *px, int w, int h) {
-    if (!box_visible()) return 0;
-    const float s = (float)w / 480.0f;
-    const int x0 = (int)(METRO_SPEED_BOX_X0 * s), x1 = (int)((METRO_SPEED_BOX_X1 + 1) * s);
-    const int y0 = (int)(METRO_SPEED_BOX_Y0 * s), y1 = (int)((METRO_SPEED_BOX_Y1 + 1) * s);
-    for (int y = y0; y < y1 && y < h; y++)
-        for (int x = x0; x < x1 && x < w; x++) {
-            const int edge = y < y0 + (int)s || y >= y1 - (int)s || x < x0 + (int)s || x >= x1 - (int)s;
-            px[(size_t)y * (size_t)w + (size_t)x] = edge ? 0xFFB4B4B4u : 0xFF000000u;   /* the game's own box has a light frame */
+/* 0xAABBGGRR pixel blend of rgb at coverage a (0..1) */
+static void blend_px(uint32_t *px, int w, int h, int x, int y, unsigned rgb, float a) {
+    if (x < 0 || y < 0 || x >= w || y >= h || a <= 0.0f) return;
+    uint32_t *d = &px[(size_t)y * (size_t)w + (size_t)x];
+    const unsigned r = rgb >> 16 & 255u, g = rgb >> 8 & 255u, b = rgb & 255u;
+    const unsigned dr = *d & 255u, dg = *d >> 8 & 255u, db = *d >> 16 & 255u, da = *d >> 24;
+    const float ia = 1.0f - a;
+    const unsigned oa = (unsigned)(a * 255.0f + da * ia);
+    *d = (unsigned)(r * a + dr * ia) | (unsigned)(g * a + dg * ia) << 8 | (unsigned)(b * a + db * ia) << 16 | (oa > 255u ? 255u : oa) << 24;
+}
+
+/* a rounded rectangle (units of the 480x272 frame scaled by s), solid `rgb` at alpha `a`; `ring` > 0 draws only that border width */
+static void rrect(uint32_t *px, int w, int h, float s, float x0, float y0, float x1, float y1, float rad, unsigned rgb, float a, float ring) {
+    for (int y = (int)(y0 * s); y < (int)(y1 * s) + 1; y++)
+        for (int x = (int)(x0 * s); x < (int)(x1 * s) + 1; x++) {
+            const float fx = ((float)x + 0.5f) / s, fy = ((float)y + 0.5f) / s;
+            if (fx < x0 || fx > x1 || fy < y0 || fy > y1) continue;
+            float dx = fx < x0 + rad ? x0 + rad - fx : fx > x1 - rad ? fx - (x1 - rad) : 0.0f;
+            float dy = fy < y0 + rad ? y0 + rad - fy : fy > y1 - rad ? fy - (y1 - rad) : 0.0f;
+            const float d = sqrtf(dx * dx + dy * dy) - rad;          /* < 0 inside the rounded shape */
+            if (d > 0.0f) continue;
+            const float edge = fminf(fminf(fx - x0, x1 - fx), fminf(fy - y0, y1 - fy));
+            if (ring > 0.0f && fmaxf(-d, edge < rad ? 0.0f : edge) > ring && edge > ring) continue;
+            blend_px(px, w, h, x, y, rgb, a);
         }
-    char t[8];
-    snprintf(t, sizeof t, "%d.%dx", g_v / 10, g_v % 10);
-    const float em = 12.5f * s;
-    const float tw = mfont_width(t, 1, em);
-    mfont_draw(px, w, h, t, 1, em, (float)(x0 + x1) * 0.5f - tw * 0.5f, 28.6f * s, 0xE8E8E8u, 1.0f);
-    return 1;
+}
+
+static void text_c(uint32_t *px, int w, int h, float s, const char *t, float em, float cx, float base, unsigned rgb, float a) {
+    mfont_draw(px, w, h, t, 1, em * s, cx * s - mfont_width(t, 1, em * s) * 0.5f, base * s, rgb, a);
+}
+
+/* a rectangle of frame units (x, y, w, h), solid; unit pixels stay square at any internal scale */
+static void fillu(uint32_t *px, int w, int h, float s, int x, int y, int cw, int ch, unsigned rgb, float a) {
+    for (int yy = (int)floorf(y * s + 0.5f); yy < (int)floorf((y + ch) * s + 0.5f); yy++)
+        for (int xx = (int)floorf(x * s + 0.5f); xx < (int)floorf((x + cw) * s + 0.5f); xx++) blend_px(px, w, h, xx, yy, rgb, a);
+}
+
+/* The measures are the game's own art, read from its textures: the bar strip is 128 x 16 (the line between the pills at rows 3..5
+ * from x 24 to 102, the L pill x 1..22 and the R pill x 104..125, 10 rows high, their outer top corner cut), the box frame sprite is
+ * 64 x 32 with the box at x 6..54, y 6..21 (a light frame, black inside). */
+static int box_draw(uint32_t *px, int w, int h) {
+    if (!g_hide_on) return 0;
+    const float s = (float)w / 480.0f;
+    int br[5], fr[5], hr[5], drew = 0;
+    if (seen(HW_BAR, br)) {
+        const float a = (float)br[4] / 255.0f;
+        const int x0 = br[0], y0 = br[1];
+        fillu(px, w, h, s, x0 + 24, y0 + 3, 79, 1, 0x484848, a);
+        fillu(px, w, h, s, x0 + 24, y0 + 4, 79, 1, 0x7C7C7C, a);
+        fillu(px, w, h, s, x0 + 24, y0 + 5, 79, 1, 0xC8C8C8, a);
+        char lab[2][4] = { "L", "R" };
+        metro_buttons_shoulder_label(0, lab[0]);
+        metro_buttons_shoulder_label(1, lab[1]);
+        for (int side = 0; side < 2; side++) {
+            for (int row = 0; row < 10; row++) {
+                const int cut = 9 - row;                            /* the outer end is cut diagonally toward the top */
+                if (side == 0) fillu(px, w, h, s, x0 + 1 + cut, y0 + row, 22 - cut, 1, 0x000000, a);
+                else fillu(px, w, h, s, x0 + 104, y0 + row, 22 - cut, 1, 0x000000, a);
+            }
+            const int cx = side == 0 ? x0 + 14 : x0 + 113;
+            const float em = strlen(lab[side]) > 1 ? 5.6f : 8.0f;
+            text_c(px, w, h, s, lab[side], em, (float)cx + 0.5f, (float)y0 + 7.6f, 0xF0F0F0, a);
+        }
+        drew = 1;
+    }
+    if (seen(HW_FRAME, fr)) {
+        const float a = (float)fr[4] / 255.0f;
+        const int bx = fr[0] + 6, by = fr[1] + 6;
+        fillu(px, w, h, s, bx, by, 49, 16, 0xB0B0B8, a);
+        fillu(px, w, h, s, bx + 1, by + 1, 47, 14, 0x000000, a);
+        char t[8];
+        snprintf(t, sizeof t, "%d.%dx", (g_v + g_fever_boost) / 10, (g_v + g_fever_boost) % 10);
+        text_c(px, w, h, s, t, 11.5f, (float)bx + 24.5f, (float)by + 12.2f, 0xEAEAEA, a);
+        drew = 1;
+    }
+    if (seen(HW_HUDDIG, hr)) {                                   /* the play's "SPEED x 2.0" digits */
+        const float a = (float)hr[4] / 255.0f;
+        if (getenv("EMOTIONALSENSE_METRO_TRACE_SPEEDUI")) psp_log("speedui: hud digits %d,%d..%d,%d a=%d\n", hr[0], hr[1], hr[2], hr[3], hr[4]);
+        char t[8];
+        snprintf(t, sizeof t, "%d.%d", (g_v + g_fever_boost) / 10, (g_v + g_fever_boost) % 10);
+        float em = 37.0f / mfont_width(t, 1, 1.0f);   /* the game's digits are 37 units wide, left edge 4 units inside the sprites' */
+        if (em > 33.0f) em = 33.0f;
+        text_c(px, w, h, s, t, em, (float)(hr[0] + 4) + 18.5f, (float)hr[3] - 3.0f, 0xF4F4F4, a);
+        drew = 1;
+    }
+    return drew;
 }
 
 void metro_speed_init(void) {

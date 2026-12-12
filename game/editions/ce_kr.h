@@ -50,10 +50,16 @@
 #define METRO_SCENE_SELECT_MUSIC       0x0Cu        /* FreeSelectMusic / Arcade song select */
 #define METRO_SCENE_NETWORK            0x0Du        /* Network / AdHoc */
 #define METRO_SCENE_CLUB_TOUR          0x10u        /* Club Tour map/menu */
-#define METRO_SPEED_BOX_X0 361 /* the selection's speed box ("3.0x") in 480x272 units, border included, widest of its animation */
-#define METRO_SPEED_BOX_Y0 16
-#define METRO_SPEED_BOX_X1 422
-#define METRO_SPEED_BOX_Y1 31
+/* The speed widgets the host redraws in Respect (speed.c): dump key and the region (x0, y0, x1, y1, PSP pixels) a draw must lie in.
+ * Bar strip (L - box - R), the box frame sprite, the digits inside it (selection); the "SPEED x" digits of the play. */
+#define METRO_SPEEDUI_BAR_KEY    0xb68b249335656c16ull
+#define METRO_SPEEDUI_BAR_RECT   300, 0, 480, 60
+#define METRO_SPEEDUI_FRAME_KEY  0x10f557f2a28b4107ull
+#define METRO_SPEEDUI_FRAME_RECT 330, 0, 480, 60
+#define METRO_SPEEDUI_SELDIG_KEY 0x49399157c3d80d37ull
+#define METRO_SPEEDUI_SELDIG_RECT 340, 8, 440, 36
+#define METRO_SPEEDUI_HUDDIG_KEY 0x2a4ae07ac401adeaull
+#define METRO_SPEEDUI_HUDDIG_RECT 300, 24, 900, 60
 #define METRO_SCENE_MAINGAME           0x19u        /* 25: active gameplay (MainGame) */
 
 /* The title scene (METRO_SCENE_TITLE) draws two things with one object: the logo with the CLUB TOUR / ARCADE carousel and
