@@ -26,7 +26,6 @@
  "prepare.failed": "La preparación falló: {error}",
  "main.play": "Jugar",
  "main.options": "Opciones",
- "main.theme": "Tema: {name}",
  "main.open_data": "Abrir la carpeta de datos",
  "main.other_disc": "Preparar otro disco",
  "main.quit": "Salir",

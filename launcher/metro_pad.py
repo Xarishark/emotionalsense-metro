@@ -3,12 +3,12 @@
 SDL2 is loaded with ctypes (no new dependency, no pip package) and only the
 game-controller API is used, with no video subsystem, so it never touches the
 Tk window. Polling is non-blocking: Pad.poll() returns the navigation keys
-("up", "down", "left", "right", "ok", "back") produced since the last call.
+("up", "down", "left", "right", "ok", "back", "tab_prev", "tab_next", "theme") produced since the last call.
 
 South (A) and east (B) follow the confirm setting, the same way the game's
 menus do: with circle confirming, east (B, the PSP circle) is OK and south (A,
 the cross) is Back; with cross confirming it is the other way round. The d-pad
-and the left stick move; Start is OK; direction keys repeat while held.
+and the left stick move; Start is OK; Y (north) swaps the theme; direction keys repeat while held.
 If SDL2 or a controller is missing, the pad is simply inactive.
 """
 
@@ -24,7 +24,7 @@ from typing import List, Optional
 
 INIT_GAMECONTROLLER = 0x2000
 # SDL_GameControllerButton
-BTN_A, BTN_B, BTN_START = 0, 1, 6
+BTN_A, BTN_B, BTN_Y, BTN_START = 0, 1, 3, 6
 BTN_LB, BTN_RB = 9, 10
 BTN_UP, BTN_DOWN, BTN_LEFT, BTN_RIGHT = 11, 12, 13, 14
 # SDL_GameControllerAxis
@@ -144,7 +144,7 @@ class Pad:
                              ("down", b(BTN_DOWN) or self._ax(d, "down", ly)),
                              ("left", b(BTN_LEFT) or self._ax(d, "left", -lx)),
                              ("right", b(BTN_RIGHT) or self._ax(d, "right", lx)),
-                             ("ok", ok or b(BTN_START)), ("back", back),
+                             ("ok", ok or b(BTN_START)), ("back", back), ("theme", b(BTN_Y)),
                              # LB/RB and LT/RT both switch the options tab
                              ("tab_prev", b(BTN_LB) or self._ax(d, "tab_prev", s.SDL_GameControllerGetAxis(g, AX_LT))),
                              ("tab_next", b(BTN_RB) or self._ax(d, "tab_next", s.SDL_GameControllerGetAxis(g, AX_RT)))):

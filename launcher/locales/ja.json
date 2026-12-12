@@ -26,7 +26,6 @@
  "prepare.failed": "準備に失敗しました：{error}",
  "main.play": "プレイ",
  "main.options": "オプション",
- "main.theme": "テーマ：{name}",
  "main.open_data": "データフォルダを開く",
  "main.other_disc": "別のディスクを準備する",
  "main.quit": "終了",

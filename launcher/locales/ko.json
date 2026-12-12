@@ -26,7 +26,6 @@
  "prepare.failed": "준비에 실패했습니다: {error}",
  "main.play": "플레이",
  "main.options": "옵션",
- "main.theme": "테마: {name}",
  "main.open_data": "데이터 폴더 열기",
  "main.other_disc": "다른 디스크 준비하기",
  "main.quit": "종료",

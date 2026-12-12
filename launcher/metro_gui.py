@@ -5,7 +5,7 @@ shown on the Canvas; Tk only supplies the window, the keyboard, the timer and th
 image, screenshots and tests need no display (`python3 -m launcher --shots DIR`).
 
 Screens: SETUP (choose the disc), LOADING (prepare), PLAY, OPTIONS, TEXTURES (the AI pack).
-Keyboard: arrows move / change, Enter = OK, Esc = back, Q/E or Ctrl+Tab = options tab, T = theme.
+Keyboard: arrows move / change, Enter = OK, Esc = back, Q/E or Ctrl+Tab = options tab, Tab = theme.
 Gamepad (metro_pad): d-pad / stick move, the south and east buttons are OK and Back per the "confirm" option, LB/RB or
 LT/RT switch the tab. Screen titles keep their English stylised names in every language; everything else is translated.
 """
@@ -235,7 +235,7 @@ class Ui:
             im = label(t("nav.move"))
             img.alpha_composite(im, (x + 28, y - 3))
             x += 28 + im.width + 26
-        img.alpha_composite(label(t("nav.theme") + "  T"), (x, y - 3))
+        img.alpha_composite(label(t("nav.theme") + "  Y  Tab"), (x, y - 3))
 
     def item_window(self, n, sel, y0, step):
         """(first row, rows drawn): the rows end above the footer; more than fit scroll with the selection."""
@@ -305,8 +305,7 @@ class Ui:
     def play_items(self) -> list:
         """(id, label) of the PLAY rows."""
         rows = [("play", t("main.play"))] if self.game_ready() else []
-        return rows + [("options", t("main.options")), ("theme", t("main.theme", name=self.theme_label(self.cfg["theme"]))),
-                       ("open_data", t("main.open_data")), ("other_disc", t("main.other_disc")), ("quit", t("main.quit"))]
+        return rows + [("options", t("main.options")), ("open_data", t("main.open_data")), ("other_disc", t("main.other_disc")), ("quit", t("main.quit"))]
 
     def theme_label(self, choice: str) -> str:
         return t("val." + choice) if choice != "system" else t("val.system") + " (" + t("val." + self.theme.name) + ")"
@@ -507,8 +506,6 @@ class Ui:
             cur = rows[self.sel[s]]
             if k in ("up", "down"):
                 self.sel[s] = (self.sel[s] + (1 if k == "down" else -1)) % len(rows)
-            elif cur == "theme" and k in ("left", "right", "ok"):
-                self.cycle("theme", -1 if k == "left" else 1)
             elif k == "ok":
                 self.message = ""
                 if cur == "play":
@@ -643,7 +640,7 @@ class App:
             self.root.bind(f"<{ks}>", lambda e, nm=nm: self.press(nm))
         for ks, nm in (("q", "tab_prev"), ("Q", "tab_prev"), ("e", "tab_next"), ("E", "tab_next"),
                        ("Control-Tab", "tab_next"), ("Control-Shift-Tab", "tab_prev"),
-                       ("Control-ISO_Left_Tab", "tab_prev"), ("t", "theme"), ("T", "theme")):
+                       ("Control-ISO_Left_Tab", "tab_prev"), ("Tab", "theme")):
             self.root.bind(f"<{ks}>", lambda e, nm=nm: self.press(nm))
         self.root.protocol("WM_DELETE_WINDOW", self.quit)
         import metro_pad
@@ -826,7 +823,7 @@ class App:
 def smoke(data: Path, steps: Optional[list] = None, show: bool = False) -> int:
     """Open the real window for a moment and press keys: proves the Tk path (PhotoImage, bindings, timer) works."""
     app = App(Ui(data))
-    seq = steps or ["Down", "t", "Up", "e", "q", "t", "Down", "Up"]   # nothing that opens a dialog or starts a build
+    seq = steps or ["Down", "Tab", "Up", "e", "q", "Tab", "Down", "Up"]   # nothing that opens a dialog or starts a build
 
     def press(i=0):
         if i < len(seq):
