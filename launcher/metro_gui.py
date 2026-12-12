@@ -869,6 +869,7 @@ def shots(out: Path, data: Path, langs=None, themes=("light", "dark")) -> list:
             screens += [("options", i) for i in range(len(OPTION_TABS))]
             for name, sub in screens:
                 ui.screen, ui.prev_img = name, None
+                ui.game_ready = lambda n=name: n == "play"      # the PLAY shot shows the Play row
                 if name == "texpack":
                     ui.tp_state, ui.progress = sub, 0.42
                 if name == "options":
