@@ -445,7 +445,7 @@ static void draw_title_extras(uint32_t *px, int w, int h) {
         text_at(px, w, h, post, 0, em, S, x, base + o, col, a);
     }
     char v[32];
-    snprintf(v, sizeof v, "v%s", EMOTIONALSENSE_METRO_VERSION);
+    snprintf(v, sizeof v, "%s", EMOTIONALSENSE_METRO_VERSION);
     const float vw = mfont_width(v, 0, em * S);
     const float vx = top ? x0 : (float)w - 6.0f * S - vw, vb = top ? 13.0f * S : base;
     for (int pass = 0; pass < 2; pass++) {
