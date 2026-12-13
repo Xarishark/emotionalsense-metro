@@ -27,7 +27,7 @@ Observação visual (Rodada 3 → corrigida na Rodada 5): na Rodada 3, as bordas
 ## 2. Save (`SD.BIN`) e anti-cópia UMD (`0x000DAE30`)
 
 ### 2.1 Criação, gravação e recarga de `SD.BIN`
-- Em um `ms/` temporário vazio (`~/.cache/metro-study/ce_kr_r3/data/ms/`), a rota de primeiro boot (`language` → `ENGLISH` → `inputProfile` → `DJ.A` → `END` → `YES` → `YES` → `OK`) aciona `sceUtilitySavedataInitStart(mode=1)` e grava `SD.BIN` (**12.080 bytes**) em `<ms>/PSP/SAVEDATA/ULKS46190<>/SD.BIN` (`saveName` passado pelo jogo é `"<>"`; no Windows, `psp_io_escape_name` escapa `<` e `>`).
+- Em um `ms/` temporário vazio (`~/.cache/metro-study/ce_kr_r3/data/ms/`), a rota de primeiro boot (`language` → `ENGLISH` → `inputProfile` → `DJ.A` → `END` → `YES` → `YES` → `OK`) aciona `sceUtilitySavedataInitStart(mode=1)` e grava `SD.BIN` (**12.080 bytes**) em `<ms>/PSP/SAVEDATA/ULKS46190/SD.BIN`. O jogo passa `saveName` `"<>"`, que o firmware e o PPSSPP tratam como vazio. A pasta é só o ID do jogo, igual no Linux, no Windows e num PSP. Builds anteriores gravavam em `ULKS46190<>`; essa pasta é renomeada uma vez, se a nova ainda não existir.
 - Na segunda execução, `sceUtilitySavedataInitStart(mode=0, ra=0x00003C40)` no `vblank=134` carrega os 12.080 bytes sem erro: o jogo pula a seleção de idioma e a criação de perfil, preserva o idioma `ENGLISH` e o perfil `DJ.A`, e vai direto à tela de título.
 
 ### 2.2 Anti-cópia UMD (`0x000DAE30` / `0x000DAF4C`) no CE-KR `1.04`
