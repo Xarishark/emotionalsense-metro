@@ -383,8 +383,6 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     uint64_t title_vb = 0;
     if (shell) shell->start_s = host_monotonic_seconds();
     host_stdio_init();
-    /* The shell keeps the process: no signal handlers, tee threads or watchdog that outlive the unloaded game (crash.c). */
-    if (shell) host_setenv_if_unset("EMOTIONALSENSE_METRO_CRASH", "0");
     bridge_psprecomp_env();
     setvbuf(stdout, NULL, _IOLBF, 0);
 
@@ -762,6 +760,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     psp_ge_dump_stats(psp_log_stream());
     psp_hle_dump_counts(psp_log_stream(), 60);
     es_crash_flush();
+    if (shell) es_crash_shutdown();
     if (!shell) {
         host_exit_now(metro_dialog_exit_code());
         return 0;

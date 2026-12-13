@@ -354,7 +354,11 @@ static void notice(const char *path) {
 
 static void wait_tee(void);
 
+#ifndef _WIN32
+typedef struct { int rd, saved; int is_err; pthread_t th; int started; } tee_t;
+#else
 typedef struct { int rd, saved; int is_err; } tee_t;
+#endif
 static tee_t g_tee[2];
 
 static void log_line(const char *s, size_t n) {
@@ -441,9 +445,8 @@ static void tee_start(int fd, int idx) {
     if (th) CloseHandle(th);
     else return;
 #else
-    pthread_t th;
-    if (pthread_create(&th, NULL, tee_thread, &g_tee[idx]) != 0) return;
-    pthread_detach(th);
+    if (pthread_create(&g_tee[idx].th, NULL, tee_thread, &g_tee[idx]) != 0) return;
+    g_tee[idx].started = 1;
 #endif
     g_tee_on = 1;
 }
@@ -565,6 +568,25 @@ static void guest_miss(uint32_t addr) {
 }
 
 static int g_hang_s = 20;
+#ifndef _WIN32
+static pthread_mutex_t g_wd_mu = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_wd_cv = PTHREAD_COND_INITIALIZER;
+static int g_wd_stop, g_wd_on;
+static pthread_t g_wd_th;
+/* The watchdog's one-second sleep, cut short by es_crash_shutdown. Returns 1 when it must end. */
+static int wd_sleep(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_REALTIME, &t);
+    t.tv_sec += 1;
+    pthread_mutex_lock(&g_wd_mu);
+    while (!g_wd_stop && pthread_cond_timedwait(&g_wd_cv, &g_wd_mu, &t) == 0) {}
+    int stop = g_wd_stop;
+    pthread_mutex_unlock(&g_wd_mu);
+    return stop;
+}
+#else
+static int wd_sleep(void) { sleep_ms(1000); return 0; }
+#endif
 static int g_test_hang;
 
 #ifdef _WIN32
@@ -577,7 +599,7 @@ static void *watchdog(void *arg)
     uint64_t last = psp_display_vblanks();
     int still = 0, reported = 0;
     for (;;) {
-        sleep_ms(1000);
+        if (wd_sleep()) break;
         uint64_t now = psp_display_vblanks();
         if (now != last) { last = now; still = 0; reported = 0; continue; }
         if (++still >= g_hang_s && !reported && !g_busy) {
@@ -657,8 +679,7 @@ void es_crash_init(const char *data) {
     sigemptyset(&sa.sa_mask);
     int sigs[] = { SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT };
     for (unsigned i = 0; i < sizeof sigs / sizeof sigs[0]; i++) sigaction(sigs[i], &sa, NULL);
-    pthread_t wt;
-    if (pthread_create(&wt, NULL, watchdog, NULL) == 0) pthread_detach(wt);
+    g_wd_on = pthread_create(&g_wd_th, NULL, watchdog, NULL) == 0;
 #endif
 }
 
@@ -677,4 +698,41 @@ void es_crash_tick(void) {
     else if (m == 2) abort();
     else if (m == 3) psp_call_from_host(0x0DEAD000u);
     else for (;;) sleep_ms(1000);
+}
+
+/* Library mode: the game is about to be unloaded, so nothing of this file may outlive it (handlers, hooks, threads, redirected fds). */
+void es_crash_shutdown(void) {
+#ifndef _WIN32
+    if (g_wd_on) {
+        pthread_mutex_lock(&g_wd_mu);
+        g_wd_stop = 1;
+        pthread_cond_signal(&g_wd_cv);
+        pthread_mutex_unlock(&g_wd_mu);
+        pthread_join(g_wd_th, NULL);
+        g_wd_on = 0;
+    }
+    if (!g_tee_on && !psp_hle_trace_hook) return;
+    struct sigaction dfl;
+    memset(&dfl, 0, sizeof dfl);
+    dfl.sa_handler = SIG_DFL;
+    sigemptyset(&dfl.sa_mask);
+    int sigs[] = { SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT };
+    for (unsigned i = 0; i < sizeof sigs / sizeof sigs[0]; i++) sigaction(sigs[i], &dfl, NULL);
+    stack_t ss = { .ss_flags = SS_DISABLE };
+    sigaltstack(&ss, NULL);
+    psp_log_set_line_hook(NULL);
+    psp_hle_trace_hook = NULL;
+    psp_set_miss_handler(NULL);
+    wait_tee();
+    fflush(NULL);
+    for (int i = 0; i < 2; i++) {
+        if (!g_tee[i].started) continue;
+        dup2(g_tee[i].saved, g_tee[i].is_err ? 2 : 1);   /* drops the pipe's write end: the tee thread sees EOF */
+        pthread_join(g_tee[i].th, NULL);
+        close(g_tee[i].rd);
+        close(g_tee[i].saved);
+        g_tee[i].started = 0;
+    }
+    g_tee_on = 0;
+#endif
 }
