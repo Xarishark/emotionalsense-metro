@@ -20,6 +20,7 @@ extern int metro_switch_enabled;
 int metro_switch_request(void);
 /* The shell asks for the opening to be skipped: START is pulsed until the title scene shows, with a deadline (about 15 s of vblanks). */
 extern int metro_skip_opening;
+int metro_skip_active(void);   /* skipping and the title not yet shown: the frame is black and the movie sound off */
 extern unsigned long long metro_mpeg_frames;
 
 #define METRO_EXIT_OPEN_LAUNCHER 75     /* = launcher/metro_config.py GAME_EXIT_OPEN_LAUNCHER */

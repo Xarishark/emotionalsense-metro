@@ -13,6 +13,8 @@
 #include "dialog.h"
 
 int metro_switch_enabled, metro_skip_opening;
+static volatile int g_skip_done;
+int metro_skip_active(void) { return metro_skip_opening && !g_skip_done; }
 static volatile int g_switch_req;
 int metro_switch_request(void) { return g_switch_req; }
 
@@ -162,7 +164,7 @@ static uint32_t dialog_filter(uint32_t btns) {
     const int dir = (int)(btns & (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT)), nd = dir & ~prev_dir;
     const int sel = (btns & PAD_SELECT) != 0, cf = (btns & PAD_CONFIRM) != 0 && !prev_confirm;
     if (metro_skip_opening) {   /* START, two vblanks in ten, until the title scene shows: the logos and the movie end at once */
-        static int done;
+        int done = g_skip_done;
         const uint64_t vb = psp_display_vblanks();
         if (!done && psp_read32(METRO_SCENE_WORD) == METRO_SCENE_TITLE) {
             done = 1;
@@ -171,6 +173,7 @@ static uint32_t dialog_filter(uint32_t btns) {
             done = 1;
             psp_log("skip: gave up at vblank %llu, no title\n", (unsigned long long)vb);
         } else if (!done && vb >= 6 && vb % 10 < 2) btns |= 0x0008u;
+        g_skip_done = done;
     }
 
     if (atomic_load(&g_opt_open)) {       /* the options: the game sees nothing */
@@ -503,6 +506,7 @@ static void draw_switch_hint(uint32_t *px, int w, int h) {
 }
 
 static int dialog_overlay(uint32_t *px, int w, int h) {
+    if (metro_skip_active()) { memset(px, 0, (size_t)w * (size_t)h * 4u); return 1; }   /* the opening is never seen: black until the title */
     if (atomic_load(&g_opt_open)) { draw_options(px, w, h); return 1; }
     if (atomic_load(&g_open)) { draw_yesno(px, w, h); return 1; }
     if (atomic_load(&g_on_title)) { draw_title_extras(px, w, h); if (metro_switch_enabled) draw_switch_hint(px, w, h); return 1; }
@@ -512,6 +516,7 @@ static int dialog_overlay(uint32_t *px, int w, int h) {
 /* a number that changes with everything the drawing reads (psp_window_set_overlay_gen); 0 while there is nothing to draw */
 static uint64_t mix(uint64_t h, uint64_t v) { return (h ^ v) * 1099511628211ull; }
 static uint64_t dialog_gen(void) {
+    if (metro_skip_active()) return 0x5C1F5C1Full;
     const int opt = atomic_load(&g_opt_open), open = atomic_load(&g_open), title = atomic_load(&g_on_title);
     if (!opt && !open && !title) return 0;
     uint64_t h = mix(14695981039346656037ull, (uint64_t)opt | (uint64_t)open << 1 | (uint64_t)title << 2);

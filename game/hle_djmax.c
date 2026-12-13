@@ -14,6 +14,7 @@
 #include <psprecomp/render.h>
 #include "edition.h"
 #include "at3_dec.h"
+#include "dialog.h"
 #include "avc_dec.h"
 #include "mfont.h"
 
@@ -1499,6 +1500,7 @@ static void hle_MpegAtracDecode(void) {
         if (!g_mpeg_at3) g_mpeg_at3 = at3_open(1, 2, 44100, (int)AT3_BLOCK, NULL, 0);
         n = at3_decode(g_mpeg_at3, g_afr + AT3_AU_HDR, (int)AT3_BLOCK, dst, 2048);
         g_afr_valid = 0;
+        if (metro_skip_active()) memset(dst, 0, 2048 * 2 * sizeof(int16_t));
     }
     if (dst && n < 2048) memset(dst + (size_t)n * 2, 0, (size_t)(2048 - n) * 4);
     if (dst) psp_mem_note_write(out_buf, 8192);
