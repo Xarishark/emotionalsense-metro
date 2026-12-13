@@ -82,3 +82,13 @@ Vazamentos achados e fechados no caminho (cada ciclo crescia 14 MB de RSS, 3 thr
 do alto FPS e do overlay (`xf_init`), tabela de funções, cópias de quadro, anéis de áudio, FIFO do vídeo, ATRAC abertos, arquivos e
 diretórios do guest, `/dev/null` do log e três threads de fatia do FFmpeg no decodificador de vídeo. Achados com
 `LD_PRELOAD=libc_malloc_debug.so.0 MALLOC_TRACE=<arq>` mais `mtrace()` no shell.
+
+## Abertura pulada e indicador (continuação da rodada 37)
+
+- O destino de uma troca (`skip_opening` em `shell_api.h`) recebe START por dois vblanks a cada dez, a partir do vblank 6, **até a cena do título**
+  (`dialog.c`, filtro do pad), com prazo no vblank 900 (log `skip:`). Vale nas duas direções. Nenhum START cego num vblank fixo.
+  Chega ao título em cerca de 0,77 s; **7 a 9 quadros do vídeo** ainda são convertidos antes do START valer (o filme começa em torno do vblank 1;
+  pulsar mais cedo, em 2, subiu para 10-11 quadros e atrasou o título). O CE não tem telas extras antes do título nas medições.
+- Com a troca ligada o título mostra no canto superior direito `[R1] Black Square` (CE) ou `[L1] Clazziquai Edition` (BS); o símbolo segue `--buttons`
+  (L1/R1, LB/RB, L/R); branco com sombra no BS, escuro com halo no CE.
+- `--auto-switch 5` final: troca inteira 821 / 829 / 849 ms (mín/média/máx), desligar 42-62 ms, jogo novo até o título 756-793 ms.
