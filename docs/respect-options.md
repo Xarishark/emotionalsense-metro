@@ -42,3 +42,7 @@ emotionalsense-metro --data <data> --speed respect --fever respect --score respe
 EMOTIONALSENSE_METRO_TRACE_RESPECT=1 EMOTIONALSENSE_METRO_LOG=1 ...   # traça velocidade/Fever/pontos no log
 ```
 Fórmulas puras testadas em `tests/test_respect_calc.c` (`ctest`).
+
+## Black Square (Round 33)
+Speed (L/R in the song, L/R in the selection, AV 0,1), Fever (Auto Fever + no speed-up) and the 1M score with New Record work on the BS with its own table (`game/editions/bs_kr.h`, section "Respect"). How each address was found is in [bringup-bs.md](bringup-bs.md) §7. Differences from the CE that the code now knows: the Panel writes only `Panel+0x1B44` lanes (5 in 4B) of the 11-lane arrays, so the host does too (`METRO_PANEL_OFF_LANES`); the BS has a second Fever restore site (`METRO_RA_FEVER_SPEED_BREAK2`); `Fever + 0x16` (no speed-up) is 1 from the start in the BS. `metro_scores.json` is per edition because the BS data folder is `<data>/editions/bs_kr`. Measured: AV 1.5 at 120 BPM (before the chart BPM is read) and at 150 BPM gives `tgt` 1.25 and 1.0; L/R change it by 0.1; a whole SuperSonic played from its own chart scores 962212 (sum 64372, 669 judged units) with `score: respect result ... saved=1`.
+**Not observed in the BS:** a Fever activation (the gauge never filled in the scripted runs), so the four `Panel::SetSpeedIndex` return addresses of Fever were matched by the shape of their call sites, not seen firing.

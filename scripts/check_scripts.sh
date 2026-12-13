@@ -11,7 +11,7 @@
 #
 # Optional env vars:
 #   METRO_GAME         path to emotionalsense-metro binary (default: <data>/game/emotionalsense-metro)
-#   METRO_CHECK_BS_DATA  prepared bs_kr directory (<data>/editions/bs_kr): enables bs_boot_title and bs_arcade_2b_play
+#   METRO_CHECK_BS_DATA  prepared bs_kr directory (<data>/editions/bs_kr): enables the bs_* routes
 #                      (METRO_BS_GAME: its binary, default <dir>/game/emotionalsense-metro). With it set and no route
 #                      given the two run after the CE routes.
 #   METRO_RENDERER     null (default, fast headless) | vulkan | software
@@ -110,6 +110,7 @@ run_route() {
     extra_trace="$4"
     log="$tmp/$name.log"
     script_file="$routes_dir/${5:-$name}.script"
+    case "${5:-}" in /*) script_file="$5" ;; esac
 
     if [ ! -f "$script_file" ]; then
         echo "error: missing route script $script_file" >&2
@@ -144,7 +145,7 @@ if [ "$#" -gt 0 ]; then
     routes="$*"
 else
     routes="boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart"
-    [ -n "$bs_data" ] && routes="$routes bs_boot_title bs_arcade_2b_play bs_shared_ms"
+    [ -n "$bs_data" ] && routes="$routes bs_boot_title bs_arcade_2b_play bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic"
 fi
 
 # Keep the SD.BIN produced by boot_title so subsequent routes test save reload
@@ -500,8 +501,69 @@ for r in $routes; do
                     echo "FAIL [bs_arcade_2b_play]: the anti-copy raw read did not run" >&2
                     exit 1
                 }
+                ! grep -q '^tribute:' "$log" || { echo "FAIL [bs_arcade_2b_play]: the tribute fired on another song" >&2; exit 1; }
                 echo "PASS [bs_arcade_2b_play]: title, music select, a full 4B song and the Result screen (anti-copy read ok)"
             fi
+            abs_data="$ce_abs"; game="$ce_game"
+            ;;
+        bs_exit_dialog|bs_options_dialog|bs_audio_offset|bs_supersonic)
+            [ -n "$bs_data" ] || { echo "error: route $r needs METRO_CHECK_BS_DATA (a prepared bs_kr directory)" >&2; exit 2; }
+            ce_abs="$abs_data"; ce_game="$game"; abs_data="$bs_abs"; game="$bs_game"
+            sc="$tmp/sc_$r"
+            mk_scratch "$sc"
+            if [ -d "$tmp/saved_bs_ms/PSP/SAVEDATA" ]; then cp -a "$tmp/saved_bs_ms/." "$sc/ms/"
+            elif [ -d "$abs_data/ms/PSP/SAVEDATA" ]; then cp -a "$abs_data/ms/." "$sc/ms/"
+            else echo "FAIL [$r]: needs a profile: run bs_boot_title first or prepare ms/ in the bs_kr data" >&2; exit 1; fi
+            case "$r" in
+            bs_exit_dialog)
+                # the options box and the quit box work on the title scene of the Black Square as in the CE (same routes)
+                run_route bs_exit_dialog 800 "$sc" "" exit_dialog
+                grep -q '^exit: yes, closing the game$' "$tmp/bs_exit_dialog.log" || { echo "FAIL [bs_exit_dialog]: the game did not close by itself" >&2; exit 1; }
+                echo "PASS [bs_exit_dialog]: Black Square title -> quit box -> exit code 0"
+                ;;
+            bs_options_dialog)
+                run_route bs_options_dialog 1100 "$sc" "" options_dialog
+                for kv in 'speed": "respect' 'score": "respect' 'buttons": "xbox' 'audio_buf": "low'; do
+                    grep -q "\"$kv\"" "$sc/launcher.json" || { echo "FAIL [bs_options_dialog]: launcher.json lacks $kv" >&2; exit 1; }
+                done
+                grep -q '^options: speed = respect (live, saved)' "$tmp/bs_options_dialog.log" && grep -q '^exit: yes, closing the game$' "$tmp/bs_options_dialog.log" || { echo "FAIL [bs_options_dialog]: the live change was not applied, or the game did not close" >&2; exit 1; }
+                echo "PASS [bs_options_dialog]: options changed in the Black Square, launcher.json updated, exit code 0"
+                ;;
+            bs_audio_offset)
+                # ScorePlayer tick (MainGame + 0x2E7B8 + 0x256C) at vblank 720 of the same song, offset 0 and 200 ms: 200 ms is 0.48 ticks/ms * 200 = 96 ticks at 150 BPM
+                export EMOTIONALSENSE_METRO_PEEK='*1403D8+2E7B8+256C'
+                opt_args="--audio-offset 0"; run_route bs_audio_offset0 760 "$sc" "" bs_supersonic_select
+                opt_args="--audio-offset 200"; run_route bs_audio_offset200 760 "$sc" "" bs_supersonic_select
+                opt_args=""; unset EMOTIONALSENSE_METRO_PEEK
+                t0=$(sed -n 's/^peek: vb=750 .*=\([0-9A-F]*\)$/\1/p' "$tmp/bs_audio_offset0.log")
+                t1=$(sed -n 's/^peek: vb=750 .*=\([0-9A-F]*\)$/\1/p' "$tmp/bs_audio_offset200.log")
+                [ -n "$t0" ] && [ -n "$t1" ] || { echo "FAIL [bs_audio_offset]: no tick read at vblank 750" >&2; exit 1; }
+                diff=$((0x$t0 - 0x$t1))   # SuperSonic, 156 BPM: 0.4992 ticks/ms * 200 ms = 99.8 ticks
+                [ "$diff" -ge 94 ] && [ "$diff" -le 106 ] || { echo "FAIL [bs_audio_offset]: tick $t0 without, $t1 with 200 ms: difference $diff, expected ~100" >&2; exit 1; }
+                echo "PASS [bs_audio_offset]: --audio-offset 200 delays the score by $diff ticks (expected 99.8 at 156 BPM = 200 ms)"
+                ;;
+            bs_supersonic)
+                # a whole SuperSonic (4B): the chart is read from the running game and played (gen_bs_hits.py, nothing stored), with Respect speed and score:
+                # the Panamaman tribute (UI fade, held end, text), the Result screen and the Respect score; unlock-all applies
+                export EMOTIONALSENSE_METRO_MEMDUMP="80036A8:38000:845:$tmp/bs_mg.bin"
+                run_route bs_supersonic_dump 850 "$sc" "" bs_supersonic_select
+                unset EMOTIONALSENSE_METRO_MEMDUMP
+                [ -s "$tmp/bs_mg.bin" ] || { echo "FAIL [bs_supersonic]: no MainGame dump" >&2; exit 1; }
+                svb=$(sed -n 's/^scene: vb=\([0-9]*\) [0-9]* -> 25 (app 0x080036A8)$/\1/p' "$tmp/bs_supersonic_dump.log" | head -n 1)
+                [ -n "$svb" ] || { echo "FAIL [bs_supersonic]: the song did not start (scene 25 at 0x080036A8)" >&2; exit 1; }
+                python3 "$routes_dir/gen_bs_hits.py" "$tmp/bs_mg.bin" "$svb" "$routes_dir/bs_supersonic_select.script" > "$tmp/bs_hits.script"
+                opt_args="--speed respect --score respect"
+                run_route bs_supersonic 7500 "$sc" "" "$tmp/bs_hits.script"
+                opt_args=""
+                log="$tmp/bs_supersonic.log"
+                for pat in 'unlock: applied' 'speed: song start AV' 'tribute: UI fade started (fixed tick)' 'tribute: stage ended, holding' 'tribute: hold over' '^scene: vb=[0-9]* 25 -> 26 '; do
+                    grep -q -- "$pat" "$log" || { echo "FAIL [bs_supersonic]: missing '$pat'" >&2; grep "^tribute:\|^scene:\|^score:" "$log" >&2; exit 1; }
+                done
+                sc_line=$(grep '^score: respect result ' "$log" | tail -n 1)
+                [ -n "$sc_line" ] || { echo "FAIL [bs_supersonic]: no Respect result score" >&2; exit 1; }
+                echo "PASS [bs_supersonic]: whole SuperSonic: tribute fade, held end, text, Result; $sc_line"
+                ;;
+            esac
             abs_data="$ce_abs"; game="$ce_game"
             ;;
         bs_shared_ms)
@@ -526,7 +588,7 @@ for r in $routes; do
             abs_data="$ce_abs"; game="$ce_game"
             ;;
         *)
-            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart bs_boot_title bs_arcade_2b_play bs_shared_ms)" >&2
+            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart bs_boot_title bs_arcade_2b_play bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic)" >&2
             exit 2
             ;;
     esac

@@ -120,3 +120,6 @@ whole answer 0 (the window then calls the overlay every frame).
 - `scripts/routes/options_restart.script` (with `EMOTIONALSENSE_LAUNCHER_BACK=1`): "Restart the game" exits with 76.
 - `EMOTIONALSENSE_SHOT_OVERLAY=1` makes the captures carry the overlay.
 - Launcher: `launcher/tests/test_config_cli.py` (`TestRunGame`).
+
+## Black Square (Round 33)
+The title scene object of the BS has the same device (vtable `0x00143B1C`, byte `+0xEF`, in `bs_kr.h` since Round 30), so `METRO_HAS_DIALOG` is on and the box needs nothing else. Route `bs_exit_dialog` (quit box: cancel opens it, CIRCLE closes it, YES exits with code 0) and `bs_options_dialog` (four options in three tabs, `launcher.json` updated) are the CE routes run on the BS data. The `buttons` row is still shown in the BS box although `buttons` is compiled out there (Round 34); it saves its value and has no effect.

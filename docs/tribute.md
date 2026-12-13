@@ -38,3 +38,7 @@ A pause during the tribute stands still: the tribute clock only advances while t
 | `IsFinished` / its call in the update (not used) | `0x0005DF78` / return `0x000416BC` |
 | Scene step / black alpha / request byte / next scene | `0x00017FD4` / `0x001342D0` / `0x001342CC` / `0x00134244` |
 | Stage end (result scene `0x1A`) | `0x00041904` |
+
+## Black Square (Round 33)
+Supersonic is in the BS 4B list (song byte 27; the CE has it as 28, 5B only). Its 4B chart: 156 BPM, last note at tick 51168 (102.5 s), score end at tick 52992. `METRO_TRIBUTE_FADE_TICK` is 51363 (the CE's 195 ticks after the last note). The Panel fade is the game's own, at `Panel + 0x3679` / `+0x367C` (event `0xF1` at `0x00077C68`; the CE has `+0x3665` / `+0x3668`), which takes the alpha down 8 per frame here (CE 5). Scene manager: step `0x0002CCB0`, request byte `0x00140464`, black alpha `0x00140468`, next scene `0x001403DC`. Table in `bs_kr.h` ("Supersonic tribute").
+Measured with the route `bs_supersonic` (the chart is read from the running game and played, `scripts/routes/gen_bs_hits.py`, nothing stored): `tribute: UI fade started (fixed tick) vb=6857` (tick 51363 at 689 + 51363/8.328), `stage ended, holding 5200 ms vb=7051` (tick 52992), `hold over vb=7363`, the Result scene at vb 7366, then the normal Result. Captures (Vulkan, in `~/.cache/metro-study/r33/`, not in the repository): the interface fading, the black held, the two lines of text fading in and out. In Honeymoon (`bs_arcade_2b_play`) there is no `tribute:` line.

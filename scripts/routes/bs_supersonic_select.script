@@ -1,0 +1,12 @@
+# Route: bs_supersonic_select (BS-KR, existing SD.BIN -> title -> RIGHT, START -> mode list (4B) -> music select: UP twice from the first song
+# reaches SuperSonic (a new profile with unlock-all) -> CIRCLE starts it). bs_supersonic then reads the chart from the running game
+# (gen_bs_hits.py) and plays it. Button masks (PSP): 0008=START, 0010=UP, 0020=RIGHT, 2000=CIRCLE
+
+120:0008:6
+160:2000:6
+360:0020:6
+440:0008:6
+480:2000:6
+560:0010:6
+590:0010:6
+650:2000:6

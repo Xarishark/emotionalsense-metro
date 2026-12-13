@@ -153,7 +153,7 @@ class TestEditions(unittest.TestCase):
                 ui.change(key, 1, host)
             self.assertEqual(ui.cfg, before)
             self.assertEqual((ui.screen, host.calls), ("play", []))                 # no texture screen, nothing started
-            self.assertTrue(ui.unavailable("speed") and ui.unavailable("buttons") and not ui.unavailable("renderer"))
+            self.assertTrue(ui.unavailable("tex_pack") and ui.unavailable("buttons") and not ui.unavailable("speed") and not ui.unavailable("renderer"))
             ui.compose()                                                           # draws with the hint
             for code in metro_i18n.LANGS:
                 self.assertIn("{name}", metro_i18n.load(code)["hint.unavailable"])

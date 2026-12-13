@@ -56,5 +56,20 @@ Cópia de `ULKS46189DAT` ("BS bug Fix", `DATA.TPA` de 346.672.980 B, mesmo taman
 
 **`ms0:` comum (Rodada 31):** o launcher passa `--ms <data>/ms` ao BS, o mesmo do CE (antes eram dois: `<data>/ms` e `<data>/editions/bs_kr/ms`). `ULKS46189DAT`, `ULKS46189LINK` e o `SD.BIN` do BS ficam ao lado de `ULKS46190*`. A rota `bs_shared_ms` do `check_scripts.sh` prova a escrita em `ULKS46189*` na pasta comum e que os saves do CE não mudam. O que já estava em `editions/bs_kr/ms` é movido na primeira execução (sem sobrescrever). O Link Disc continua sem teste.
 
+## 7. Resources of the host (Round 33)
+Each resource was turned on only when its test passed (`game/editions/bs_kr.h`). Method: pair the CE function with the BS one (`scripts/study/s3_match.py`, then `cmp` of the disassembly: identical code with moved offsets shows the new offset), confirm in a running 4B song (host dev traces `EMOTIONALSENSE_METRO_PEEK`, `_MEMDUMP`, `_POKE`, `EMOTIONALSENSE_DRAW_TRACE`).
+
+| Resource | State | Notes |
+|---|---|---|
+| `DIALOG` | on | Only the title object (already measured). Routes `bs_exit_dialog`, `bs_options_dialog`. |
+| `AUDIO_OFFSET` | on | `ScorePlayer::Start` `0x000770FC`, "started" at `ScorePlayer + 9604`. 200 ms = 100 ticks at 156 BPM (route `bs_audio_offset`). |
+| `UNLOCK` | on | Profile `0x001A9BC0`; 51 songs (918 entries), first mode slot unused, probe entry = song 1 mode 1 chart 0. Items: one contiguous run from `0x001AC1D8` (261 entries): the split chars/movies/images was **not** measured (movies/images counts 0). Measured on a copy of the profile: 788 song entries and 239 items unlocked, the only bytes that changed are the low bits of the song words and the first word of each item; the song select goes from 9 to 16 songs and shows RD/HD; the save's records are untouched. |
+| `RESPECT` | on | Speed, Fever, score, New Record; table in the header. Select step `0x000CCC18`, L/R `0x0006ECFC`/`0x0006ABC8`, Panel `+0x30D54` (fields CE+0x24), Judge `+0x343F8` (fields CE+0x3C), Fever `+0x348C0` (flags `0x195..0x197`), result code identical to the CE. Texture keys of the speed widgets found with `EMOTIONALSENSE_DRAW_TRACE`. Fever activation not observed (see respect-options.md). |
+| `HFPS_MOTION` | on | `K = 48`, `line_y = 202`. Partial measurement (high-fps.md). |
+| `TRIBUTE` | on | SuperSonic song 27, fade tick 51363; whole route measured (tribute.md). |
+| `TEXFIX`, `BUTTONS`, `TEXQUEUE` | off | Round 34 (visual). `TEXQUEUE` needs the texture pack to be measurable, so it was not turned on. |
+
+Routes added to `scripts/check_scripts.sh` (with `METRO_CHECK_BS_DATA`): `bs_exit_dialog`, `bs_options_dialog`, `bs_audio_offset`, `bs_supersonic` (a whole SuperSonic with Respect speed and score, the tribute, the Result).
+
 ## 6. Pendências
-- Veredito da anti-cópia não lido diretamente; Club Tour, 2B/5B/6B e o resultado em detalhe do BS; habilitar no BS os recursos do host (um por vez, cada um precisa dos seus endereços); BS-JP (sem anti-cópia) e Link Disc; o launcher ainda presume o CE na janela (ver `launcher.md`).
+- Veredito da anti-cópia não lido diretamente; Club Tour, 2B/5B/6B e o resultado em detalhe do BS; BS-JP (sem anti-cópia) e Link Disc; o launcher ainda presume o CE na janela (ver `launcher.md`).
