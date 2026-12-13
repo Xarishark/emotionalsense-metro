@@ -292,10 +292,11 @@ for r in $routes; do
             # (level 4, gauge max 270) where the game's own Auto Fever (Fever+0x166) stops at x3. Addresses: CE-KR app 0x08003358 + 0x34824.
             sc="$tmp/sc_$r"
             mk_scratch "$sc"
-            if [ -d "$saved_ms/PSP/SAVEDATA" ]; then
-                cp -a "$saved_ms/." "$sc/ms/"
-            elif [ -d "$abs_data/ms/PSP/SAVEDATA" ]; then
+            # the save of the prepared data, not boot_title's: with that one the route's menu keys land on a Fever-disabled mode (dis=1)
+            if [ -d "$abs_data/ms/PSP/SAVEDATA" ]; then
                 cp -a "$abs_data/ms/." "$sc/ms/"
+            elif [ -d "$saved_ms/PSP/SAVEDATA" ]; then
+                cp -a "$saved_ms/." "$sc/ms/"
             fi
             fv=$((0x08003358 + 0x34824))
             poke=$(printf '%X:1E0000:760;%X:32001E:760;%X:3C001E:760;%X:41011E:760;%X:46021E:760;%X:46041E:760' \
