@@ -22,6 +22,7 @@
 #include "speed.h"
 
 #include <psprecomp/cpu.h>
+#include <string.h>
 #include <psprecomp/log.h>
 #include <psprecomp/mem.h>
 
@@ -42,10 +43,13 @@ void METRO_WRAP(METRO_FN_FEVER_TICK)(void) {
     if (fever_active() && psp_mem_ptr(fever + METRO_FEVER_OFF_TYPE2_HOLD, 1) &&
         !psp_read8(fever + METRO_FEVER_OFF_DISABLED) && !psp_read8(fever + METRO_FEVER_OFF_TYPE2_HOLD) &&
         psp_read8(fever + METRO_FEVER_OFF_READY)) {
-        uint32_t ra = psp_cpu.r[PSP_REG_RA];
+        uint32_t r[PSP_NUM_GPR];   /* Tick's own arguments (fever, dt) must survive the extra call */
+        float f[32];
+        memcpy(r, psp_cpu.r, sizeof r);
+        memcpy(f, psp_cpu.f, sizeof f);
         METRO_CAT(psp_func_, METRO_CALL_FEVER_TRIGGER)();
-        psp_cpu.r[PSP_REG_A0] = fever;
-        psp_cpu.r[PSP_REG_RA] = ra;
+        memcpy(psp_cpu.r, r, sizeof r);
+        memcpy(psp_cpu.f, f, sizeof f);
     }
     METRO_REAL(METRO_FN_FEVER_TICK)();
 }
