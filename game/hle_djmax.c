@@ -1504,6 +1504,16 @@ static void hle_MpegAtracDecode(void) {
     psp_ret(SCE_KERNEL_ERROR_OK);
 }
 
+/* Library mode: close the decoders the module left open (FFmpeg keeps worker threads per codec context). */
+void metro_hle_shutdown(void) {
+    if (g_avc) { avc_close(g_avc); g_avc = NULL; }
+    if (g_mpeg_at3) { at3_close(g_mpeg_at3); g_mpeg_at3 = NULL; }
+    for (int i = 0; i < MAX_ATRAC_IDS; i++) if (g_atrac[i].used) atrac_free(&g_atrac[i]);
+    free(g_vid.d); free(g_aud.d);
+    memset(&g_vid, 0, sizeof g_vid); memset(&g_aud, 0, sizeof g_aud);
+    free(g_au_buf); g_au_buf = NULL;
+}
+
 void metro_hle_register(void) {
     /* SysMemUserForUser */
     psp_hle_register(0xF919F628, "SysMemUserForUser", "sceKernelTotalFreeMemSize",             hle_KernelTotalFreeMemSize);

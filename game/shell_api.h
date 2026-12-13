@@ -1,0 +1,22 @@
+/* The contract between the shell (shell/) and a game built as a library (METRO_SHELL_LIB): the shell owns the window, the game owns
+ * everything else and is unloaded when it returns. */
+#pragma once
+
+typedef struct {
+    void *window;           /* SDL_Window*, made by the shell with SDL_WINDOW_VULKAN; the game never destroys it */
+    int   title_hold;       /* > 0: return METRO_RUN_TITLE this many vblanks after the title scene appears (for tests) */
+    double start_s;         /* out: CLOCK_MONOTONIC seconds when metro_game_run started */
+    double title_s;         /* out: ... when the title scene first appeared (0: never) */
+    int   switch_enabled;   /* 1: L/R on the title ask for the other game (needs both editions and both saves) */
+    double stop_s;          /* out: ... when the game decided to end (the shutdown starts) */
+} metro_shell_api;
+
+/* What metro_game_run returns (besides the launcher codes METRO_EXIT_* of dialog.h, passed through). */
+#define METRO_RUN_QUIT    0     /* the window was closed */
+#define METRO_RUN_FRAMES  10    /* --frames was reached */
+#define METRO_RUN_TITLE   11    /* title_hold vblanks after the title appeared */
+#define METRO_RUN_SWITCH_CE 12  /* L on the title: the Clazziquai Edition */
+#define METRO_RUN_SWITCH_BS 13  /* R on the title: the Black Square */
+#define METRO_RUN_FAILED  -1
+
+typedef int (*metro_game_run_fn)(metro_shell_api *shell, int argc, char **argv);

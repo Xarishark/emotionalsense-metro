@@ -12,6 +12,10 @@
 #include "edition.h"
 #include "dialog.h"
 
+int metro_switch_enabled;
+static volatile int g_switch_req;
+int metro_switch_request(void) { return g_switch_req; }
+
 #if METRO_HAS_DIALOG
 
 #include "buttons.h"
@@ -199,6 +203,16 @@ static uint32_t dialog_filter(uint32_t btns) {
         atomic_store(&g_on_title, title);
         title_reads = title ? title_reads + 1 : 0;
         prev_confirm = (btns & PAD_CONFIRM) != 0;
+        if (metro_switch_enabled && title && title_reads >= ARM_FRAMES) {   /* L / R on the title: the other game (the shell loads it) */
+            static int prev_sw;
+            const int lr = (int)(btns & (PAD_LT | PAD_RT)), nlr = lr & ~prev_sw;
+            const int self_ce = !strncmp(METRO_EDITION_KEY, "ce", 2);
+            prev_sw = lr;
+            if ((nlr & PAD_LT) && !self_ce) g_switch_req = METRO_SWITCH_CE;
+            if ((nlr & PAD_RT) && self_ce) g_switch_req = METRO_SWITCH_BS;
+            if (g_switch_req) psp_log("switch: %s asked at vblank %llu\n", g_switch_req == METRO_SWITCH_CE ? "ce" : "bs", (unsigned long long)psp_display_vblanks());
+            btns &= ~(uint32_t)(PAD_LT | PAD_RT);
+        }
         if (title_reads >= ARM_FRAMES && sel && !prev_select) {
             open_options();
             prev_select = 1; prev_cancel = cancel != 0; prev_dir = dir;

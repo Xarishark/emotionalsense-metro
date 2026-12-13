@@ -12,6 +12,13 @@ void metro_dialog_seed(const char *key, const char *val);
 /* the process exit code the host leaves with: 0, or the launcher's "open me" / "restart" codes (75 / 76) */
 int metro_dialog_exit_code(void);
 
+/* The shell (shell/, round 37): on the title screen L asks for the Clazziquai Edition and R for the Black Square, when the shell turned it on
+ * (both editions prepared, both saves there). metro_switch_request() is 0 (none), or the METRO_SWITCH_* asked; the host loop then returns. */
+extern int metro_switch_enabled;
+#define METRO_SWITCH_CE 1
+#define METRO_SWITCH_BS 2
+int metro_switch_request(void);
+
 #define METRO_EXIT_OPEN_LAUNCHER 75     /* = launcher/metro_config.py GAME_EXIT_OPEN_LAUNCHER */
 #define METRO_EXIT_RESTART       76     /* = launcher/metro_config.py GAME_EXIT_RESTART */
 

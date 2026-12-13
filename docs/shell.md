@@ -1,0 +1,84 @@
+# Shell de janela única, jogo como biblioteca (rodadas 36 e 37, protótipo Linux)
+
+O `emotionalsense-metro-shell` (`shell/main.c`) abre **uma** janela SDL (com `SDL_WINDOW_VULKAN`) e carrega, com `dlopen`, a
+biblioteca de cada edição (`libmetro_game_<edição>.so`). A biblioteca é o jogo inteiro com o runtime do `psprecomp` dentro;
+`metro_game_run(api, argc, argv)` roda o jogo e **devolve** ao terminar (`game/shell_api.h`). Descarregar a biblioteca
+(`dlclose`) zera o "console" daquele jogo: todo o estado estático (guest, GE, renderer, áudio, opções do host) some junto.
+
+Não muda nada para quem não usa: o executável de sempre (`emotionalsense-metro`) e o P3 seguem iguais.
+
+## Como compilar e rodar
+
+```bash
+# uma pasta de build por edição; o jogo vira biblioteca, o shell é construído junto
+cmake -S . -B build-ce -G Ninja -DMETRO_GEN_DIR=<gen do CE> -DMETRO_EDITION=ce_kr -DMETRO_SHELL_LIB=ON
+cmake -S . -B build-bs -G Ninja -DMETRO_GEN_DIR=<gen do BS> -DMETRO_EDITION=bs_kr -DMETRO_SHELL_LIB=ON
+ninja -C build-ce && ninja -C build-bs
+
+# jogar: CE primeiro; com os dois saves, L no título leva ao CE e R ao BS
+build-ce/shell/emotionalsense-metro-shell \
+  --game ce=build-ce/game/libmetro_game_ce_kr.so,<data CE>  --save ce=<ms>/PSP/SAVEDATA/ULKS46190/SD.BIN \
+  --game bs=build-bs/game/libmetro_game_bs_kr.so,<data BS>  --save bs=<ms>/PSP/SAVEDATA/ULKS46189/SD.BIN \
+  --start ce --switch
+```
+
+Testes: `--seq ce,ce,bs,...` (cada jogo termina `--hold` vblanks depois do título; imprime RSS, threads, fds, `/proc/self/maps` e os
+tempos de cada fase), `--auto-switch N` (N voltas CE → R → BS → L → CE por roteiro de botões).
+
+## O que o `psprecomp` ganhou (todo opcional; só `psp_runtime_shutdown()` e `psp_window_adopt()` ligam o caminho novo)
+
+| Peça | Antes | Agora |
+|---|---|---|
+| Threads de guest (`threadman.c`, `host_thread_create`) | nunca terminavam antes do processo | `psp_threadman_shutdown()`: marca `terminated`, acorda, cede o baton até cada uma sair pelo `check_terminated`, faz `join` |
+| Thread do GE (`ge.c`) | `pthread_detach`, laço infinito | `g_ge_stop` + `pthread_join` (`psp_ge_shutdown`) |
+| Threads de textura/pack/upscale (`render_vulkan.c`) | `pthread_detach`, laço infinito | `aux_spawn` guarda o `pthread_t`; `g_aux_stop` + `join` em `vk_shutdown` |
+| Vulkan | `vk_shutdown` só esperava a GPU | `vk_track.h` lembra todo objeto criado e `vk_shutdown` destrói tudo, o device e a instância |
+| Janela (`window.c`) | cria e destrói a janela SDL na própria thread | `psp_window_adopt(SDL_Window*)`: usa a janela do shell, não a destrói; `psp_window_stop()` espera a thread |
+| Áudio (`audio_hist.c`) | dispositivo SDL aberto até o fim | `psprecomp_audio_shutdown()` fecha o dispositivo e os anéis |
+| Memória, arquivos, tabela de funções, cópias de quadro, `/dev/null` do log | liberados pelo fim do processo | `psp_mem_free` (inclui o módulo, 50 MB), `psp_io_reset` (arquivos e diretórios), `psp_dispatch_free`, `psp_display_free`, `psp_log_close` |
+
+No lado do jogo (`game/`): `metro_game_run` no lugar de `main` (com `METRO_SHELL_LIB`), `crash.c` desligado (sem sinais, tee nem
+watchdog que sobrevivam à biblioteca), variáveis de ambiente que o host põe com `setenv(..., 0)` são removidas ao fim,
+decodificadores FFmpeg abertos pelo jogo são fechados (`metro_hle_shutdown`; as threads de fatia do FFmpeg não saíam).
+
+## O que ainda impede (anotado para Windows e Android, que esta rodada não tocou)
+
+- **Windows:** `LoadLibrary`/`FreeLibrary` valem a mesma ideia; `window.c` no ramo `PSPRECOMP_SDL2` é o mesmo, mas o `crash.c`
+  usa `SetUnhandledExceptionFilter` e uma thread de watchdog que precisam de um "desligar". O áudio é o mesmo SDL.
+- **Android:** o jogo já é `SHARED` (`game/CMakeLists.txt`), mas a atividade/SDL é dona da janela e do ciclo de vida; o shell seria a
+  atividade e a troca seria `dlclose`/`dlopen` dentro dela. O `psp_render_direct_suspend` já tem o caminho de perder a superfície.
+- O áudio **fecha e reabre** a cada jogo (cerca de 10 ms de silêncio); deixá-lo do shell pede um callback indireto.
+- O Vulkan também é recriado por jogo (instância e device). Manter instância/device no shell reduziria o tempo da troca, mas
+  exige que os objetos do jogo sejam todos destruídos antes (o `vk_track.h` já os conhece).
+- `crash.c` (relatório de falhas) fica desligado dentro do shell até ganhar `es_crash_shutdown`.
+
+## Medidas (PC Linux, RTX 3060, Wayland, janela real; CE e BS KR com save)
+
+`--seq` com o título atingido pelo roteiro `120:8:6,160:2000:6` (START pula a abertura) e `--hold 60`; "shell antes" = o processo já com a janela e
+sem jogo (RSS 96 MB, 13 threads, 42 fds).
+
+| Teste | Execuções | Abrir (`dlopen`) | Desligar (`stop->back`) | `dlclose` | RSS (1ª, última) | Threads | Fds |
+|---|---|---|---|---|---|---|---|
+| CE x10 | 10/10 ok | 4-5 ms | 49-97 ms | 1 ms | 64 -> 81 MB | 13 -> 11 | 27 -> 24 |
+| CE x30 | 30/30 ok | 4-5 ms | 48-95 ms (média 65) | 1 ms | 64 -> 94 MB (patamar) | idem | idem |
+| CE -> BS -> CE, 10 vezes (30 execuções) | 30/30 ok | 4-5 ms | 42-97 ms (média 69) | 1 ms | 64 -> 93 MB (patamar) | idem | idem |
+
+`/proc/self/maps` não guarda a biblioteca depois do `dlclose` em nenhuma das execuções (`mapped 0`): descarregar é seguro e o plano B
+(`RTLD_LOCAL` com as duas carregadas) não foi preciso.
+
+Troca L/R no título (rodada 37), `--auto-switch 5` (5 voltas CE -> R -> BS -> L -> CE, a abertura do destino pulada com `20:8:6`):
+
+| Fase | Mín / média / máx |
+|---|---|
+| Desligar o jogo que sai (`stop->back`) | 42 / 54 / 66 ms |
+| `dlclose` + `dlopen` | 1 + 4 ms |
+| Do `metro_game_run` ao título do destino (`start->title`) | 799 / 938 / 973 ms |
+| **Troca inteira (decisão de sair -> título do destino)** | **996 / 1012 / 1036 ms** |
+
+Sem a abertura pulada (a primeira execução do `--seq`, START em 120) o jogo chega ao título em cerca de 2,6 s; com START em 20 chega em
+cerca de 0,95 s (START em 3 é cedo demais: o jogo termina). As trocas deixam o `SD.BIN` dos dois jogos com o mesmo md5.
+
+Vazamentos achados e fechados no caminho (cada ciclo crescia 14 MB de RSS, 3 threads e 4 fds): módulo de 50 MB (`psp_mem_map_module`), diários
+do alto FPS e do overlay (`xf_init`), tabela de funções, cópias de quadro, anéis de áudio, FIFO do vídeo, ATRAC abertos, arquivos e
+diretórios do guest, `/dev/null` do log e três threads de fatia do FFmpeg no decodificador de vídeo. Achados com
+`LD_PRELOAD=libc_malloc_debug.so.0 MALLOC_TRACE=<arq>` mais `mtrace()` no shell.

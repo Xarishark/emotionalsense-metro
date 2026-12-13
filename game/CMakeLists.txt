@@ -63,6 +63,12 @@ set(_game_srcs
 if(ANDROID)
     add_library(emotionalsense-metro SHARED ${_game_srcs})
     set_target_properties(emotionalsense-metro PROPERTIES OUTPUT_NAME "emotionalsense_metro_game")
+elseif(METRO_SHELL_LIB)
+    # Round 36: the game as a library for the shell (shell/): metro_game_run() returns instead of ending the process.
+    add_library(emotionalsense-metro SHARED ${_game_srcs})
+    set_target_properties(emotionalsense-metro PROPERTIES OUTPUT_NAME "metro_game_${METRO_EDITION}")
+    target_compile_definitions(emotionalsense-metro PRIVATE METRO_SHELL_LIB=1)
+    target_link_options(emotionalsense-metro PRIVATE -Wl,-Bsymbolic)
 else()
     add_executable(emotionalsense-metro ${_game_srcs})
 endif()

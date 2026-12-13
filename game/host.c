@@ -22,6 +22,7 @@
 #include "fever.h"
 #include "hfps.h"
 #include "host_compat.h"
+#include "shell_api.h"
 #include "opt_json.h"
 #include "score.h"
 #include "speed.h"
@@ -52,6 +53,7 @@
 
 void psp_recomp_register(void);   /* in generated metro_register.c */
 void metro_hle_register(void);    /* in game/hle_djmax.c */
+void metro_hle_shutdown(void);    /* in game/hle_djmax.c, library mode */
 
 #define MODULE_SPAN 0x03000000u
 
@@ -68,8 +70,7 @@ static int is_file(const char *p) {
 
 /* Bridge EMOTIONALSENSE_METRO_* env vars to the EMOTIONALSENSE_* names that
  * psprecomp reads internally, keeping the psprecomp submodule untouched. */
-static void bridge_psprecomp_env(void) {
-    static const struct { const char *metro; const char *psp; } map[] = {
+static const struct { const char *metro; const char *psp; } g_bridge_map[] = {
         { "EMOTIONALSENSE_METRO_LOG",         "EMOTIONALSENSE_LOG"         },
         { "EMOTIONALSENSE_METRO_SHOT",        "EMOTIONALSENSE_SHOT"        },
         { "EMOTIONALSENSE_METRO_SHOT_EVERY",  "EMOTIONALSENSE_SHOT_EVERY"  },
@@ -88,11 +89,22 @@ static void bridge_psprecomp_env(void) {
         { "EMOTIONALSENSE_METRO_TRACE_SAVE",  "EMOTIONALSENSE_TRACE_SAVE"  },
         { "EMOTIONALSENSE_METRO_DEBUG_FB",    "EMOTIONALSENSE_DEBUG_FB"    },
     };
-    for (size_t i = 0; i < sizeof map / sizeof *map; i++) {
-        const char *v = getenv(map[i].metro);
-        if (v && *v) host_setenv_if_unset(map[i].psp, v);
+static void bridge_psprecomp_env(void) {
+    for (size_t i = 0; i < sizeof g_bridge_map / sizeof *g_bridge_map; i++) {
+        const char *v = getenv(g_bridge_map[i].metro);
+        if (v && *v) host_setenv_if_unset(g_bridge_map[i].psp, v);
     }
 }
+
+/* host_setenv_if_unset keeps what it set for the life of the process: a shell that loads another game next must start clean. */
+#ifdef METRO_SHELL_LIB
+static void host_unsetenv_bridged(void) {
+    static const char *const own[] = { "EMOTIONALSENSE_AUDIO_BUF_MS", "EMOTIONALSENSE_TEX_DUMP", "EMOTIONALSENSE_TEX_PACK",
+        "EMOTIONALSENSE_PACK_MIPS", "EMOTIONALSENSE_TEX_QUEUE", "EMOTIONALSENSE_VK_PRESENT", "EMOTIONALSENSE_METRO_CRASH" };
+    for (size_t i = 0; i < sizeof g_bridge_map / sizeof *g_bridge_map; i++) unsetenv(g_bridge_map[i].psp);
+    for (size_t i = 0; i < sizeof own / sizeof *own; i++) unsetenv(own[i]);
+}
+#endif
 
 /* ---- Renderer report (<data>/logs/renderer.log) ---- */
 
@@ -357,9 +369,21 @@ static int keep_png_skip(uint64_t key) {
     return psp_render_glyph_key(key);
 }
 
-int main(int argc, char **argv) {
+#ifdef METRO_SHELL_LIB
+int metro_game_run(metro_shell_api *shell, int argc, char **argv) {
+#else
+static int metro_run(metro_shell_api *shell, int argc, char **argv);
+int main(int argc, char **argv) { return metro_run(NULL, argc, argv); }
+static int metro_run(metro_shell_api *shell, int argc, char **argv) {
+#endif
     static char data[1024], elf[1200], ms[1200];
+    int ended_by_frames = 0, ended_by_title = 0, ended_by_switch = 0;
+    metro_switch_enabled = shell ? shell->switch_enabled : 0;
+    uint64_t title_vb = 0;
+    if (shell) shell->start_s = host_monotonic_seconds();
     host_stdio_init();
+    /* The shell keeps the process: no signal handlers, tee threads or watchdog that outlive the unloaded game (crash.c). */
+    if (shell) host_setenv_if_unset("EMOTIONALSENSE_METRO_CRASH", "0");
     bridge_psprecomp_env();
     setvbuf(stdout, NULL, _IOLBF, 0);
 
@@ -622,6 +646,7 @@ int main(int argc, char **argv) {
             fs = (!strcmp(fullscreen, "0") || !strcmp(fullscreen, "window")) ? 0 : 1;
         psp_window_set_start_mode(fs);
     }
+    if (shell && shell->window) psp_window_adopt(shell->window);
     if (psp_window_start("EmotionalSense-Metro", scale) != 0) {
         psp_fatal("could not open a window\n");
         return 1;
@@ -701,6 +726,11 @@ int main(int argc, char **argv) {
             trace_respect_tick(vb_now);
             trace_scene_tick(vb_now);
             trace_peek_tick(vb_now);
+            if (metro_switch_request()) { ended_by_switch = metro_switch_request(); break; }
+            if (shell) {
+                if (!title_vb && psp_read32(METRO_SCENE_WORD) == METRO_SCENE_TITLE) { title_vb = vb_now; shell->title_s = host_monotonic_seconds(); }
+                if (shell->title_hold > 0 && title_vb && vb_now >= title_vb + (uint64_t)shell->title_hold) { ended_by_title = 1; break; }
+            }
         }
         if (max_frames > 0 && vb_now >= (uint64_t)max_frames) {
             if (capture_path) {
@@ -711,6 +741,7 @@ int main(int argc, char **argv) {
                         (unsigned long long)psp_render_pixels(),
                         capture_path, rc);
             }
+            ended_by_frames = 1;
             break;
         }
     }
@@ -730,6 +761,19 @@ int main(int argc, char **argv) {
     psp_ge_dump_stats(psp_log_stream());
     psp_hle_dump_counts(psp_log_stream(), 60);
     es_crash_flush();
-    host_exit_now(metro_dialog_exit_code());
-    return 0;
+    if (!shell) {
+        host_exit_now(metro_dialog_exit_code());
+        return 0;
+    }
+    /* Library mode: give everything back, so the shell can unload this game and load another in the same process. */
+    shell->stop_s = host_monotonic_seconds();
+    const int stuck = psp_runtime_shutdown();
+    metro_hle_shutdown();
+    if (stuck) psp_out("emotionalsense-metro: %d guest thread(s) would not end\n", stuck);
+#ifdef METRO_SHELL_LIB
+    host_unsetenv_bridged();
+#endif
+    fflush(stdout);
+    if (stuck) return METRO_RUN_FAILED;
+    return metro_dialog_exit_code() ? metro_dialog_exit_code() : ended_by_switch == METRO_SWITCH_CE ? METRO_RUN_SWITCH_CE : ended_by_switch == METRO_SWITCH_BS ? METRO_RUN_SWITCH_BS : ended_by_title ? METRO_RUN_TITLE : ended_by_frames ? METRO_RUN_FRAMES : METRO_RUN_QUIT;
 }
