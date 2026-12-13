@@ -194,11 +194,12 @@ static void trace_scene_tick(uint64_t vb) {
  * find and check offsets). An item is a hex guest address "1403E4" or a pointer chain "*1403D8+2E7B8+256C" (read32 at the first
  * address, then add each offset; the u32 at the final address is logged). */
 static void trace_peek_tick(uint64_t vb) {
-    /* EMOTIONALSENSE_METRO_POKE="<hex addr>:<hex u32>:<vblank>": writes that word once at that vblank (to test an option without the menu). */
+    /* EMOTIONALSENSE_METRO_POKE="<hex addr>:<hex u32>:<vblank>": writes that word once at that vblank (to test an option without the menu; several specs separated by ";"). */
     static const char *poke = (const char *)-1;
     if (poke == (const char *)-1) poke = getenv("EMOTIONALSENSE_METRO_POKE");
     unsigned long pa, pv, pb;
-    if (poke && sscanf(poke, "%lx:%lx:%lu", &pa, &pv, &pb) == 3 && vb == pb && psp_mem_ptr((uint32_t)pa, 4)) psp_write32((uint32_t)pa, (uint32_t)pv);
+    for (const char *q = poke; q && *q; q = strchr(q, ';') ? strchr(q, ';') + 1 : NULL) /* several, separated by ';' */
+        if (sscanf(q, "%lx:%lx:%lu", &pa, &pv, &pb) == 3 && vb == pb && psp_mem_ptr((uint32_t)pa, 4)) psp_write32((uint32_t)pa, (uint32_t)pv);
     /* EMOTIONALSENSE_METRO_MEMDUMP="<hex addr>:<hex len>:<vblank>:<file>": writes that guest range to the file once, at that vblank. */
     static const char *dump = (const char *)-1;
     if (dump == (const char *)-1) dump = getenv("EMOTIONALSENSE_METRO_MEMDUMP");

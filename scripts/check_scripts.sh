@@ -144,7 +144,7 @@ run_route() {
 if [ "$#" -gt 0 ]; then
     routes="$*"
 else
-    routes="boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart"
+    routes="boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart"
     [ -n "$bs_data" ] && routes="$routes bs_boot_title bs_arcade_2b_play bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_cross"
 fi
 
@@ -285,6 +285,40 @@ for r in $routes; do
                 fi
             fi
             echo "PASS [$r]: Arcade 2B gameplay with speed/fever/score=$mode"
+            ;;
+        respect_fever)
+            # Auto Fever without the CE discount: the debug autoplay plays the first 4B song and the host POKEs the Fever gain table
+            # (a measuring aid: x1 per hit is too slow for a short route) so the gauge fills at once; --fever respect must climb to x5
+            # (level 4, gauge max 270) where the game's own Auto Fever (Fever+0x166) stops at x3. Addresses: CE-KR app 0x08003358 + 0x34824.
+            sc="$tmp/sc_$r"
+            mk_scratch "$sc"
+            if [ -d "$saved_ms/PSP/SAVEDATA" ]; then
+                cp -a "$saved_ms/." "$sc/ms/"
+            elif [ -d "$abs_data/ms/PSP/SAVEDATA" ]; then
+                cp -a "$abs_data/ms/." "$sc/ms/"
+            fi
+            fv=$((0x08003358 + 0x34824))
+            poke=$(printf '%X:1E0000:760;%X:32001E:760;%X:3C001E:760;%X:41011E:760;%X:46021E:760;%X:46041E:760' \
+                $((fv + 0x28)) $((fv + 72)) $((fv + 0x5E)) $((fv + 0x74)) $((fv + 0x8A)) $((fv + 0xA0)))
+            opt_args="--fever respect --speed original"
+            EMOTIONALSENSE_METRO_AUTOPLAY=1 EMOTIONALSENSE_METRO_TRACE_RESPECT=1 EMOTIONALSENSE_METRO_POKE="$poke" \
+                run_route "$r" 2300 "$sc" "" "$root/scripts/dump/play_4b.script"
+            opt_args=""
+            log="$tmp/$r.log"
+            grep -q "fever: respect active (auto by trigger" "$log" || {
+                echo "FAIL [$r]: the Fever Respect hook did not start" >&2
+                exit 1
+            }
+            grep -q "fev(dis=0 auto=0 nos=1 rdy=[01] act=1 lvl=4 [0-9]*/270)" "$log" || {
+                echo "FAIL [$r]: Fever did not reach x5 (level 4, gauge max 270)" >&2
+                grep "respect_trace" "$log" | grep -o "fev([^)]*)" | sort -u | tail -n 8 >&2
+                exit 1
+            }
+            if grep -q "auto=1" "$log"; then
+                echo "FAIL [$r]: the native Auto Fever flag (the discounted path) was set" >&2
+                exit 1
+            fi
+            echo "PASS [$r]: Auto Fever by trigger reached x5 (native flag would stop at x3)"
             ;;
         buttons_xbox|buttons_auto)
             sc="$tmp/sc_$r"
@@ -610,7 +644,7 @@ for r in $routes; do
             abs_data="$ce_abs"; game="$ce_game"
             ;;
         *)
-            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart bs_boot_title bs_arcade_2b_play bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_cross)" >&2
+            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart bs_boot_title bs_arcade_2b_play bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_cross)" >&2
             exit 2
             ;;
     esac

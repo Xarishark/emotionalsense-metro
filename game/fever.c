@@ -8,7 +8,9 @@
  *     Fever::End (0x0004CC1C) and Fever::Break (0x0004DBA4) call 0x00052108 to restore saved_speed_idx.
  *
  * Respect mode (opt-in via --fever respect / EMOTIONALSENSE_METRO_FEVER=respect):
- *   - Enables Fever+0x166 (native Auto Fever) when Fever is not disabled by the mode.
+ *   - CE: Fever+0x166 stays 0 and Fever::Tick (0x0004C774) runs the button trigger (0x0004BAA8) when READY: Auto Fever without the
+ *     native discount (level capped at x3, bigger gauge); x5 is reachable. Other editions: enables Fever+0x166 (native Auto Fever).
+ *   - Fever stays disabled when the mode disables it.
  *   - Sets Fever+0x16 (no_speedup) = 1 AND blocks all 4 Fever calls to Panel::SetSpeedIndex (0x00052108)
  *     so neither Type 1 nor Type 2 alters lane speed.
  *   - Club Tour always plays Original. */
@@ -19,12 +21,35 @@
 #if METRO_HAS_RESPECT
 #include "speed.h"
 
+#include <psprecomp/cpu.h>
 #include <psprecomp/log.h>
 #include <psprecomp/mem.h>
 
 #include <stdint.h>
 
 int metro_fever_respect = 0; /* default: original */
+
+#ifdef METRO_FN_FEVER_TICK
+/* CE: the native Auto Fever (Fever+0x166, 0x0004BAE4) is a discounted path: the level stops at x3 (0x0004BBC4 clamps it to 2),
+ * against x5 for the button path (0x0004D264). So the flag stays 0 and the host presses the button for the player: when the
+ * gauge is full (READY) Fever::Tick runs the same trigger the button runs. Editions without METRO_FN_FEVER_TICK use the flag. */
+#define METRO_AUTO_BY_TRIGGER 1
+static int fever_active(void);
+void METRO_CAT(psp_func_, METRO_CALL_FEVER_TRIGGER)(void);
+void METRO_REAL(METRO_FN_FEVER_TICK)(void);
+void METRO_WRAP(METRO_FN_FEVER_TICK)(void) {
+    uint32_t fever = psp_cpu.r[PSP_REG_A0];
+    if (fever_active() && psp_mem_ptr(fever + METRO_FEVER_OFF_TYPE2_HOLD, 1) &&
+        !psp_read8(fever + METRO_FEVER_OFF_DISABLED) && !psp_read8(fever + METRO_FEVER_OFF_TYPE2_HOLD) &&
+        psp_read8(fever + METRO_FEVER_OFF_READY)) {
+        uint32_t ra = psp_cpu.r[PSP_REG_RA];
+        METRO_CAT(psp_func_, METRO_CALL_FEVER_TRIGGER)();
+        psp_cpu.r[PSP_REG_A0] = fever;
+        psp_cpu.r[PSP_REG_RA] = ra;
+    }
+    METRO_REAL(METRO_FN_FEVER_TICK)();
+}
+#endif
 
 static uint32_t g_logged_app = 0;
 
@@ -78,15 +103,19 @@ void metro_fever_tick(void) {
 
     uint8_t disabled = psp_read8(fever + METRO_FEVER_OFF_DISABLED);
     if (!disabled) {
+#ifdef METRO_AUTO_BY_TRIGGER
+        if (psp_read8(fever + METRO_FEVER_OFF_AUTO) != 0) psp_write8(fever + METRO_FEVER_OFF_AUTO, 0);
+#else
         if (psp_read8(fever + METRO_FEVER_OFF_AUTO) == 0) {
             psp_write8(fever + METRO_FEVER_OFF_AUTO, 1);
         }
+#endif
         if (psp_read8(fever + METRO_FEVER_OFF_NO_SPEEDUP) == 0) {
             psp_write8(fever + METRO_FEVER_OFF_NO_SPEEDUP, 1);
         }
         if (g_logged_app != app) {
             g_logged_app = app;
-            psp_log("fever: respect active (auto=1, no_speedup=1)\n");
+            psp_log("fever: respect active (auto by trigger, no_speedup=1)\n");
         }
     }
 }

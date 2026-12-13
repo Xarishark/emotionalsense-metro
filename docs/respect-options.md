@@ -22,8 +22,11 @@ O launcher (CLI `--speed/--fever/--score/--unlock-all`, combos "Speed/Fever/Scor
 - Com Fever `original`, a aceleração do Fever soma +0,5 ao valor escolhido e é desfeita ao fim do Fever.
 
 ## Auto Fever (`--fever respect`)
-- Liga o Auto Fever nativo do jogo (o Fever dispara sozinho ao encher o medidor) e impede a aceleração da pista nos níveis altos do Fever (inclusive o restaurar da velocidade ao terminar).
-- Se o jogo desabilita o Fever no modo/equipamento atual, ele continua desabilitado.
+- O Fever dispara sozinho quando o medidor enche (`READY` = 1), **sem o desconto do Auto Fever nativo do CE**, e pode acumular até x5; impede também a aceleração da pista nos níveis altos (inclusive o restaurar da velocidade ao terminar).
+- Se o jogo desabilita o Fever no modo/equipamento atual (ou é Club Tour), ele continua como no jogo. Com `--fever original` nada muda (nem o Auto Fever que o jogo oferece pelo menu).
+- **Onde está o desconto (CE, medido na Rodada 35):** a flag `Fever+0x166` manda `0x0004BAA8` para `0x0004BAE4` em vez de `0x0004D264` (o caminho do botão). O `0x0004BAE4` limita o nível a 2 (x3, `slt` em `0x0004BBC4`) e lê o medidor da coluna `+78` da tabela por nível (stride 22 a partir de `Fever+0x4C`: 50 / 120 / 250 / 300 / 400); o caminho do botão vai até o nível 4 (x5) e usa a coluna `+76` (50 / 80 / 130 / 200 / 270). O ganho por julgamento (`+72`) é o mesmo nos dois. Medido, mesma rota: flag nativa `max` 50 -> 120 -> 250, nível 2 no máximo; por botão/trigger `max` 50 -> 80 -> 130 -> 200 -> 270, nível 4.
+- **Solução (CE-KR):** `Fever+0x166` fica 0 e o host envolve `Fever::Tick` (`0x0004C774`, `METRO_FN_FEVER_TICK`): quando `READY` = 1 chama o mesmo `0x0004BAA8` do botão, antes do Tick original. Não depende de entender o desconto inteiro. A BS segue com a flag nativa (fica para depois: `METRO_FN_FEVER_TICK` só existe no `ce_kr.h`).
+- Trace: `EMOTIONALSENSE_METRO_TRACE_RESPECT=1` (`fev(... lvl=<0..4> cur/max)`); `EMOTIONALSENSE_METRO_POKE` aceita várias escritas separadas por `;`. Rota `respect_fever` da `check_scripts.sh` (autoplay + POKE da tabela de ganho, só para encher o medidor logo) prova o nível 4.
 
 ## Pontuação Respect (`--score respect`)
 - `pontos = round(1.000.000 * soma / (100 * n))` em inteiros de 64 bits, com pesos `MAX 100%` = 100, `90%` = 90, ..., `10%` = 10, `1%` = 1, `BREAK` = 0 e `n` o total de notas (nunca via percentual arredondado).

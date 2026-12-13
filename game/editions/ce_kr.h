@@ -196,6 +196,8 @@
 #define METRO_FN_SPEED_DOWN            00051FE8
 #define METRO_FN_SPEED_UP              00052074
 #define METRO_FN_PANEL_SET_SPD_IDX     00052108
+#define METRO_FN_FEVER_TICK            0004C774     /* Fever::Tick(fever, dt): per-frame; the Auto Fever without the discount fires the manual trigger here */
+#define METRO_CALL_FEVER_TRIGGER       0004BAA8     /* Fever trigger entry: with Fever+0x166 == 0 it takes the manual path 0x0004D264 (up to x5) */
 #define METRO_FN_SELECT_SPEED_STEP     000B18D0     /* (obj, dir): the selection's L (dir != 0) and R (dir == 0) step of the speed byte */
 #define METRO_FN_JUDGE_CALC_RESULT     00050890
 #define METRO_FN_RESULT_RENDER         00063ED4
