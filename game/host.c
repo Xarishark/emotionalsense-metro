@@ -9,7 +9,8 @@
  *   <dir>/module/eboot.elf     the decrypted & relocated EBOOT.BIN
  *   <dir>/disc/PSP_GAME/...    disc0:/ and umd0:/
  *   <dir>/disc_lba.txt         disc LBAs generated from the player's own ISO
- *   <dir>/ms/                  ms0:/ (saves)
+ *   <dir>/ms/                  ms0:/ (saves); --ms <dir> / $EMOTIONALSENSE_METRO_MS replace it (the launcher shares one
+ *                              Memory Stick between the editions)
  */
 
 #include "edition.h"
@@ -350,11 +351,13 @@ int main(int argc, char **argv) {
     }
 
     const char *edition = METRO_EDITION_KEY;
+    const char *ms_arg = getenv("EMOTIONALSENSE_METRO_MS");
     default_data_dir(data, sizeof data);
 
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--data") && i + 1 < argc)                snprintf(data, sizeof data, "%s", argv[++i]);
         else if (!strcmp(argv[i], "--edition") && i + 1 < argc)        edition = argv[++i];
+        else if (!strcmp(argv[i], "--ms") && i + 1 < argc)             ms_arg = argv[++i];
         else if (!strcmp(argv[i], "--scale") && i + 1 < argc)          scale = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--internal-scale") && i + 1 < argc) internal_scale = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--frames") && i + 1 < argc)         max_frames = atoi(argv[++i]);
@@ -382,7 +385,7 @@ int main(int argc, char **argv) {
             return 0;
         }
         else if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) {
-            printf("usage: %s [--data <dir>] [--edition %s] [--scale N] [--internal-scale N] "
+            printf("usage: %s [--data <dir>] [--ms <dir>] [--edition %s] [--scale N] [--internal-scale N] "
                    "[--renderer vulkan|software|null] [--fps N] [--frames N] [--capture file.ppm] "
                    "[--fullscreen 1|0|auto] [--speed original|respect] [--fever original|respect] "
                    "[--score original|respect] [--unlock-all on|off] "
@@ -504,8 +507,22 @@ int main(int argc, char **argv) {
             EMOTIONALSENSE_METRO_VERSION_FULL, METRO_EDITION_KEY, METRO_DISC_ID, EMOTIONALSENSE_METRO_PSPRECOMP);
     psp_out("data: %s\n", data);
 
-    snprintf(ms, sizeof ms, "%s/ms", data);
+    /* The I/O layer maps ms0: to <root>/ms, so a shared Memory Stick is a root whose "ms" folder it is (disc0: stays in <data>). */
+    static char io_root[1200];
+    snprintf(io_root, sizeof io_root, "%s", data);
+    if (ms_arg && *ms_arg) {
+        size_t n = snprintf(ms, sizeof ms, "%s", ms_arg);
+        while (n > 1 && (ms[n - 1] == '/' || ms[n - 1] == '\\')) ms[--n] = '\0';
+        if (n < 3 || strcmp(ms + n - 2, "ms") || (ms[n - 3] != '/' && ms[n - 3] != '\\')) {
+            fprintf(stderr, "error: --ms must name a folder called \"ms\" (got %s)\n", ms_arg);
+            return 1;
+        }
+        snprintf(io_root, sizeof io_root, "%.*s", (int)(n - 3 ? n - 3 : 1), ms);
+    } else {
+        snprintf(ms, sizeof ms, "%s/ms", data);
+    }
     host_mkdir(ms);
+    psp_out("ms0: %s\n", ms);
     {
         char pd[1100], pp[1200];
         snprintf(pd, sizeof pd, "%s/logs", data);
@@ -529,7 +546,8 @@ int main(int argc, char **argv) {
     psp_cpu_reset();
     psp_hle_init();
     metro_hle_register();
-    psp_io_set_root(data);
+    psp_io_set_root(io_root);
+    if (strcmp(io_root, data)) psp_io_set_disc_root(data);
     psp_recomp_register();
 #ifdef METRO_SCENE_WORD
     psp_set_scene_source_ptr(0, 0, METRO_SCENE_WORD);

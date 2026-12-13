@@ -54,5 +54,7 @@ Cópia de `ULKS46189DAT` ("BS bug Fix", `DATA.TPA` de 346.672.980 B, mesmo taman
 - Em 1000 quadros (título -> música) a sequência de cenas, as leituras e o resultado são iguais com e sem a cópia (a variação entre duas execuções sem a cópia é do mesmo tamanho da diferença). O efeito do conteúdo do `DATA.TPA` no jogo não foi medido; nada foi mudado.
 - Strings do executável: `ms0:PSP/SAVEDATA/ULKS46189LINK/DATAnn.TPK` (Link Disc, `nn` 00..61), `ULKS46189DAT/data.tpa`, `%sLINK` com `ULKS46190` (ligação com o CE), `DJMAXBSLINKDISC`, `disc0:/PSP_GAME/USRDIR/SAVEDATA/LINK_BS/{ICON0,PIC1}.PNG`. Nesta rodada nenhum `LINK` foi aberto (nem existia no `ms0:` de teste); o Link Disc não foi testado.
 
+**`ms0:` comum (Rodada 31):** o launcher passa `--ms <data>/ms` ao BS, o mesmo do CE (antes eram dois: `<data>/ms` e `<data>/editions/bs_kr/ms`). `ULKS46189DAT`, `ULKS46189LINK` e o `SD.BIN` do BS ficam ao lado de `ULKS46190*`. A rota `bs_shared_ms` do `check_scripts.sh` prova a escrita em `ULKS46189*` na pasta comum e que os saves do CE não mudam. O que já estava em `editions/bs_kr/ms` é movido na primeira execução (sem sobrescrever). O Link Disc continua sem teste.
+
 ## 6. Pendências
 - Veredito da anti-cópia não lido diretamente; Club Tour, 2B/5B/6B e o resultado em detalhe do BS; habilitar no BS os recursos do host (um por vez, cada um precisa dos seus endereços); BS-JP (sem anti-cópia) e Link Disc; o launcher ainda presume o CE na janela (ver `launcher.md`).

@@ -144,7 +144,7 @@ if [ "$#" -gt 0 ]; then
     routes="$*"
 else
     routes="boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart"
-    [ -n "$bs_data" ] && routes="$routes bs_boot_title bs_arcade_2b_play"
+    [ -n "$bs_data" ] && routes="$routes bs_boot_title bs_arcade_2b_play bs_shared_ms"
 fi
 
 # Keep the SD.BIN produced by boot_title so subsequent routes test save reload
@@ -504,8 +504,29 @@ for r in $routes; do
             fi
             abs_data="$ce_abs"; game="$ce_game"
             ;;
+        bs_shared_ms)
+            # one Memory Stick for both editions (--ms): the Black Square saves beside the other saves, which stay byte for byte
+            [ -n "$bs_data" ] || { echo "error: route $r needs METRO_CHECK_BS_DATA (a prepared bs_kr directory)" >&2; exit 2; }
+            ce_abs="$abs_data"; ce_game="$game"; abs_data="$bs_abs"; game="$bs_game"
+            sc="$tmp/sc_$r"; shared="$tmp/shared/ms"
+            mk_scratch "$sc"
+            mkdir -p "$shared"
+            if [ -d "$saved_ms/PSP/SAVEDATA" ]; then cp -a "$saved_ms/." "$shared/"
+            elif [ -d "$ce_abs/ms/PSP/SAVEDATA" ]; then cp -a "$ce_abs/ms/." "$shared/"; fi
+            others() { (cd "$shared" && find . -type f -not -path "*ULKS46189*" | sort | xargs -r md5sum | md5sum); }
+            before=$(others)
+            opt_args="--ms $shared"
+            run_route bs_shared_ms 1000 "$sc" "" bs_boot_title
+            opt_args=""
+            log="$tmp/bs_shared_ms.log"
+            ls "$shared"/PSP/SAVEDATA | grep -q "^ULKS46189" || { echo "FAIL [bs_shared_ms]: no Black Square save in the shared ms" >&2; exit 1; }
+            [ -z "$(find "$sc/ms" -type f 2>/dev/null)" ] || { echo "FAIL [bs_shared_ms]: the edition's own ms was written" >&2; exit 1; }
+            [ "$(others)" = "$before" ] || { echo "FAIL [bs_shared_ms]: the other saves changed" >&2; exit 1; }
+            echo "PASS [bs_shared_ms]: the Black Square wrote ULKS46189* into the shared ms/, beside the other saves"
+            abs_data="$ce_abs"; game="$ce_game"
+            ;;
         *)
-            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart bs_boot_title bs_arcade_2b_play)" >&2
+            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart bs_boot_title bs_arcade_2b_play bs_shared_ms)" >&2
             exit 2
             ;;
     esac
