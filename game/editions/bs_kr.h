@@ -198,3 +198,7 @@
  * 199..204 here, 196..201 in the CE, so its centre is 202.0 (CE 199.0). */
 #define METRO_LANE_K                   48.0f
 #define METRO_LANE_LINE_Y              202.0f
+
+/* Title extras (game/dialog.c): the BS title is dark, so the version and "Press [SELECT] for options" go white in the top left
+ * corner, as in the Portable 3 (user request, 2026-12-13). */
+#define METRO_TITLE_TEXT_TOPLEFT   1

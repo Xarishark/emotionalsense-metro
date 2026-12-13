@@ -421,13 +421,21 @@ static float symbol_width(float S) {
 }
 
 /* bottom left and right corners: the game's title keeps them free; a white halo under the dark text reads on its light picture */
+/* METRO_TITLE_TEXT_TOPLEFT (an edition with a dark title, the BS): the version and the hint under it in the top left corner,
+ * white on a dark shadow, as in the Portable 3; otherwise the bottom corners with dark text on a white halo (the CE). */
+#ifndef METRO_TITLE_TEXT_TOPLEFT
+#define METRO_TITLE_TEXT_TOPLEFT 0
+#endif
 static void draw_title_extras(uint32_t *px, int w, int h) {
-    const float S = scale_of(w), em = 9.0f, base = 265.0f * S;
+    const float S = scale_of(w), em = 9.0f;
+    const int top = METRO_TITLE_TEXT_TOPLEFT;
+    const float base = (top ? 26.0f : 265.0f) * S;
+    const unsigned ink = top ? 0xFFFFFF : 0x2A2A2A, halo = top ? 0x000000 : 0xFFFFFF;
     const char *pre = "Press", *post = "for options";
     const float x0 = 6.0f * S, gap = 2.5f * S;
     for (int pass = 0; pass < 2; pass++) {          /* 0: the halo, one pixel down-right, 1: the text */
         const float o = pass ? 0.0f : S * 0.6f;
-        const unsigned col = pass ? 0x2A2A2A : 0xFFFFFF;
+        const unsigned col = pass ? ink : halo;
         const float a = pass ? 1.0f : 0.85f;
         float x = x0 + o;
         text_at(px, w, h, pre, 0, em, S, x, base + o, col, a);
@@ -439,9 +447,10 @@ static void draw_title_extras(uint32_t *px, int w, int h) {
     char v[32];
     snprintf(v, sizeof v, "v%s", EMOTIONALSENSE_METRO_VERSION);
     const float vw = mfont_width(v, 0, em * S);
+    const float vx = top ? x0 : (float)w - 6.0f * S - vw, vb = top ? 13.0f * S : base;
     for (int pass = 0; pass < 2; pass++) {
         const float o = pass ? 0.0f : S * 0.6f;
-        text_at(px, w, h, v, 0, em, S, (float)w - 6.0f * S - vw + o, base + o, pass ? 0x2A2A2A : 0xFFFFFF, pass ? 1.0f : 0.85f);
+        text_at(px, w, h, v, 0, em, S, vx + o, vb + o, pass ? ink : halo, pass ? 1.0f : 0.85f);
     }
 }
 
