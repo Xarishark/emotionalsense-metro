@@ -379,6 +379,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     static char data[1024], elf[1200], ms[1200];
     int ended_by_frames = 0, ended_by_title = 0, ended_by_switch = 0;
     metro_switch_enabled = shell ? shell->switch_enabled : 0;
+    metro_skip_opening = shell ? shell->skip_opening : 0;
     uint64_t title_vb = 0;
     if (shell) shell->start_s = host_monotonic_seconds();
     host_stdio_init();
@@ -767,6 +768,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     }
     /* Library mode: give everything back, so the shell can unload this game and load another in the same process. */
     shell->stop_s = host_monotonic_seconds();
+    shell->video_frames = metro_mpeg_frames;
     const int stuck = psp_runtime_shutdown();
     metro_hle_shutdown();
     if (stuck) psp_out("emotionalsense-metro: %d guest thread(s) would not end\n", stuck);

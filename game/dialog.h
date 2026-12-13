@@ -18,6 +18,9 @@ extern int metro_switch_enabled;
 #define METRO_SWITCH_CE 1
 #define METRO_SWITCH_BS 2
 int metro_switch_request(void);
+/* The shell asks for the opening to be skipped: START is pulsed until the title scene shows, with a deadline (about 15 s of vblanks). */
+extern int metro_skip_opening;
+extern unsigned long long metro_mpeg_frames;
 
 #define METRO_EXIT_OPEN_LAUNCHER 75     /* = launcher/metro_config.py GAME_EXIT_OPEN_LAUNCHER */
 #define METRO_EXIT_RESTART       76     /* = launcher/metro_config.py GAME_EXIT_RESTART */

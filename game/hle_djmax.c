@@ -1003,6 +1003,7 @@ static int      g_afr_valid;
 static uint8_t *g_au_buf; static size_t g_au_len, g_au_cap;
 static int      g_au_valid;
 
+unsigned long long metro_mpeg_frames;   /* video frames converted for the screen (the shell reports how many of the opening were shown) */
 static avc_dec *g_avc;
 static pthread_mutex_t g_avc_m = PTHREAD_MUTEX_INITIALIZER;
 static at3_dec *g_mpeg_at3;
@@ -1480,6 +1481,7 @@ static void hle_MpegAvcCsc(void) {
         pthread_mutex_unlock(&g_avc_m);
         psp_threadman_host_work_end(tok);
         psp_mem_note_write(dest, stride * (uint32_t)h * 4u);
+        metro_mpeg_frames++;
     }
     if (av_trace()) {
         static int c;

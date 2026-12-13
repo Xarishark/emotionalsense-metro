@@ -7,7 +7,9 @@ typedef struct {
     int   title_hold;       /* > 0: return METRO_RUN_TITLE this many vblanks after the title scene appears (for tests) */
     double start_s;         /* out: CLOCK_MONOTONIC seconds when metro_game_run started */
     double title_s;         /* out: ... when the title scene first appeared (0: never) */
+    int   skip_opening;     /* 1: press START until the title scene shows (a game reached by a switch) */
     int   switch_enabled;   /* 1: L/R on the title ask for the other game (needs both editions and both saves) */
+    unsigned long long video_frames;   /* out: movie frames drawn during the run (the opening, if it was not skipped) */
     double stop_s;          /* out: ... when the game decided to end (the shutdown starts) */
 } metro_shell_api;
 

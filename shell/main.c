@@ -3,10 +3,10 @@
  *
  *   emotionalsense-metro-shell --game KEY=LIB,DATA[,MS] [--game ...] [--save KEY=FILE ...] [--switch] [--start KEY]
  *                              [--seq KEY,KEY,... [--hold N]] [--auto-switch LOOPS] [--frames N] [--script FILE]
- *                              [--skip-at N] [--window WxH] [-- extra game arguments]
+ *                              [--window WxH] [-- extra game arguments]
  *
  * Without --seq it plays: START KEY first, and with --switch (needs a --save for every game, each file existing) L on a title goes to the
- * Clazziquai Edition (key ce) and R to the Black Square (key bs), the destination's opening skipped by a START pulse at vblank --skip-at.
+ * Clazziquai Edition (key ce) and R to the Black Square (key bs), the destination's opening skipped by START pulses until its title shows.
  * --seq runs the games one after the other, each ended --hold vblanks after its title (a test of load/unload cycles).
  * --auto-switch LOOPS is the test of the switch: it presses R (on ce) and L (on bs) by script and counts LOOPS round trips.
  * Per run it prints what the process looks like (rss, threads, fds) and how long each phase took. */
@@ -101,7 +101,7 @@ static void pump(void) {
 
 int main(int argc, char **argv) {
     const char *seq = NULL, *script = NULL, *start = NULL;
-    int hold = 120, frames = 0, ww = 960, wh = 544, want_switch = 0, auto_loops = 0, skip_at = 20;
+    int hold = 120, frames = 0, ww = 960, wh = 544, want_switch = 0, auto_loops = 0, force_skip = 0;
     char *extra[64];
     int nextra = 0;
     for (int i = 1; i < argc; i++) {
@@ -129,8 +129,8 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--seq") && i + 1 < argc) seq = argv[++i];
         else if (!strcmp(argv[i], "--start") && i + 1 < argc) start = argv[++i];
         else if (!strcmp(argv[i], "--switch")) want_switch = 1;
+        else if (!strcmp(argv[i], "--skip-opening")) force_skip = 1;
         else if (!strcmp(argv[i], "--auto-switch") && i + 1 < argc) { auto_loops = atoi(argv[++i]); want_switch = 1; }
-        else if (!strcmp(argv[i], "--skip-at") && i + 1 < argc) skip_at = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--hold") && i + 1 < argc) hold = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--frames") && i + 1 < argc) frames = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--script") && i + 1 < argc) script = argv[++i];
@@ -178,8 +178,7 @@ int main(int argc, char **argv) {
         char sc[1200] = "";
         if (script) snprintf(sc, sizeof sc, "@%s", script);
         else {
-            if (arrived_by_switch || auto_loops) snprintf(sc + strlen(sc), sizeof sc - strlen(sc), "%d:8:6", skip_at);
-            if (auto_loops && switches < 2 * auto_loops) snprintf(sc + strlen(sc), sizeof sc - strlen(sc), "%s@3+90:%x:6", *sc ? "," : "", !strcmp(cur, "ce") ? 0x200 : 0x100);
+            if (auto_loops && switches < 2 * auto_loops) snprintf(sc + strlen(sc), sizeof sc - strlen(sc), "%s@3+90:%x:6", *sc ? "," : "0:0:0,", !strcmp(cur, "ce") ? 0x200 : 0x100);
         }
         if (*sc) setenv("EMOTIONALSENSE_METRO_SCRIPT", sc, 1); else unsetenv("EMOTIONALSENSE_METRO_SCRIPT");
 
@@ -200,7 +199,7 @@ int main(int argc, char **argv) {
         if (frames > 0 || auto_loops) { av[ac++] = "--frames"; av[ac++] = fr; }
         for (int i = 0; i < nextra; i++) av[ac++] = extra[i];
         av[ac] = NULL;
-        metro_shell_api api = { .window = win, .title_hold = seq && frames == 0 ? hold : auto_loops && switches >= 2 * auto_loops ? 60 : 0, .switch_enabled = can_switch };
+        metro_shell_api api = { .window = win, .title_hold = seq && frames == 0 ? hold : auto_loops && switches >= 2 * auto_loops ? 60 : 0, .switch_enabled = can_switch, .skip_opening = arrived_by_switch || auto_loops || force_skip };
         const int rc = run(&api, ac, av);
         const double t_ret = now_s();
         if (!getenv("SHELL_NO_DLCLOSE")) dlclose(h);
@@ -210,11 +209,11 @@ int main(int argc, char **argv) {
         const int sw = rc == METRO_RUN_SWITCH_CE || rc == METRO_RUN_SWITCH_BS;
         const int ok = (rc == METRO_RUN_TITLE || rc == METRO_RUN_FRAMES || sw || rc == METRO_RUN_QUIT) && mapped == 0;
         if (!ok) fails++;
-        printf("run %2d %-3s rc=%d | open %.0f ms, start->title %.0f ms, stop->back %.0f ms, dlclose %.0f ms | switch %.0f ms | rss %ld kB (malloc in use %zu kB, mmapped %zu kB) threads %d fds %d mapped %d %s\n",
+        printf("run %2d %-3s rc=%d | open %.0f ms, start->title %.0f ms, stop->back %.0f ms, dlclose %.0f ms | switch %.0f ms | rss %ld kB (malloc in use %zu kB, mmapped %zu kB) threads %d fds %d mapped %d video frames %llu %s\n",
                n + 1, cur, rc, (t_open - t0) * 1e3, api.title_s ? (api.title_s - api.start_s) * 1e3 : -1.0,
                (t_ret - api.stop_s) * 1e3, (t_close - t_ret) * 1e3,
                (arrived_by_switch || (seq && n > 0)) && api.title_s && prev_stop > 0 ? (api.title_s - prev_stop) * 1e3 : -1.0,
-               rss_kb(), mallinfo2().uordblks / 1024, mallinfo2().hblkhd / 1024, threads, fds, mapped, ok ? "ok" : "FAIL");
+               rss_kb(), mallinfo2().uordblks / 1024, mallinfo2().hblkhd / 1024, threads, fds, mapped, api.video_frames, ok ? "ok" : "FAIL");
         if (getenv("SHELL_LIST_THREADS")) list_threads();
         if (getenv("SHELL_LIST_FDS")) list_fds();
         fflush(stdout);

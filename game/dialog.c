@@ -12,7 +12,7 @@
 #include "edition.h"
 #include "dialog.h"
 
-int metro_switch_enabled;
+int metro_switch_enabled, metro_skip_opening;
 static volatile int g_switch_req;
 int metro_switch_request(void) { return g_switch_req; }
 
@@ -161,6 +161,17 @@ static uint32_t dialog_filter(uint32_t btns) {
     const uint32_t cancel = btns & PAD_CANCEL;
     const int dir = (int)(btns & (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT)), nd = dir & ~prev_dir;
     const int sel = (btns & PAD_SELECT) != 0, cf = (btns & PAD_CONFIRM) != 0 && !prev_confirm;
+    if (metro_skip_opening) {   /* START, two vblanks in ten, until the title scene shows: the logos and the movie end at once */
+        static int done;
+        const uint64_t vb = psp_display_vblanks();
+        if (!done && psp_read32(METRO_SCENE_WORD) == METRO_SCENE_TITLE) {
+            done = 1;
+            psp_log("skip: title at vblank %llu, %llu video frame(s) of the opening were drawn\n", (unsigned long long)vb, metro_mpeg_frames);
+        } else if (!done && vb >= 900) {
+            done = 1;
+            psp_log("skip: gave up at vblank %llu, no title\n", (unsigned long long)vb);
+        } else if (!done && vb >= 6 && vb % 10 < 2) btns |= 0x0008u;
+    }
 
     if (atomic_load(&g_opt_open)) {       /* the options: the game sees nothing */
         const int lr = (int)(btns & (PAD_LT | PAD_RT)), nlr = lr & ~prev_lr;
@@ -468,10 +479,33 @@ static void draw_title_extras(uint32_t *px, int w, int h) {
     }
 }
 
+/* top right: "[R] Black Square" in the CE, "[L] Clazziquai Edition" in the BS, when the shell can switch; the symbol follows --buttons */
+static void draw_switch_hint(uint32_t *px, int w, int h) {
+    const float S = scale_of(w), em = 9.0f;
+    const int top = METRO_TITLE_TEXT_TOPLEFT, self_ce = !strncmp(METRO_EDITION_KEY, "ce", 2), st = metro_buttons_effective_style();
+    const unsigned ink = top ? 0xFFFFFF : 0x2A2A2A, halo = top ? 0x000000 : 0xFFFFFF;
+    const char *name = self_ce ? "Black Square" : "Clazziquai Edition";
+    const char *lab = self_ce ? (st == METRO_BTN_PLAYSTATION ? "R1" : st == METRO_BTN_XBOX || st == METRO_BTN_STEAMDECK ? "RB" : "R")
+                              : (st == METRO_BTN_PLAYSTATION ? "L1" : st == METRO_BTN_XBOX || st == METRO_BTN_STEAMDECK ? "LB" : "L");
+    const float base = 13.0f * S, gap = 2.5f * S, tw = mfont_width(name, 0, em * S);
+    const float lw = mfont_width(lab, 1, 5.2f * S), pw = lw + 6.0f * S;
+    const float x0 = (float)w - 6.0f * S - tw - gap - pw;
+    for (int pass = 0; pass < 2; pass++) {
+        const float o = pass ? 0.0f : S * 0.6f;
+        if (pass) {
+            const float cy = base - 3.2f * S;
+            fill_rrect(px, w, h, x0 + pw * 0.5f, cy, pw * 0.5f, 4.5f * S, 4.5f * S, 0x585858, 1.0f);
+            ring_rrect(px, w, h, x0 + pw * 0.5f, cy, pw * 0.5f, 4.5f * S, 4.5f * S, 0.5f * S, 0xB0B0B0);
+            text_c(px, w, h, lab, 1, 5.2f, S, x0 + pw * 0.5f, cy, 0xFFFFFF, 1.0f);
+        }
+        text_at(px, w, h, name, 0, em, S, x0 + pw + gap + o, base + o, pass ? ink : halo, pass ? 1.0f : 0.85f);
+    }
+}
+
 static int dialog_overlay(uint32_t *px, int w, int h) {
     if (atomic_load(&g_opt_open)) { draw_options(px, w, h); return 1; }
     if (atomic_load(&g_open)) { draw_yesno(px, w, h); return 1; }
-    if (atomic_load(&g_on_title)) { draw_title_extras(px, w, h); return 1; }
+    if (atomic_load(&g_on_title)) { draw_title_extras(px, w, h); if (metro_switch_enabled) draw_switch_hint(px, w, h); return 1; }
     return 0;
 }
 
