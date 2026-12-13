@@ -238,6 +238,57 @@ def settle_edition(data_dir: Path, cfg: Mapping) -> dict:
     return out
 
 
+SHELL_BIN = "emotionalsense-metro-shell"
+
+
+def shell_binary(data_dir: Path) -> Path:
+    return Path(data_dir) / "shell" / SHELL_BIN
+
+
+def game_lib(data_dir: Path, edition: str) -> Path:
+    """The edition's game as a shared library (what the shell loads), next to its executable."""
+    return metro_edition.edition_dir(Path(data_dir), edition) / "game" / f"libmetro_game_{edition}.so"
+
+
+def edition_save(data_dir: Path, edition: str) -> Path:
+    return metro_edition.shared_ms(Path(data_dir)) / "PSP" / "SAVEDATA" / metro_edition.EDITIONS[edition].disc_id / "SD.BIN"
+
+
+def shell_editions(data_dir: Path, cfg: Mapping, platform: str = sys.platform) -> list[str]:
+    """The editions the shell opens, or [] when the plain executable is the way: Linux, the shell built, at least two editions with
+    their library AND a save (the L/R switch needs both), the Vulkan window the shell makes (any other renderer is the executable's)
+    and no comma in a path (the shell's --game syntax)."""
+    d = Path(data_dir)
+    if not platform.startswith("linux") or not shell_binary(d).is_file() or cfg.get("renderer", "auto") not in ("auto", "vulkan"):
+        return []
+    eds = [k for k in ready_editions(d) if game_lib(d, k).is_file() and edition_save(d, k).is_file() and k.split("_")[0] in ("ce", "bs")]
+    if len(eds) < 2 or any("," in str(p) for p in (d, *(game_lib(d, k) for k in eds))):
+        return []
+    return eds if cfg.get("edition") in eds else []
+
+
+def build_launch_cmd(data_dir: Path, cfg: Mapping, extra_args: Optional[list[str]] = None) -> list[str]:
+    """What "Play" runs: the shell with every ready edition (L/R on a title switches) or, if shell_editions() says no, the plain game."""
+    norm = validate_config(cfg)
+    eds = shell_editions(data_dir, norm)
+    if not eds:
+        return build_run_cmd(data_dir, norm, extra_args)
+    d = Path(data_dir)
+    metro_edition.migrate_ms(d, norm["edition"], log=lambda m: print(m, file=sys.stderr))
+    ms = metro_edition.shared_ms(d)
+    scale = norm["scale"] if norm["scale"] > 0 else 2
+    cmd = [str(shell_binary(d)), "--start", norm["edition"].split("_")[0], "--switch", "--window", f"{480 * scale}x{272 * scale}",
+           "--fullscreen", {"1": "on", "0": "off"}.get(norm["fullscreen"], "auto")]
+    for k in eds:
+        s = k.split("_")[0]
+        edata = metro_edition.edition_dir(d, k)
+        cmd += ["--game", f"{s}={game_lib(d, k)},{edata},{ms}", "--save", f"{s}={edition_save(d, k)}", "--game-arg", f"{s}=--edition",
+                "--game-arg", f"{s}={k}"]
+        if norm["tex_pack"] != "off" and "tex_pack" not in metro_edition.unavailable(k):
+            cmd += ["--game-arg", f"{s}=--tex-pack", "--game-arg", f"{s}={metro_texpack.pack_arg(edata, norm['tex_pack'], norm['tex_model'])}"]
+    return cmd + ["--"] + _game_options(norm, None) + list(extra_args or [])
+
+
 def build_run_cmd(data_dir: Path, cfg: Mapping, extra_args: Optional[list[str]] = None) -> list[str]:
     """The game command line. It first moves an old per-edition Memory Stick into the shared one (never overwriting)."""
     norm = validate_config(cfg)
@@ -245,6 +296,15 @@ def build_run_cmd(data_dir: Path, cfg: Mapping, extra_args: Optional[list[str]] 
     exe = game_binary(Path(data_dir), norm["edition"])
     metro_edition.migrate_ms(Path(data_dir), norm["edition"], log=lambda m: print(m, file=sys.stderr))
     cmd = [str(exe), "--data", str(edata), "--ms", str(metro_edition.shared_ms(Path(data_dir))), "--edition", norm["edition"]]
+    cmd += _game_options(norm, edata)
+    if extra_args:
+        cmd.extend(extra_args)
+    return cmd
+
+
+def _game_options(norm: Mapping, edata: Optional[Path]) -> list[str]:
+    """The options both ways of running share; `edata` None leaves out the ones that are per edition (the shell passes those itself)."""
+    cmd: list[str] = []
     if norm["renderer"] != "auto":
         cmd += ["--renderer", norm["renderer"]]
     if norm["scale"] > 0:
@@ -266,7 +326,7 @@ def build_run_cmd(data_dir: Path, cfg: Mapping, extra_args: Optional[list[str]] 
         cmd += ["--confirm", norm["confirm"]]
     if norm["high_fps"] != "auto":
         cmd += ["--high-fps", norm["high_fps"]]
-    if norm["tex_pack"] != "off" and "tex_pack" not in metro_edition.unavailable(norm["edition"]):
+    if edata is not None and norm["tex_pack"] != "off" and "tex_pack" not in metro_edition.unavailable(norm["edition"]):
         cmd += ["--tex-pack", metro_texpack.pack_arg(edata, norm["tex_pack"], norm["tex_model"])]
     if norm["tex_filter"] != "off":
         cmd += ["--tex-filter", norm["tex_filter"]]
@@ -276,8 +336,6 @@ def build_run_cmd(data_dir: Path, cfg: Mapping, extra_args: Optional[list[str]] 
         cmd += ["--audio-offset", str(norm["audio_offset"])]
     if norm["verbose"]:
         cmd.append("--verbose")
-    if extra_args:
-        cmd.extend(extra_args)
     return cmd
 
 

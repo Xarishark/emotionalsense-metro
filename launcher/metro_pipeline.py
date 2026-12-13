@@ -20,6 +20,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional
@@ -466,6 +467,32 @@ class Pipeline:
         shutil.copy2(built, self.game_exe)
         self._write_prepared()
         self.log(f"executable: {self.game_exe} ({self.game_exe.stat().st_size >> 20} MiB)")
+        self._build_shell()
+
+    def _build_shell(self) -> None:
+        """Linux: the same game as a library plus the shell that opens CE and BS in one window (L/R on the title). A second build
+        directory (the library is position-independent); a failure here costs only the shell, the executable above is done."""
+        if not sys.platform.startswith("linux"):
+            return
+        d = Path(self.o.data_dir)
+        build = self.edata / "build_shell"
+        t0 = time.monotonic()
+        try:
+            self.run_cmd(["cmake", "-S", REPO, "-B", build, *(["-G", "Ninja"] if shutil.which("ninja") else []),
+                          "-DCMAKE_BUILD_TYPE=Release", f"-DMETRO_GEN_DIR={self.gen}", f"-DMETRO_EDITION={self.o.edition}",
+                          "-DMETRO_SHELL_LIB=ON"], quiet=True)
+            self.run_cmd(["cmake", "--build", build, "--target", "emotionalsense-metro", "emotionalsense-metro-shell", "-j", str(self.o.jobs)],
+                         quiet=True)
+            for src, dst in ((build / "game" / f"libmetro_game_{self.o.edition}.so", metro_config.game_lib(d, self.o.edition)),
+                             (build / "shell" / metro_config.SHELL_BIN, metro_config.shell_binary(d))):
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                tmp = dst.with_name(dst.name + ".new")
+                shutil.copy2(src, tmp)
+                os.replace(tmp, dst)      # a shell that is running keeps its old file
+        except (PipelineError, OSError) as e:
+            self.log(f"shell: not built ({e}); the game still runs by itself, only the CE/BS switch is missing")
+            return
+        self.log(f"shell: library and shell built in {time.monotonic() - t0:.0f} s")
 
     def _write_prepared(self) -> None:
         st = self.o.iso.stat() if self.o.iso.exists() else None

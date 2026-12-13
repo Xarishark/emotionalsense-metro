@@ -167,7 +167,7 @@ def run_game(data_dir: Path, cfg: dict, extra_args: list, call=subprocess.call) 
         auto = metro_texpack.start_auto(metro_edition.edition_dir(data_dir, cfg["edition"]), metro_config.game_binary(data_dir, cfg["edition"]),
                                         cfg, log=lambda s: print(s, file=sys.stderr, flush=True))
         try:
-            rc = call(metro_config.build_run_cmd(data_dir, cfg, extra_args), env=metro_config.build_run_env(cfg))
+            rc = call(metro_config.build_launch_cmd(data_dir, cfg, extra_args), env=metro_config.build_run_env(cfg))
         finally:
             if auto:
                 auto.stop()

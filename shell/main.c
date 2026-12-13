@@ -25,7 +25,7 @@
 
 #define MAX_GAMES 4
 #define MAX_STEPS 64
-static struct { char key[32], lib[1024], data[1024], ms[1024], save[1024]; } g_game[MAX_GAMES];
+static struct { char key[32], lib[1024], data[1024], ms[1024], save[1024], *arg[24]; int narg; } g_game[MAX_GAMES];
 static int g_ngames;
 
 static double now_s(void) {
@@ -101,6 +101,7 @@ static void pump(void) {
 
 int main(int argc, char **argv) {
     const char *seq = NULL, *script = NULL, *start = NULL;
+    const char *fullscreen = "off";
     int hold = 120, frames = 0, ww = 960, wh = 544, want_switch = 0, auto_loops = 0, force_skip = 0;
     char *extra[64];
     int nextra = 0;
@@ -126,6 +127,13 @@ int main(int argc, char **argv) {
             *eq = 0;
             for (int g = 0; g < g_ngames; g++) if (!strcmp(g_game[g].key, a)) snprintf(g_game[g].save, sizeof g_game[0].save, "%s", eq + 1);
         }
+        else if (!strcmp(argv[i], "--game-arg") && i + 1 < argc) {   /* KEY=ARG: one more argument for that game only (its texture pack, edition) */
+            char *a = argv[++i], *eq = strchr(a, '=');
+            if (!eq) { fprintf(stderr, "--game-arg KEY=ARG\n"); return 2; }
+            *eq = 0;
+            for (int g = 0; g < g_ngames; g++) if (!strcmp(g_game[g].key, a) && g_game[g].narg < 24) g_game[g].arg[g_game[g].narg++] = eq + 1;
+        }
+        else if (!strcmp(argv[i], "--fullscreen") && i + 1 < argc) fullscreen = argv[++i];
         else if (!strcmp(argv[i], "--seq") && i + 1 < argc) seq = argv[++i];
         else if (!strcmp(argv[i], "--start") && i + 1 < argc) start = argv[++i];
         else if (!strcmp(argv[i], "--switch")) want_switch = 1;
@@ -155,7 +163,8 @@ int main(int argc, char **argv) {
     if (getenv("MALLOC_TRACE")) mtrace();   /* with LD_PRELOAD=libc_malloc_debug.so.0: a leak hunt */
     if (SDL_Init(SDL_INIT_VIDEO) != 0) { fprintf(stderr, "SDL_Init: %s\n", SDL_GetError()); return 1; }
     SDL_Window *win = SDL_CreateWindow("EmotionalSense-Metro", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ww, wh,
-                                       SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_VULKAN);
+                                       SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_VULKAN |
+                                       (!strcmp(fullscreen, "on") || (!strcmp(fullscreen, "auto") && getenv("GAMESCOPE_WAYLAND_DISPLAY")) ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0));
     if (!win) { fprintf(stderr, "window: %s\n", SDL_GetError()); return 1; }
     printf("shell: pid %d, baseline rss %ld kB, threads %d, fds %d\n", getpid(), rss_kb(), count_dir("/proc/self/task"), count_dir("/proc/self/fd"));
 
@@ -164,7 +173,8 @@ int main(int argc, char **argv) {
     char *seqc = strdup(seq ? seq : "");
     for (char *t = strtok(seqc, ","); t && nsteps < MAX_STEPS; t = strtok(NULL, ",")) steps[nsteps++] = t;
 
-    int fails = 0, switches = 0, arrived_by_switch = 0;
+    const char *env_script = getenv("EMOTIONALSENSE_METRO_SCRIPT") ? strdup(getenv("EMOTIONALSENSE_METRO_SCRIPT")) : NULL;
+    int passthru = 0, fails = 0, switches = 0, arrived_by_switch = 0;
     double prev_stop = 0;
     const char *cur = seq ? NULL : start ? start : g_game[0].key;
     for (int n = 0; !g_quit; n++) {
@@ -180,7 +190,7 @@ int main(int argc, char **argv) {
         else {
             if (auto_loops && switches < 2 * auto_loops) snprintf(sc + strlen(sc), sizeof sc - strlen(sc), "%s@3+90:%x:6", *sc ? "," : "0:0:0,", !strcmp(cur, "ce") ? 0x200 : 0x100);
         }
-        if (*sc) setenv("EMOTIONALSENSE_METRO_SCRIPT", sc, 1); else unsetenv("EMOTIONALSENSE_METRO_SCRIPT");
+        if (*sc) setenv("EMOTIONALSENSE_METRO_SCRIPT", sc, 1); else if (env_script) setenv("EMOTIONALSENSE_METRO_SCRIPT", env_script, 1); else unsetenv("EMOTIONALSENSE_METRO_SCRIPT");   /* a script the caller (a test through the launcher) set stays */
 
         const double t0 = now_s();
         void *h = dlopen(g_game[gi].lib, RTLD_NOW | RTLD_LOCAL);
@@ -197,6 +207,7 @@ int main(int argc, char **argv) {
         av[ac++] = "--data"; av[ac++] = g_game[gi].data;
         if (g_game[gi].ms[0]) { av[ac++] = "--ms"; av[ac++] = g_game[gi].ms; }
         if (frames > 0 || auto_loops) { av[ac++] = "--frames"; av[ac++] = fr; }
+        for (int i = 0; i < g_game[gi].narg; i++) av[ac++] = g_game[gi].arg[i];
         for (int i = 0; i < nextra; i++) av[ac++] = extra[i];
         av[ac] = NULL;
         metro_shell_api api = { .window = win, .title_hold = seq && frames == 0 ? hold : auto_loops && switches >= 2 * auto_loops ? 60 : 0, .switch_enabled = can_switch, .skip_opening = arrived_by_switch || auto_loops || force_skip };
@@ -208,7 +219,8 @@ int main(int argc, char **argv) {
         const int threads = count_dir("/proc/self/task"), fds = count_dir("/proc/self/fd");
         const int sw = rc == METRO_RUN_SWITCH_CE || rc == METRO_RUN_SWITCH_BS;
         const int ok = (rc == METRO_RUN_TITLE || rc == METRO_RUN_FRAMES || sw || rc == METRO_RUN_QUIT) && mapped == 0;
-        if (!ok) fails++;
+        if (rc == 75 || rc == 76) { passthru = rc; g_quit = 1; }   /* the launcher's "open the launcher" / "restart the game" */
+        else if (!ok) fails++;
         printf("run %2d %-3s rc=%d | open %.0f ms, start->title %.0f ms, stop->back %.0f ms, dlclose %.0f ms | switch %.0f ms | rss %ld kB (malloc in use %zu kB, mmapped %zu kB) threads %d fds %d mapped %d video frames %llu %s\n",
                n + 1, cur, rc, (t_open - t0) * 1e3, api.title_s ? (api.title_s - api.start_s) * 1e3 : -1.0,
                (t_ret - api.stop_s) * 1e3, (t_close - t_ret) * 1e3,
@@ -235,5 +247,5 @@ int main(int argc, char **argv) {
     SDL_DestroyWindow(win);
     SDL_Quit();
     printf("shell: %d switch(es), %d failed run(s)\n", switches, fails);
-    return fails ? 1 : 0;
+    return passthru ? passthru : fails ? 1 : 0;
 }

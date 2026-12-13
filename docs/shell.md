@@ -92,3 +92,19 @@ diretórios do guest, `/dev/null` do log e três threads de fatia do FFmpeg no d
 - Com a troca ligada o título mostra no canto superior direito `[R1] Black Square` (CE) ou `[L1] Clazziquai Edition` (BS); o símbolo segue `--buttons`
   (L1/R1, LB/RB, L/R); branco com sombra no BS, escuro com halo no CE.
 - `--auto-switch 5` final: troca inteira 821 / 829 / 849 ms (mín/média/máx), desligar 42-62 ms, jogo novo até o título 756-793 ms.
+
+## Abertura escondida, crash e launcher (rodadas 36/37 continuação e 39)
+
+- **Abertura escondida.** Enquanto `skip_opening` vale e a cena não é o título (`metro_skip_active()`, `dialog.c`), o overlay da janela pinta tudo de preto
+  e o áudio do filme (`hle_MpegAtracDecode`) sai mudo; ao chegar no título volta ao normal. Os 7 a 9 quadros do filme continuam sendo convertidos
+  (o log `skip:` os conta), só não chegam à tela. A troca não piorou (média de 836 ms em `--auto-switch 5`, antes 829).
+- **Relatório de crash ligado no shell.** `es_crash_shutdown()` (`crash.c`) desfaz o que `es_crash_init` fez antes do `dlclose`: o watchdog (variável de condição,
+  `pthread_join` sem esperar o segundo), as threads do tee (o `dup2` devolve o fd 1/2 e o pipe dá EOF), os handlers de sinal, o `sigaltstack` e os ganchos de log/HLE/miss.
+  Um crash em qualquer jogo escreve `crashes/crash-*.txt` na pasta da edição que rodava (`edition:` no cabeçalho) e o processo morre como antes.
+  Medido com `EMOTIONALSENSE_METRO_CRASH_TEST=segv` e `hang` nas duas edições, pelo shell.
+- **Argumentos do shell para o launcher:** `--game-arg KEY=ARG` (repetível, só para aquele jogo: `--edition`, `--tex-pack`), `--fullscreen on|off|auto`
+  (auto: tela cheia só no gamescope), `--window LxA`. Códigos 75 ("abrir o launcher") e 76 ("reiniciar") do jogo saem como código do shell.
+- **O que o jogo-no-shell não faz igual ao executável (anotado):** a janela é do shell, então o ícone, o título e a escala automática do jogo não valem
+  (o launcher passa 2x se a escala é "auto") e `--fullscreen auto` não lembra o último estado; só o renderer Vulkan (`auto` ou `vulkan`) abre pelo shell;
+  o upscaler automático de texturas roda só para a edição escolhida no launcher.
+

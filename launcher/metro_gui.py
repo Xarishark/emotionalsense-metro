@@ -792,9 +792,12 @@ class App:
             ui.message = t("main.game_missing")
             return
         ui.cfg = metro_config.load_ready(ui.data)
-        cmd = metro_config.build_run_cmd(ui.data, ui.cfg)
+        cmd = metro_config.build_launch_cmd(ui.data, ui.cfg)
         self.edata = metro_edition.edition_dir(ui.data, ui.cfg["edition"])
-        self.crashes_before, self.game_started = set(metro_launcher.crash_reports(self.edata)), time.time()
+        # through the shell a crash lands in the folder of whichever edition was running: watch every ready one
+        self.edatas = [metro_edition.edition_dir(ui.data, k) for k in (metro_config.shell_editions(ui.data, ui.cfg) or [ui.cfg["edition"]])]
+        self.crashes_before = {e: set(metro_launcher.crash_reports(e)) for e in self.edatas}
+        self.game_started = time.time()
         ui.auto = metro_texpack.start_auto(self.edata, ui.game_exe(), ui.cfg)
         ui.running = subprocess.Popen(cmd, env=metro_config.build_run_env(ui.cfg))
         ui.message = ""
@@ -856,7 +859,8 @@ class App:
             self.pad.rearm()
             self.bring_back()
             self.root.update()
-            metro_launcher.report_dialogs(self.edata, code, self.crashes_before, self.game_started)
+            for e in self.edatas:
+                metro_launcher.report_dialogs(e, code, self.crashes_before[e], self.game_started)
         if not self._anim:
             self.redraw()
         working = ui.screen == "loading" or (ui.screen == "texpack" and ui.tp_state == "working")
