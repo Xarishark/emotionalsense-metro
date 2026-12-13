@@ -303,5 +303,50 @@ class TestRunGame(unittest.TestCase):
             self.assertEqual(metro_launcher.run_game(Path(td), cfg, [], call=lambda c, env: 3), 3)
 
 
+class TestEditionsCli(unittest.TestCase):
+    def test_every_edition_gets_the_shared_ms(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            for key, data in (("ce_kr", d), ("bs_kr", d / "editions" / "bs_kr")):
+                cmd = metro_config.build_run_cmd(d, {"edition": key})
+                self.assertEqual(cmd[cmd.index("--ms") + 1], str(d / "ms"))
+                self.assertEqual(cmd[cmd.index("--data") + 1], str(data))
+
+    def test_prepare_reads_the_edition_from_the_disc(self):
+        from unittest import mock
+        from test_cso_iso import build_sfo, build_synthetic_iso
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            iso = d / "bs.iso"
+            iso.write_bytes(build_synthetic_iso(build_sfo({"DISC_ID": "ULKS46189", "DISC_VERSION": "1.13", "TITLE": "BS"}), b"FAKE"))
+            seen = []
+
+            class Fake:
+                def __init__(self, opts):
+                    seen.append(opts.edition)
+                    self.exe = metro_config.game_binary(d, opts.edition)
+
+                def run(self):
+                    self.exe.parent.mkdir(parents=True, exist_ok=True)
+                    self.exe.write_bytes(b"")
+                    return self.exe
+
+            with mock.patch.object(metro_pipeline, "Pipeline", Fake):
+                self.assertEqual(metro_launcher.main(["--data", td, "--iso", str(iso), "--prepare"]), 0)
+            self.assertEqual(seen, ["bs_kr"])
+            self.assertEqual(metro_config.load_config(d)["edition"], "bs_kr")      # the only game ready is the default
+            metro_config.game_binary(d, "ce_kr").parent.mkdir(parents=True)
+            metro_config.game_binary(d, "ce_kr").write_bytes(b"")
+            self.assertEqual(metro_config.settle_edition(d, {"edition": "bs_kr"})["edition"], "bs_kr")   # two ready: the choice stays
+
+    def test_build_texpack_refuses_black_square(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            exe = metro_config.game_binary(d, "bs_kr")
+            exe.parent.mkdir(parents=True)
+            exe.write_bytes(b"")
+            self.assertEqual(metro_launcher.main(["--data", td, "--edition", "bs_kr", "--build-texpack"]), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

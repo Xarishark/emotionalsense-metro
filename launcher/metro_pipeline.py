@@ -335,7 +335,8 @@ class Pipeline:
                     continue
                 self.log(f"  {e.path} ({e.size:,} bytes)")
                 iso.extract(e, dest, prog)
-        (self.edata / "ms").mkdir(parents=True, exist_ok=True)
+        metro_edition.shared_ms(self.o.data_dir).mkdir(parents=True, exist_ok=True)
+        metro_edition.migrate_ms(self.o.data_dir, self.o.edition, log=self.log)
         marker.write_text(json.dumps(stamp), encoding="utf-8")
         self.log(f"extracted to {disc} and wrote {lba_file}")
 

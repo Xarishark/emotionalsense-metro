@@ -582,7 +582,9 @@ class Job:
                  progress: Callable[[float], None] = lambda f: None,
                  step: Callable[[str], None] = lambda s: None,
                  cancelled: Callable[[], bool] = lambda: False,
-                 log: Callable[[str], None] = lambda s: None):
+                 log: Callable[[str], None] = lambda s: None, edition: str = metro_edition.DEFAULT):
+        if "texpack_build" in metro_edition.unavailable(edition):
+            raise TexPackError(f"the texture pack is not available yet for {metro_edition.EDITIONS[edition].title}")
         if model not in TEX_MODELS:
             raise TexPackError(f"unknown model '{model}' (expected one of {TEX_MODELS})")
         self.edata, self.game_exe, self.model = Path(edata), Path(game_exe), model
@@ -670,7 +672,7 @@ def auto_wanted(edata: Path, cfg: dict) -> bool:
     """Only with the pack on (the stock folder, never a hand-chosen one) and built, the option on, and the pack's own model the
     small one: nothing is downloaded in the middle of a game, and dat2 is too heavy to run beside it."""
     v = os.environ.get(AUTO_ENV) or str(cfg.get("texpack_auto", "on"))
-    return (v == "on" and cfg.get("tex_pack", "off") == "on" and pack_built(edata)
+    return ("texpack_auto" not in metro_edition.unavailable(cfg.get("edition", metro_edition.DEFAULT)) and v == "on" and cfg.get("tex_pack", "off") == "on" and pack_built(edata)
             and not needs_rebuild(edata, cfg.get("tex_model", DEFAULT_MODEL)) and pack_model(edata) == "avideo4")
 
 

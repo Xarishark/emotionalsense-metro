@@ -53,9 +53,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--iso", type=Path, help="Path to player's disc image (ISO/CHD/CSO/ZSO, read-only)")
     p.add_argument("--data", type=Path, default=None, help="Data directory (default: ~/.local/share/emotionalsense-metro)")
-    p.add_argument("--edition", default=metro_edition.DEFAULT, choices=sorted(metro_edition.EDITIONS),
-                   help="Target edition (default: ce_kr)")
-    p.add_argument("--prepare", action="store_true", help="Run full ISO -> build pipeline (CLI)")
+    p.add_argument("--edition", default=None, choices=sorted(metro_edition.EDITIONS),
+                   help="Edition to run or build (default: the one in launcher.json; --prepare takes it from the disc)")
+    p.add_argument("--prepare", action="store_true", help="Run full ISO -> build pipeline (CLI); the edition is read from the disc")
     p.add_argument("--run", action="store_true", help="Run prepared emotionalsense-metro binary")
     p.add_argument("--check-iso", type=Path, metavar="IMAGE", help="Inspect ISO/CHD/CSO/ZSO without extracting")
     p.add_argument("--status", action="store_true", help="Print preparation status for --data")
@@ -124,7 +124,8 @@ def _split_extra(argv: list[str]) -> tuple[list[str], list[str]]:
 
 def _apply_cli_overrides(cfg: dict, args: argparse.Namespace) -> dict:
     merged = dict(cfg)
-    merged["edition"] = args.edition
+    if args.edition is not None:
+        merged["edition"] = args.edition
     for key in ("renderer", "scale", "internal_scale", "fullscreen", "fps", "verbose", "perf", "trace_audio",
                 *metro_config.RESPECT_KEYS, "unlock_all", "buttons", "confirm", "high_fps",
                 "tex_pack", "tex_filter", "tex_model", "texpack_auto", "audio_buf", "audio_offset", "theme", "language"):
@@ -144,6 +145,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         return 0
 
     data_dir = args.data if args.data is not None else metro_config.default_data_dir()
+    if args.edition is None and not args.prepare:        # the default edition: the saved one, if it is ready
+        args.edition = metro_config.settle_edition(data_dir, metro_config.load_config(data_dir))["edition"]
 
     if args.check_iso is not None:
         try:
@@ -185,9 +188,13 @@ def main(argv: Optional[list[str]] = None) -> int:
             return 1
         stop = threading.Event()
         signal.signal(signal.SIGINT, lambda *_: stop.set())   # Ctrl-C cancels at the next step; finished work is kept
-        job = metro_texpack.Job(edata, exe, cfg["tex_model"], progress=lambda f: print(f"[{f * 100:3.0f}%]", flush=True),
-                                step=lambda s: print(f"== {s}", flush=True), cancelled=stop.is_set,
-                                log=lambda s: print(s, flush=True))
+        try:
+            job = metro_texpack.Job(edata, exe, cfg["tex_model"], progress=lambda f: print(f"[{f * 100:3.0f}%]", flush=True),
+                                    step=lambda s: print(f"== {s}", flush=True), cancelled=stop.is_set,
+                                    log=lambda s: print(s, flush=True), edition=args.edition)
+        except metro_texpack.TexPackError as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 1
         print(f"{cfg['tex_model']}: {metro_texpack.dump_estimate_text(cfg['tex_model'])}")
         print(metro_texdl.ATTRIBUTION)
         try:
@@ -205,6 +212,16 @@ def main(argv: Optional[list[str]] = None) -> int:
         if args.iso is None:
             print("error: --prepare requires --iso <disc_image>", file=sys.stderr)
             return 2
+        try:
+            _sfo, ed = metro_pipeline.inspect_image(args.iso)
+        except Exception as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 1
+        if args.edition is None:
+            if ed is None or not ed.supported:
+                print(f"error: {args.iso} is not a supported disc (see --check-iso)", file=sys.stderr)
+                return 1
+            args.edition = ed.key
         opts = metro_pipeline.PipelineOptions(
             iso=args.iso,
             data_dir=data_dir,
@@ -220,6 +237,8 @@ def main(argv: Optional[list[str]] = None) -> int:
             print(f"error: {e}", file=sys.stderr)
             return 1
         cfg = _apply_cli_overrides(metro_config.load_config(data_dir), args)
+        if len(metro_config.ready_editions(data_dir)) == 1:      # the only game ready is the default; with two, the saved choice stays
+            cfg["edition"] = args.edition
         metro_config.save_config(data_dir, cfg)
         print(f"Prepared: {exe}")
         if not args.run:

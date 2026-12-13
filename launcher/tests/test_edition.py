@@ -88,5 +88,52 @@ class TestEdition(unittest.TestCase):
             self.assertEqual(out.stat().st_mtime_ns, mtime)
 
 
+class TestMigrateMs(unittest.TestCase):
+    """The old per-edition Memory Stick moves into the shared one; no save is ever overwritten or lost."""
+
+    def put(self, p: Path, text: str) -> Path:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text)
+        return p
+
+    def test_moves_once_and_logs(self):
+        with tempfile.TemporaryDirectory() as td:
+            d, log = Path(td), []
+            old = d / "editions" / "bs_kr" / "ms" / "PSP" / "SAVEDATA" / "ULKS46189<>"
+            self.put(old / "SD.BIN", "bs-save")
+            self.put(old / "DATA.TPA", "bs-data")
+            self.put(d / "ms" / "PSP" / "SAVEDATA" / "ULKS46190<>" / "SD.BIN", "ce-save")
+            moved = metro_edition.migrate_ms(d, "bs_kr", log=log.append)
+            new = d / "ms" / "PSP" / "SAVEDATA" / "ULKS46189<>"
+            self.assertEqual(len(moved), 2)
+            self.assertEqual((new / "SD.BIN").read_text(), "bs-save")
+            self.assertEqual((new / "DATA.TPA").read_text(), "bs-data")
+            self.assertEqual((d / "ms" / "PSP" / "SAVEDATA" / "ULKS46190<>" / "SD.BIN").read_text(), "ce-save")
+            self.assertFalse((d / "editions" / "bs_kr" / "ms").exists())      # emptied, removed
+            self.assertEqual(len(log), 2)
+            self.assertEqual(metro_edition.migrate_ms(d, "bs_kr", log=log.append), [])    # a second run does nothing
+
+    def test_never_overwrites_nor_deletes(self):
+        with tempfile.TemporaryDirectory() as td:
+            d, log = Path(td), []
+            rel = Path("PSP/SAVEDATA/ULKS46189<>/SD.BIN")
+            self.put(d / "ms" / rel, "newer-shared")
+            self.put(d / "editions" / "bs_kr" / "ms" / rel, "older-edition")
+            self.put(d / "editions" / "bs_kr" / "ms" / "PSP/SAVEDATA/ULKS46189<>/OTHER", "other")
+            moved = metro_edition.migrate_ms(d, "bs_kr", log=log.append)
+            self.assertEqual([m.name for m in moved], ["OTHER"])
+            self.assertEqual((d / "ms" / rel).read_text(), "newer-shared")                 # not overwritten
+            self.assertEqual((d / "editions" / "bs_kr" / "ms" / rel).read_text(), "older-edition")   # not deleted
+            self.assertTrue(any("exists" in m for m in log))
+
+    def test_default_edition_and_missing_folder_are_noops(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            self.put(d / "ms" / "PSP" / "SAVEDATA" / "X" / "SD.BIN", "ce")
+            self.assertEqual(metro_edition.migrate_ms(d, "ce_kr"), [])
+            self.assertEqual(metro_edition.migrate_ms(d, "bs_kr"), [])
+            self.assertEqual((d / "ms" / "PSP" / "SAVEDATA" / "X" / "SD.BIN").read_text(), "ce")
+
+
 if __name__ == "__main__":
     unittest.main()

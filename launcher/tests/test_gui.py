@@ -74,6 +74,102 @@ class TestThemeDetection(unittest.TestCase):
         self.assertEqual(th.next_theme("dark", "dark"), "light")
 
 
+def ready(d: Path, *keys):
+    """Mark editions as built: an (empty) game binary where the launcher looks for it."""
+    for k in keys:
+        exe = metro_config.game_binary(d, k)
+        exe.parent.mkdir(parents=True, exist_ok=True)
+        exe.write_bytes(b"")
+
+
+class TestEditions(unittest.TestCase):
+    def test_one_edition_is_the_default(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            ready(d, "bs_kr")                                   # only the Black Square, launcher.json says CE (the default value)
+            self.assertEqual(metro_gui.Ui(d, system_theme="light").cfg["edition"], "bs_kr")
+            self.assertEqual(metro_config.load_config(d)["edition"], "bs_kr")      # and it was saved
+            self.assertEqual([r for r, _ in metro_gui.Ui(d, system_theme="light").play_items()][0], "play")
+            self.assertNotIn("game", [r for r, _ in metro_gui.Ui(d, system_theme="light").play_items()])
+
+    def test_two_editions_choose_and_keep(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            ready(d, "ce_kr", "bs_kr")
+            ui = ui_in(td, edition="bs_kr")
+            self.assertEqual(ui.cfg["edition"], "bs_kr")                           # a ready choice is kept
+            rows = [r for r, _ in ui.play_items()]
+            self.assertIn("game", rows)
+            host = Host()
+            ui.sel["play"] = rows.index("game")
+            ui.key("right", host)
+            self.assertEqual(ui.cfg["edition"], "ce_kr")
+            self.assertEqual(metro_config.load_config(d)["edition"], "ce_kr")
+            ui.key("left", host)
+            self.assertEqual(ui.cfg["edition"], "bs_kr")
+            general = [n for n, _ in metro_gui.OPTION_TABS].index("general")
+            ui.tab = general
+            self.assertEqual(ui.options_rows()[0][0], "edition")                   # the General tab has the key with two games
+            ui.change("edition", 1, host)
+            self.assertEqual(ui.cfg["edition"], "ce_kr")
+            self.assertEqual(host.calls, [])
+
+    def test_single_edition_has_no_choice_row(self):
+        with tempfile.TemporaryDirectory() as td:
+            ready(Path(td), "ce_kr")
+            ui = ui_in(td)
+            ui.tab = [n for n, _ in metro_gui.OPTION_TABS].index("general")
+            self.assertNotIn("edition", [r[0] for r in ui.options_rows()])
+            self.assertNotIn("game", [r for r, _ in ui.play_items()])
+
+    def test_setup_accepts_any_edition_and_adds_without_replacing(self):
+        from test_cso_iso import build_sfo, build_synthetic_iso
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            ready(d, "ce_kr")
+            iso = d / "bs.iso"
+            iso.write_bytes(build_synthetic_iso(build_sfo({"DISC_ID": "ULKS46189", "DISC_VERSION": "1.13", "TITLE": "BS"}), b"FAKE"))
+            ui = ui_in(td)
+            ui.set_iso(iso)
+            self.assertEqual((ui.iso_status[0], ui.iso_edition), ("ok", "bs_kr"))
+            host = Host()
+            ui.screen, ui.sel["play"] = "play", [r for r, _ in ui.play_items()].index("other_disc")
+            ui.key("ok", host)                                                      # "Add another disc": setup, back works
+            self.assertEqual((ui.screen, ui.setup_back), ("setup", True))
+            self.assertTrue(metro_config.game_binary(d, "ce_kr").is_file())         # the CE is still there
+            ready(d, "bs_kr")                                                       # what the pipeline would have built
+            ui.cfg = metro_config.load_ready(d)
+            self.assertEqual(ui.cfg["edition"], "ce_kr")                            # two ready: the saved choice stays
+            self.assertEqual(metro_config.ready_editions(d), ["ce_kr", "bs_kr"])
+
+    def test_black_square_options_are_disabled_with_a_hint(self):
+        with tempfile.TemporaryDirectory() as td:
+            ready(Path(td), "bs_kr")
+            ui = ui_in(td)
+            host = Host()
+            ui.tab = [n for n, _ in metro_gui.OPTION_TABS].index("textures")
+            before = dict(ui.cfg)
+            for key in ("tex_pack", "texpack_auto", "texpack_build"):
+                ui.change(key, 1, host)
+            self.assertEqual(ui.cfg, before)
+            self.assertEqual((ui.screen, host.calls), ("play", []))                 # no texture screen, nothing started
+            self.assertTrue(ui.unavailable("speed") and ui.unavailable("buttons") and not ui.unavailable("renderer"))
+            ui.compose()                                                           # draws with the hint
+            for code in metro_i18n.LANGS:
+                self.assertIn("{name}", metro_i18n.load(code)["hint.unavailable"])
+
+    def test_texture_pack_refused_and_auto_off_on_black_square(self):
+        import metro_texpack
+        with tempfile.TemporaryDirectory() as td:
+            with self.assertRaises(metro_texpack.TexPackError) as cm:
+                metro_texpack.Job(Path(td), Path(td) / "x", edition="bs_kr")
+            self.assertIn("Black Square", str(cm.exception))
+            cfg = {"edition": "bs_kr", "texpack_auto": "on", "tex_pack": "on", "tex_model": "avideo4"}
+            self.assertFalse(metro_texpack.auto_wanted(Path(td), cfg))
+            cmd = metro_config.build_run_cmd(Path(td), dict(cfg))
+            self.assertNotIn("--tex-pack", cmd)
+
+
 class TestWindowsPaths(unittest.TestCase):
     def test_windows_data_dir_and_short_path(self):
         from unittest import mock

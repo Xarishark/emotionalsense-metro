@@ -9,6 +9,8 @@ Hashes identify a retail build only; nothing here is game content.
 from __future__ import annotations
 
 import hashlib
+import os
+import shutil
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Optional
@@ -129,3 +131,48 @@ def write_disc_lba(edata: Path, entries: Iterable) -> Path:
     if not out.exists() or out.read_text(encoding="utf-8") != text:
         out.write_text(text, encoding="utf-8")
     return out
+
+
+def shared_ms(data: Path) -> Path:
+    """The one Memory Stick (`ms0:`) of every edition: `<data>/ms`, as on a PSP, so each game sees the other's saves."""
+    return Path(data) / "ms"
+
+
+def migrate_ms(data: Path, key: str, log=print) -> list:
+    """Move what an earlier launcher kept in `<data>/editions/<key>/ms` into the shared Memory Stick. Never overwrites and never
+    deletes a save: a file already there stays where it is (and so does the old copy, logged). Returns the files moved."""
+    src, dst = edition_dir(data, key) / "ms", shared_ms(data)
+    moved: list = []
+    if src == dst or not src.is_dir():
+        return moved
+    for root, dirs, files in os.walk(src):
+        for f in files:
+            a = Path(root) / f
+            b = dst / a.relative_to(src)
+            if os.path.lexists(b):
+                log(f"ms0: {b} exists, the old copy stays in {a}")
+                continue
+            b.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(a), str(b))
+            moved.append(b)
+            log(f"ms0: moved {a} -> {b}")
+    for root, _dirs, _files in os.walk(src, topdown=False):      # only empty folders go
+        try:
+            os.rmdir(root)
+        except OSError:
+            pass
+    return moved
+
+
+# Options a host edition has compiled out (game/editions/<key>.h METRO_HAS_*): shown disabled, with a hint, not hidden.
+UNAVAILABLE = {"bs_kr": frozenset({"tex_pack", "tex_model", "texpack_auto", "texpack_build", "texpack_queue",
+                                   "speed", "fever", "score", "buttons"})}
+
+
+def unavailable(edition: str) -> frozenset:
+    return UNAVAILABLE.get(edition, frozenset())
+
+
+def short_name(key: str) -> str:
+    """The game's name for the window ("DJMAX Portable Black Square"): the title without the disc's region. Never translated."""
+    return EDITIONS[key].title.split(" (")[0]

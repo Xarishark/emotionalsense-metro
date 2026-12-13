@@ -215,11 +215,36 @@ def game_binary(data_dir: Path, edition: str = metro_edition.DEFAULT) -> Path:
     return metro_edition.edition_dir(Path(data_dir), edition) / "game" / GAME_BIN
 
 
+def ready_editions(data_dir: Path) -> list[str]:
+    """Keys of the editions whose game binary is built, in table order."""
+    return [k for k, e in metro_edition.EDITIONS.items() if e.supported and game_binary(Path(data_dir), k).is_file()]
+
+
+def load_ready(data_dir: Path) -> dict:
+    """launcher.json with the default edition settled; written back when settling changed it."""
+    raw = load_config(data_dir)
+    cfg = settle_edition(data_dir, raw)
+    if cfg != raw:
+        save_config(data_dir, cfg)
+    return cfg
+
+
+def settle_edition(data_dir: Path, cfg: Mapping) -> dict:
+    """The default edition must be one that is ready: if the chosen one is not (or none was), the first ready one is."""
+    out = dict(cfg)
+    ready = ready_editions(data_dir)
+    if ready and out.get("edition") not in ready:
+        out["edition"] = ready[0]
+    return out
+
+
 def build_run_cmd(data_dir: Path, cfg: Mapping, extra_args: Optional[list[str]] = None) -> list[str]:
+    """The game command line. It first moves an old per-edition Memory Stick into the shared one (never overwriting)."""
     norm = validate_config(cfg)
     edata = metro_edition.edition_dir(Path(data_dir), norm["edition"])
     exe = game_binary(Path(data_dir), norm["edition"])
-    cmd = [str(exe), "--data", str(edata), "--edition", norm["edition"]]
+    metro_edition.migrate_ms(Path(data_dir), norm["edition"], log=lambda m: print(m, file=sys.stderr))
+    cmd = [str(exe), "--data", str(edata), "--ms", str(metro_edition.shared_ms(Path(data_dir))), "--edition", norm["edition"]]
     if norm["renderer"] != "auto":
         cmd += ["--renderer", norm["renderer"]]
     if norm["scale"] > 0:
@@ -241,7 +266,7 @@ def build_run_cmd(data_dir: Path, cfg: Mapping, extra_args: Optional[list[str]] 
         cmd += ["--confirm", norm["confirm"]]
     if norm["high_fps"] != "auto":
         cmd += ["--high-fps", norm["high_fps"]]
-    if norm["tex_pack"] != "off":
+    if norm["tex_pack"] != "off" and "tex_pack" not in metro_edition.unavailable(norm["edition"]):
         cmd += ["--tex-pack", metro_texpack.pack_arg(edata, norm["tex_pack"], norm["tex_model"])]
     if norm["tex_filter"] != "off":
         cmd += ["--tex-filter", norm["tex_filter"]]

@@ -48,7 +48,7 @@ OPTION_TABS = (
     ("controls", ("buttons", "confirm")),
     ("rules", ("speed", "fever", "score", "unlock_all")),
     ("audio", ("audio_buf", "audio_offset")),
-    ("general", ("language", "theme", "verbose", "perf", "trace_audio", "open_data")),
+    ("general", ("edition", "language", "theme", "verbose", "perf", "trace_audio", "open_data")),
 )
 ACTIONS = ("texpack_build", "texpack_queue", "open_data")
 CHOICES = {   # launcher.json key -> the values the left/right keys go through
@@ -102,7 +102,7 @@ class Ui:
 
     def __init__(self, data: Path, jobs: int = 4, system_theme: Optional[str] = None):
         self.data, self.jobs = Path(data), jobs
-        self.cfg = metro_config.load_config(self.data)
+        self.cfg = metro_config.load_ready(self.data)
         metro_i18n.set_language(self.cfg["language"])
         self.system_theme = system_theme            # a test or a shot may fix what "system" means
         self.theme = self._resolve_theme()
@@ -110,6 +110,7 @@ class Ui:
         self.sel = {"setup": 0, "play": 0, "options": 0, "loading": 0, "texpack": 0}
         self.tab = 0
         self.iso: Optional[Path] = None
+        self.iso_edition = metro_edition.DEFAULT    # the edition of the chosen disc (set_iso)
         self.iso_status = ("", "")                  # (kind ok|err|"", text)
         self.setup_back = False                     # the setup screen was opened from PLAY: back returns there
         self.message = ""
@@ -263,10 +264,25 @@ class Ui:
         return img
 
     def game_exe(self) -> Path:
-        return metro_config.game_binary(self.data)
+        return metro_config.game_binary(self.data, self.cfg["edition"])
 
     def game_ready(self) -> bool:
+        """The default edition is built (it always is when any is: `load_ready` settles it)."""
         return self.game_exe().is_file()
+
+    def ready_editions(self) -> list:
+        return metro_config.ready_editions(self.data)
+
+    def set_edition(self, d: int) -> None:
+        """Move the default edition one step through the ready ones (two or more of them) and save it."""
+        ready = self.ready_editions()
+        if len(ready) > 1:
+            cur = ready.index(self.cfg["edition"]) if self.cfg["edition"] in ready else 0
+            self.cfg["edition"] = ready[(cur + d) % len(ready)]
+            self.save()
+
+    def unavailable(self, key: str) -> bool:
+        return key in metro_edition.unavailable(self.cfg["edition"])
 
     def draw_setup(self, img):
         th_ = self.theme
@@ -275,7 +291,7 @@ class Ui:
         lines = [(ln, th_.text) for ln in self.wrap(t("welcome.body"), 19, 800)]
         lines.append((t("welcome.data", path=short_path(self.data, 640, self)), th_.dim))
         if self.game_ready():
-            lines.append((t("welcome.have_game"), th_.ok))
+            lines.append((t("welcome.have_game", names=", ".join(metro_edition.short_name(k) for k in self.ready_editions())), th_.ok))
         for ln in self.wrap(status or t("welcome.no_iso"), 19, 800)[:2]:
             lines.append((ln, th_.ok if kind == "ok" else th_.err if kind == "err" else th_.dim))
         self._panel(img, 56, 168, 848, 24 + len(lines) * 28, lines)
@@ -306,6 +322,8 @@ class Ui:
     def play_items(self) -> list:
         """(id, label) of the PLAY rows."""
         rows = [("play", t("main.play"))] if self.game_ready() else []
+        if len(self.ready_editions()) > 1:
+            rows.append(("game", t("main.game_pick", name=metro_edition.short_name(self.cfg["edition"]))))
         return rows + [("options", t("main.options")), ("open_data", t("main.open_data")), ("other_disc", t("main.other_disc")), ("quit", t("main.quit"))]
 
     def theme_label(self, choice: str) -> str:
@@ -313,7 +331,8 @@ class Ui:
 
     def draw_play(self, img):
         self._title(img, "PLAY", "EMOTIONALSENSE-", "METRO")
-        lines = [(t("main.data_path", path=short_path(self.data, 640, self)), self.theme.text)]
+        lines = [(t("main.game", name=metro_edition.short_name(self.cfg["edition"])), self.theme.accent),
+                 (t("main.data_path", path=short_path(self.data, 640, self)), self.theme.text)]
         for ln in self.wrap(self.message, 19, 800)[:4] if self.message else []:
             lines.append((ln, self.theme.accent))
         self._panel(img, 56, 176, 848, 24 + len(lines) * 28, lines)
@@ -325,12 +344,15 @@ class Ui:
 
     def options_rows(self) -> list:
         """(key, label, value text) of the current tab."""
-        return [(k, t("opt." + k), self.value_label(k)) for k in OPTION_TABS[self.tab][1]]
+        two = len(self.ready_editions()) > 1
+        return [(k, t("opt." + k), self.value_label(k)) for k in OPTION_TABS[self.tab][1] if k != "edition" or two]
 
     def value_label(self, key: str) -> str:
         if key in ACTIONS:
             return ""
         v = self.cfg[key]
+        if key == "edition":
+            return metro_edition.short_name(v)
         if isinstance(v, bool):
             return t("val.on" if v else "val.off")
         s = str(v)
@@ -391,15 +413,17 @@ class Ui:
             y = y0 + i * step
             if i == sel:
                 img.alpha_composite(band.resize((848, band.height - 6)), (32, y - 14))
-            img.alpha_composite(self.text(label, fs, th_.on_band if i == sel else th_.text), (56, y - 2))
+            off = self.unavailable(key)
+            img.alpha_composite(self.text(label, fs, th_.on_band if i == sel else th_.dim if off else th_.text), (56, y - 2))
             if val:
                 v = self.text(val, fs, th_.on_band if i == sel else th_.dim)
                 img.alpha_composite(v, (860 - v.width - 28, y - 2))
-                if i == sel and key not in ACTIONS:
+                if i == sel and key not in ACTIONS and not off:
                     d.polygon([(860 - v.width - 52, y + 12), (860 - v.width - 40, y + 4), (860 - v.width - 40, y + 20)], fill=th_.on_band)
                     d.polygon([(870, y + 4), (870, y + 20), (882, y + 12)], fill=th_.on_band)
         key = rows[sel][0]
-        for j, ln in enumerate(self.wrap(t("hint." + key), 15, 860)[:3]):
+        hint = t("hint.unavailable", name=metro_edition.short_name(self.cfg["edition"])) if self.unavailable(key) else t("hint." + key)
+        for j, ln in enumerate(self.wrap(hint, 15, 860)[:3]):
             img.alpha_composite(self.text(ln, 15, th_.dim), (56, 447 + j * 18))
         self._footer(img)
 
@@ -507,9 +531,13 @@ class Ui:
             cur = rows[self.sel[s]]
             if k in ("up", "down"):
                 self.sel[s] = (self.sel[s] + (1 if k == "down" else -1)) % len(rows)
+            elif k in ("left", "right") and cur == "game":
+                self.set_edition(-1 if k == "left" else 1)
             elif k == "ok":
                 self.message = ""
-                if cur == "play":
+                if cur == "game":
+                    self.set_edition(1)
+                elif cur == "play":
                     host.launch()
                 elif cur == "options":
                     self.sel["options"] = 0
@@ -559,6 +587,11 @@ class Ui:
         self.save()
 
     def change(self, key: str, d: int, host) -> None:
+        if self.unavailable(key):
+            return                                  # the hint says why
+        if key == "edition":
+            self.set_edition(d)
+            return
         if key in ACTIONS:
             if key == "open_data":
                 self.open_data()
@@ -594,7 +627,7 @@ class Ui:
         if ed is None or not ed.supported:
             self.iso_status = ("err", t("welcome.unsupported", title=title, id=ident))
             return
-        self.iso = p
+        self.iso, self.iso_edition = p, ed.key
         self.iso_status = ("ok", t("welcome.ok", title=title, id=ident) + "  -  " + p.name)
         self.sel["setup"] = 1
 
@@ -719,7 +752,7 @@ class App:
         ui = self.ui
         ui.progress, ui.step, ui.message, ui.last_log, ui.cancel_flag = 0.0, "check", "", "", False
         ui.goto("loading")
-        opts = metro_pipeline.PipelineOptions(iso=Path(iso), data_dir=ui.data, edition=metro_edition.DEFAULT, jobs=ui.jobs)
+        opts = metro_pipeline.PipelineOptions(iso=Path(iso), data_dir=ui.data, edition=ui.iso_edition, jobs=ui.jobs)
 
         def progress(f, _s):
             self.q.put(("p", f))
@@ -737,9 +770,9 @@ class App:
 
     def start_texpack(self):
         ui = self.ui
-        edata = metro_edition.edition_dir(ui.data, metro_edition.DEFAULT)
+        edata = metro_edition.edition_dir(ui.data, ui.cfg["edition"])
         job = metro_texpack.Job(
-            edata, ui.game_exe(), ui.tp_model(), cancelled=lambda: ui.cancel_flag,
+            edata, ui.game_exe(), ui.tp_model(), edition=ui.cfg["edition"], cancelled=lambda: ui.cancel_flag,
             progress=lambda f: self.q.put(("tp", f)), step=lambda s: self.q.put(("ts", s)), log=lambda m: self.q.put(("ts", m)))
 
         def work():
@@ -757,7 +790,7 @@ class App:
         if not ui.game_ready():
             ui.message = t("main.game_missing")
             return
-        ui.cfg = metro_config.load_config(ui.data)
+        ui.cfg = metro_config.load_ready(ui.data)
         cmd = metro_config.build_run_cmd(ui.data, ui.cfg)
         ui.auto = metro_texpack.start_auto(metro_edition.edition_dir(ui.data, ui.cfg["edition"]), ui.game_exe(), ui.cfg)
         ui.running = subprocess.Popen(cmd, env=metro_config.build_run_env(ui.cfg))
@@ -790,6 +823,7 @@ class App:
                 elif kind == "tfail":
                     ui.tp_state, ui.tp_text = "failed", t("texpack.failed", error=v)
                 elif kind == "done":
+                    ui.cfg = metro_config.load_ready(ui.data)      # the only game ready becomes the default; with two, the choice stays
                     ui.message = ""
                     ui.goto("play")
                 elif kind == "fail":
