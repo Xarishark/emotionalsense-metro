@@ -69,29 +69,30 @@
 #define METRO_UNLOCK_SONGS_STRIDE      10u
 #define METRO_UNLOCK_SONG_XOR          0x5F67u
 #define METRO_UNLOCK_PROBE_OFF         210u         /* song 1 * 180 + mode 1 * 30 */
-/* Items: 8-byte entries, first u32 == 1 locked, as the CE, in one contiguous run from the gears (0x001AC1D8, CE + 0x2564 = +0x2618 here) of
- * 261 entries; the run was measured in a new profile (gears 6, notes 6, then a run that ends where the OST tables start, OST 23 + 23 + 16,
- * effectors from entry 207). Only the boundaries of gears/notes/OST/effectors follow the CE pattern; characters, movies and images are one
- * run of 133 entries here (CE: 30 + 5 + 100) whose internal split was not measured, so movies/images are 0. */
+/* Items: 8-byte entries, first u32 == 1 locked (0 unlocked), as the CE. Bases and counts from the user's CWCheat list for ULKS-46189
+ * (2026-12-13; CWCheat addresses are 0x08800000-relative, ours 0x4000 lower): gears 0x1B01E0 x6, notes 0x1B0210 x6, player icons
+ * 0x1B0240 x29, movies 0x1B0328 x3, images 0x1B0340 x100, OST 0x1B0660 x23 / 0x1B0718 x23 / 0x1B07D0 x16, effectors 0x1B0860 x20.
+ * (Round 33 had one run from 0x1AC1D8, one entry early, and 54 effectors from 0x1AC850.) The cheat writes 0 unconditionally; we only
+ * turn a 1 into 0. Songs: the cheat writes 916 entries from 0x1ADBC1 (low byte 0x65 = unlocked); we keep 918 (51 songs * 18). */
 #define METRO_UNLOCK_ITEM_STRIDE       8u
-#define METRO_UNLOCK_GEARS_BASE        0x001AC1D8u
+#define METRO_UNLOCK_GEARS_BASE        0x001AC1E0u
 #define METRO_UNLOCK_GEARS_COUNT       6u
-#define METRO_UNLOCK_NOTES_BASE        0x001AC208u
+#define METRO_UNLOCK_NOTES_BASE        0x001AC210u
 #define METRO_UNLOCK_NOTES_COUNT       6u
-#define METRO_UNLOCK_CHARS_BASE        0x001AC238u
-#define METRO_UNLOCK_CHARS_COUNT       133u
-#define METRO_UNLOCK_MOVIES_BASE       0x001AC238u
-#define METRO_UNLOCK_MOVIES_COUNT      0u
-#define METRO_UNLOCK_IMAGES_BASE       0x001AC238u
-#define METRO_UNLOCK_IMAGES_COUNT      0u
+#define METRO_UNLOCK_CHARS_BASE        0x001AC240u
+#define METRO_UNLOCK_CHARS_COUNT       29u
+#define METRO_UNLOCK_MOVIES_BASE       0x001AC328u
+#define METRO_UNLOCK_MOVIES_COUNT      3u
+#define METRO_UNLOCK_IMAGES_BASE       0x001AC340u
+#define METRO_UNLOCK_IMAGES_COUNT      100u
 #define METRO_UNLOCK_OST1_BASE         0x001AC660u
 #define METRO_UNLOCK_OST1_COUNT        23u
 #define METRO_UNLOCK_OST2_BASE         0x001AC718u
 #define METRO_UNLOCK_OST2_COUNT        23u
 #define METRO_UNLOCK_OST3_BASE         0x001AC7D0u
 #define METRO_UNLOCK_OST3_COUNT        16u
-#define METRO_UNLOCK_EFFECTORS_BASE    0x001AC850u
-#define METRO_UNLOCK_EFFECTORS_COUNT   54u
+#define METRO_UNLOCK_EFFECTORS_BASE    0x001AC860u
+#define METRO_UNLOCK_EFFECTORS_COUNT   20u
 
 /* ---- Respect (Round 33): speed, Fever, score, New Record. Every value was found by pairing the CE code with the BS code (cmp of the
  * functions, the callers' constants) and confirmed in a running 4B song (memory dumps of MainGame at 0x080036A8, TRACE_RESPECT). The

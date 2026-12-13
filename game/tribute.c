@@ -35,6 +35,39 @@ static volatile int g_hold;           /* the end of the stage is held */
 static volatile int g_ms;             /* tribute time (ms): advances only while the game keeps updating (a pause freezes it) */
 static uint64_t g_vb_last;
 static uint32_t g_vb_acc;
+static uint32_t g_fade_tick;          /* this chart's fade tick, read once the score starts (0: not read yet) */
+
+/* The fade starts 1 s (499 ticks at Supersonic's fixed 156 BPM, 192 per beat) after METRO_TRIBUTE_FADE_TICK (user, 2026-12-13), and
+ * never before this chart's last note has fallen: the last note (or the end of a hold) of the chart actually loaded, plus the
+ * margin measured on the CE (195 ticks), plus that second. Chart: ScorePlayer + 0, event count at +140, events of 36 bytes from
+ * +77740 (u32 tick, u8 kind at +4 (1 = note), u8 lane at +5, u16 length at +17: 6 = a tap). Lanes 0..11 are the playable ones
+ * (BS 4B: 3..6); 12 and up are background sounds that run to the end of the score (measured on the BS SuperSonic 4B, 2026-12-13). */
+#define TRIBUTE_DELAY_TICKS  499u
+#define TRIBUTE_AFTER_LAST   195u
+static uint32_t chart_last_note(uint32_t sp) {
+    const uint32_t chart = psp_read32(sp);
+    if (!psp_mem_ptr(chart + 140u, 4)) return 0;
+    const uint32_t n = psp_read32(chart + 140u);
+    if (n == 0 || n > 20000u) return 0;
+    uint32_t last = 0, notes = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        const uint32_t e = chart + 77740u + 36u * i;
+        if (!psp_mem_ptr(e, 36)) break;
+        if (psp_read8(e + 4u) != 1u || psp_read8(e + 5u) > 11u) continue;
+        const uint32_t len = psp_read8(e + 17u) | (uint32_t)psp_read8(e + 18u) << 8;
+        const uint32_t end = psp_read32(e) + (len > 6u ? len : 0u);
+        notes++;
+        if (end > last) last = end;
+    }
+    psp_log("tribute: chart %u events, %u notes, last note ends at tick %u\n", n, notes, last);
+    return last;
+}
+static uint32_t fade_tick_of(uint32_t sp) {
+    const uint32_t last = chart_last_note(sp);
+    uint32_t t = METRO_TRIBUTE_FADE_TICK;
+    if (last && last + TRIBUTE_AFTER_LAST > t) t = last + TRIBUTE_AFTER_LAST;
+    return t + TRIBUTE_DELAY_TICKS;
+}
 
 static int in_tribute_song(void) {
     return psp_read32(METRO_SCENE_WORD) == METRO_SCENE_MAINGAME && psp_read8(METRO_GAME_SONG_BYTE) == METRO_TRIBUTE_SONG_ID &&
@@ -42,7 +75,7 @@ static int in_tribute_song(void) {
 }
 
 static void reset(void) {
-    g_fired = 0; g_played = 0; g_hold = 0; g_ms = 0; g_vb_last = 0; g_vb_acc = 0;
+    g_fired = 0; g_played = 0; g_hold = 0; g_ms = 0; g_vb_last = 0; g_vb_acc = 0; g_fade_tick = 0;
 }
 
 static void fade_ui(const char *why) {
@@ -65,7 +98,8 @@ void metro_tribute_tick(void) {
         return;
     }
     g_played = 1;
-    if (psp_read32(sp + METRO_SP_OFF_TICK) >= METRO_TRIBUTE_FADE_TICK) fade_ui("fixed tick");
+    if (!g_fade_tick) g_fade_tick = fade_tick_of(sp);
+    if (psp_read32(sp + METRO_SP_OFF_TICK) >= g_fade_tick) fade_ui("fixed tick");
 }
 
 /* ---- the hold ---- */

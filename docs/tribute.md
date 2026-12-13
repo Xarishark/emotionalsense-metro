@@ -28,6 +28,12 @@ any difficulty and mode (Supersonic is a 5B song on this disc). The song ID is p
 
 A pause during the tribute stands still: the tribute clock only advances while the game keeps updating.
 
+**Fade time (2026-12-13, user request):** 1 s later than before, and never before the last note of the chart actually loaded. When the
+score starts, `game/tribute.c` reads the chart (ScorePlayer + 0; events from +77740, 36 bytes; kind 1 = note, lane at +5, hold length at
++17) and takes the end of its last playable note (lanes 0..11; 12 and up are background sounds that run to the end of the score). The fade
+starts at `max(METRO_TRIBUTE_FADE_TICK, last + 195) + 499` (195 = the margin measured on the CE; 499 ticks = 1 s at 156 BPM). BS 4B:
+521 notes, the last one a hold that ends at tick 51792 (it starts at 51168), so the fade starts at 52486, before the end of the score (52992).
+
 ## Addresses (`ce_kr.h`)
 | What | Address |
 |---|---|
