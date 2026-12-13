@@ -32,7 +32,7 @@ Documentação técnica do launcher (`launcher/`), do pipeline de preparação p
   - `gen/metro_*.c` — C gerado pelo `allegrexrecomp`
   - `build/` — diretório de build CMake/Ninja isolado fora do repositório
   - `game/emotionalsense-metro` — binário nativo final
-  - `ms/` — Memory Stick virtual (`ms0:/`, saves `SD.BIN` e Media Install)
+  - `ms/` — Memory Stick virtual (`ms0:/`, saves `SD.BIN` e Media Install), **um só para todas as edições** (Rodada 31)
   - `launcher.json` e `prepared.json` — preferências e metadados da última preparação
 
 ### Opções expostas pelo launcher (suportadas por `game/host.c`)
@@ -76,7 +76,16 @@ Imagem (ISO/CHD/CSO/ZSO, somente leitura)
 ### Edições e pastas de dados (Rodada 30)
 - `ce_kr` usa a raiz da pasta de dados (`<data>/disc`, `<data>/game`, ...); as outras edições usam `<data>/editions/<chave>/` (`metro_edition.edition_dir`). Cada edição é preparada e roda sozinha: `--prepare --edition bs_kr` numa pasta **sem** o CE funciona (medido na Rodada 30, ver [bringup-bs.md](bringup-bs.md)).
 - `bs_kr` (Black Square, Coreia, `ULKS46189` `1.13`; `sha256` do `eboot.raw.elf` decifrado `718df390...ef130`): `python3 launcher/metro_launcher.py --iso <BS.iso> --edition bs_kr --prepare --data <pasta>` e `--run --edition bs_kr`. O binário sai de `-DMETRO_EDITION=bs_kr`; os recursos do host que dependem de endereços do CE (Respect, botões, destrave, tributo, texfix, upscaler em jogo, diálogos, AV offset, extrapolação do alto FPS) ficam compilados fora (`METRO_HAS_*`, `game/edition.h`); as opções continuam aceitas e não têm efeito.
-- **O que o launcher ainda presume o CE (não refatorado):** `metro_edition.DEFAULT = "ce_kr"` (padrão de `--edition`, do `launcher.json` e de `edition_dir`); a janela (`metro_gui.py`) prepara e roda sempre `DEFAULT` e mostra o texto fixo do Clazziquai (`welcome.ok`); `metro_texpack.py` copia o `ULKS46190DAT` (Season 2) para o cenário do pack; os testes de `test_gui` assumem o CE. A CLI já funciona só com o BS.
+- **Várias edições (Rodada 31):** o jogador prepara só o CE, só o BS ou os dois.
+  - **Padrão:** `edition` no `launcher.json`. Com um só jogo pronto ele é o padrão (`metro_config.settle_edition`/`load_ready`, aplicado ao abrir a janela, ao jogar e depois de preparar); com os dois, vale a escolha salva e nada a troca sozinho.
+  - **CLI:** `--prepare --iso <disco>` lê a edição do `PARAM.SFO` (`inspect_image`) e prepara na pasta dela; `--edition` só força. Sem `--edition`, `--run`, `--build-texpack` e `--process-texqueue` usam o `edition` do `launcher.json`.
+  - **Janela:** SETUP aceita o disco de qualquer edição suportada; o PLAY mostra o nome do jogo padrão; "Adicionar outro disco" não troca a edição que existe; com as duas prontas aparece a linha "Jogo" (←/→ ou OK alterna CE/BS e grava) e a mesma chave na aba General. Os nomes dos jogos não se traduzem.
+  - **Recursos que o BS ainda não tem** (pack de texturas e auto, Respect, botões: `metro_edition.UNAVAILABLE`) ficam desabilitados com a dica "ainda não disponível no ...". `--build-texpack` recusa com mensagem; o auto não liga; `--tex-pack` não é passado ao jogo.
+- **`ms0:` compartilhado (Rodada 31):** o launcher passa sempre `--ms <data>/ms` (a raiz) a todas as edições, como num PSP: cada jogo vê os saves e o `ULKS46189LINK` do outro.
+  - **Host:** `--ms <dir>` ou `EMOTIONALSENSE_METRO_MS` (a pasta deve se chamar `ms`; o padrão continua `<data>/ms`). O `psprecomp` mapeia `ms0:` para `<root>/ms`; sem mudar o `psprecomp`, o host põe a raiz de E/S na pasta-mãe do `ms` e aponta o `disc0:` para `<data>` (`psp_io_set_disc_root`). A pasta de texturas não depende da raiz (o host fixa `EMOTIONALSENSE_TEX_PACK`).
+  - **Migração (uma vez, ao rodar ou preparar):** `metro_edition.migrate_ms` move arquivo a arquivo o que um launcher antigo deixou em `<data>/editions/<chave>/ms` para `<data>/ms`. Nunca sobrescreve nem apaga: um arquivo já presente na pasta comum fica, e a cópia antiga também (log `ms0: ... exists, the old copy stays in ...`). Só pastas vazias são removidas. Cada arquivo movido é logado.
+  - O `metro_texpack` continua usando `<edata>/ms` do CE (`edata` do CE é a raiz, que é a pasta comum).
+- **Ainda presume o CE:** os testes de `test_gui` fora de `TestEditions`; o Link Disc só compartilha a pasta (nada foi testado entre os jogos).
 
 ### Uso rápido (janela e CLI)
 ```bash
