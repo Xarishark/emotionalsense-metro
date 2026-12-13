@@ -449,7 +449,8 @@ static uint64_t box_gen(void) {
         h = (h ^ (uint64_t)n) * 1099511628211ull;
         for (int k = 0; k < 5 && n; k++) h = (h ^ (uint64_t)(unsigned)r[k]) * 1099511628211ull;
     }
-    h = (h ^ (uint64_t)(unsigned)(g_v + g_fever_boost) ^ ((uint64_t)(unsigned)metro_buttons_effective_style() << 16)) * 1099511628211ull;
+    /* the HUD digits are drawn only once the label has rested (g_hud_still >= HUD_STILL): that flip must redraw, or a label that rests with the rect unchanged keeps the picture without digits */
+    h = (h ^ (uint64_t)(unsigned)(g_v + g_fever_boost) ^ ((uint64_t)(unsigned)metro_buttons_effective_style() << 16) ^ ((uint64_t)(g_hud_still >= HUD_STILL) << 24)) * 1099511628211ull;
     return h | 1u;
 }
 

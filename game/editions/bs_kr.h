@@ -17,8 +17,12 @@
 #define METRO_HAS_RESPECT          1
 #define METRO_HAS_TRIBUTE          1
 #define METRO_HAS_HFPS_MOTION      1
+#define METRO_HAS_BUTTONS          1
+#define METRO_HAS_TEXQUEUE         1
 
 #define METRO_NATIVE_CONFIRM_CROSS 0
+
+#define METRO_GLYPH_RULES_INC          "editions/bs_kr_glyphs.inc"
 
 /* psp_ctors_find finds 10 "ctors" that are text in .rodata (0x00138AD0.. disassembles as ASCII "dic"/"tion"): running them hits
  * unimplemented VFPU "instructions" before module_start. Skipped as in the CE (whose false positive is elsewhere). */

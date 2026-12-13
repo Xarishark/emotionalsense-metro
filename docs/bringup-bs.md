@@ -67,7 +67,9 @@ Each resource was turned on only when its test passed (`game/editions/bs_kr.h`).
 | `RESPECT` | on | Speed, Fever, score, New Record; table in the header. Select step `0x000CCC18`, L/R `0x0006ECFC`/`0x0006ABC8`, Panel `+0x30D54` (fields CE+0x24), Judge `+0x343F8` (fields CE+0x3C), Fever `+0x348C0` (flags `0x195..0x197`), result code identical to the CE. Texture keys of the speed widgets found with `EMOTIONALSENSE_DRAW_TRACE`. Fever activation not observed (see respect-options.md). |
 | `HFPS_MOTION` | on | `K = 48`, `line_y = 202`. Partial measurement (high-fps.md). |
 | `TRIBUTE` | on | SuperSonic song 27, fade tick 51363; whole route measured (tribute.md). |
-| `TEXFIX`, `BUTTONS`, `TEXQUEUE` | off | Round 34 (visual). `TEXQUEUE` needs the texture pack to be measurable, so it was not turned on. |
+| `BUTTONS` | on (R34) | 13 rules in 6 textures (`bs_kr_glyphs.inc`), measured in Vulkan with the five styles and `--confirm cross`; see buttons.md. |
+| `TEXQUEUE` | on (R34) | `.scene` and the notice work as in the CE; the BS pack and the automatic upscaler are measured (tex-upscale.md, "Black Square"). |
+| `TEXFIX` | off (no defect) | The CE patch fixes `CUARENT COMBO` in the record panel of the selection. The BS panel has no combo rows (`HIGH SCORE`, `JUD. %`) and no other typo was seen in the screens walked (title, Club Tour, select, pause, Game Over, Result), so there is nothing to patch. |
 
 Routes added to `scripts/check_scripts.sh` (with `METRO_CHECK_BS_DATA`): `bs_exit_dialog`, `bs_options_dialog`, `bs_audio_offset`, `bs_supersonic` (a whole SuperSonic with Respect speed and score, the tribute, the Result).
 

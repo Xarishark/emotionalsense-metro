@@ -1,4 +1,4 @@
-# Símbolos de botão e troca ○/✕ (CE-KR, ULKS-46190)
+# Símbolos de botão e troca ○/✕ (CE-KR, ULKS-46190; BS-KR, ULKS-46189 desde a Rodada 34)
 
 Duas opções independentes de controle e interface:
 
@@ -29,3 +29,14 @@ Mapeados via `EMOTIONALSENSE_TEX_DUMP` (título, seleção de modo/música, paus
 - `0xa758bce6f1106c22` (`256×128`): seleção de modo / popups (`✕` cancelar, `○` confirmar).
 - `0x4ad7e1154543ade9` (`256×128`): escolha de modo do Arcade (`✕` sair, `○` OK).
 - `0xb68b249335656c16` (`128×16`): barra de velocidade (`L` e `R`).
+
+## Black Square (BS-KR, Rodada 34)
+Mesmo mecanismo (`game/buttons.c`), regras próprias em `game/editions/bs_kr_glyphs.inc` (`METRO_GLYPH_RULES_INC`, flag `METRO_HAS_BUTTONS`): 13 regras em 6 texturas, só números. As chaves vieram de `EMOTIONALSENSE_TEX_DUMP` e `EMOTIONALSENSE_DRAW_TRACE` nas telas do próprio disco (rotas `scripts/dump/bs_kr/`), e os retângulos de uma análise de componentes conexos do alfa dos PNGs do dump (fora do repositório). O rodapé do BS é em coreano ("□ 장비 ✕ 취소 ○ 결정"); o texto não é tocado, só os ícones.
+- `0x8e107574e5134fa2` (`128×64`): rodapé da seleção de música, □ ✕ ○ em `1,1` / `21,1` / `41,1` (18×18); a mesma disposição da `0x951d...` do CE, mas **sem** pílula SELECT.
+- `0xdd87d43233da706c` (`64×64`): rodapé do mapa do Club Tour, □ em `25,45`, ✕ em `45,24`, ○ em `45,44`.
+- `0x24e83d0fff4c2e67` (`64×32`): △ do EFFECTOR em `1,15` (12×12; o do CE é 15×15).
+- `0x6a471c3d7d146922` (`128×64`): ✕ e ○ de popups em `1,45` / `21,45`. Só aparece desenhada fora da tela nas rotas (o repaint dispara na carga); não vista na tela.
+- `0x7d375dc78d256903` (`128×16`, a barra de velocidade da seleção): pílulas L em `10,1` e R em `109,1` (10×7). No modo Respect o host esconde a barra e desenha a dele (`speed.c`), que já usa o rótulo do estilo.
+- `0xed7ef856d02e2adf` (`256×64`, o painel **SPEED SLIDER** do menu de pausa): pílulas L em `32,36` e R em `131,36`.
+- A dica "Press SELECT for options" do título é do host (diálogo da R33), não uma textura do jogo; o BS não tem outros símbolos no título, no resultado nem no HUD.
+- **Medido (Vulkan, janela real, rota Club Tour + seleção + pausa):** `playstation`, `xbox` (X azul = □, A verde = ✕, B vermelho = ○, Y = △), `nintendo` (Y B A), `keyboard` e `steamdeck` com os símbolos certos nas três telas; as pílulas L/R trocam para LB/RB, L/R e L1/R1. `--confirm cross --buttons xbox`: o rodapé troca (cancelar = B, confirmar = A) e a rota navega confirmando com ✕; o log traz `confirm=cross` nos menus, `original` durante a música, `cross` na pausa e `original` ao continuar. Com o pack de texturas ligado os seis atlas continuam com os símbolos (as chaves de glifo ficam PNG, sem mips, como na R25). Rotas `bs_buttons_xbox` e `bs_buttons_cross` no `check_scripts.sh`.
