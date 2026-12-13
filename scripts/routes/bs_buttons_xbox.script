@@ -1,0 +1,7 @@
+# Route: bs_buttons_xbox (BS-KR, existing SD.BIN -> Club Tour map -> the club's music select; footers with --buttons xbox). Masks: 0008 START, 2000 CIRCLE
+120:0008:6
+160:2000:6
+420:0008:6
+480:2000:6
+580:2000:6
+700:0040:6

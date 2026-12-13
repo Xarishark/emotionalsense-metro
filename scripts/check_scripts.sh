@@ -145,7 +145,7 @@ if [ "$#" -gt 0 ]; then
     routes="$*"
 else
     routes="boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart"
-    [ -n "$bs_data" ] && routes="$routes bs_boot_title bs_arcade_2b_play bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic"
+    [ -n "$bs_data" ] && routes="$routes bs_boot_title bs_arcade_2b_play bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_cross"
 fi
 
 # Keep the SD.BIN produced by boot_title so subsequent routes test save reload
@@ -506,7 +506,7 @@ for r in $routes; do
             fi
             abs_data="$ce_abs"; game="$ce_game"
             ;;
-        bs_exit_dialog|bs_options_dialog|bs_audio_offset|bs_supersonic)
+        bs_exit_dialog|bs_options_dialog|bs_audio_offset|bs_supersonic|bs_buttons_xbox|bs_buttons_cross)
             [ -n "$bs_data" ] || { echo "error: route $r needs METRO_CHECK_BS_DATA (a prepared bs_kr directory)" >&2; exit 2; }
             ce_abs="$abs_data"; ce_game="$game"; abs_data="$bs_abs"; game="$bs_game"
             sc="$tmp/sc_$r"
@@ -563,6 +563,28 @@ for r in $routes; do
                 [ -n "$sc_line" ] || { echo "FAIL [bs_supersonic]: no Respect result score" >&2; exit 1; }
                 echo "PASS [bs_supersonic]: whole SuperSonic: tribute fade, held end, text, Result; $sc_line"
                 ;;
+            bs_buttons_xbox)
+                # Club Tour map and the club's music select with the Xbox symbols (R34: rules of game/editions/bs_kr_glyphs.inc); the repaint is Vulkan only
+                opt_args="--buttons xbox"; run_route bs_buttons_xbox 780 "$sc" ""; opt_args=""
+                log="$tmp/bs_buttons_xbox.log"
+                grep -q "buttons: style=xbox confirm=original" "$log" || { echo "FAIL [bs_buttons_xbox]: buttons hook did not apply" >&2; exit 1; }
+                grep -q "^scene: vb=[0-9]* [0-9]* -> 17 " "$log" || { echo "FAIL [bs_buttons_xbox]: did not reach the club's music select (17)" >&2; grep "^scene:" "$log" >&2; exit 1; }
+                if [ "$renderer" = vulkan ]; then
+                    grep -q "glyph repaint: n=" "$log" || { echo "FAIL [bs_buttons_xbox]: no glyph repaint in the log" >&2; exit 1; }
+                    echo "PASS [bs_buttons_xbox]: symbols repainted ($(grep -c 'glyph repaint: n=' "$log") logged)"
+                else
+                    echo "PASS [bs_buttons_xbox]: hook ok (glyph repaint is checked only with METRO_RENDERER=vulkan)"
+                fi
+                ;;
+            bs_buttons_cross)
+                # --confirm cross: the swap is on in the menus (the route confirms with CROSS and still reaches the song), off while the song plays, on in the pause
+                opt_args="--buttons xbox --confirm cross"; run_route bs_buttons_cross 1800 "$sc" ""; opt_args=""
+                log="$tmp/bs_buttons_cross.log"
+                grep -q "^scene: vb=[0-9]* [0-9]* -> 25 " "$log" || { echo "FAIL [bs_buttons_cross]: CROSS did not confirm (no song)" >&2; grep "^scene:" "$log" >&2; exit 1; }
+                seq=$(grep "^buttons: style=xbox" "$log" | sed 's/.*confirm=\([a-z]*\).*/\1/' | tr '\n' ' ')
+                [ "$seq" = "cross original cross original " ] || { echo "FAIL [bs_buttons_cross]: swap sequence '$seq', expected 'cross original cross original' (menus, song, pause, song)" >&2; exit 1; }
+                echo "PASS [bs_buttons_cross]: confirm swap: menus on, song off, pause on, song off"
+                ;;
             esac
             abs_data="$ce_abs"; game="$ce_game"
             ;;
@@ -588,7 +610,7 @@ for r in $routes; do
             abs_data="$ce_abs"; game="$ce_game"
             ;;
         *)
-            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart bs_boot_title bs_arcade_2b_play bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic)" >&2
+            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart bs_boot_title bs_arcade_2b_play bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_cross)" >&2
             exit 2
             ;;
     esac
