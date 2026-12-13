@@ -1,0 +1,18 @@
+# Route: bs_boot_title (BS-KR, clean ms/ -> opening 1.pmf skipped -> profile name entry -> SD.BIN; the title scene (3) comes first)
+# Button masks (PSP): 0008=START, 0040=DOWN, 2000=CIRCLE (KR confirm)
+
+# Skip the opening (125 s movie); the title scene starts ~vblank 131
+120:0008:6
+160:2000:6
+
+# Profile creation: dismiss the popup, pick 'A', DOWN x3 -> END, confirm
+340:2000:6
+400:2000:6
+430:0040:6
+450:0040:6
+470:0040:6
+500:2000:6
+560:2000:6
+640:2000:6
+740:2000:6
+820:2000:6

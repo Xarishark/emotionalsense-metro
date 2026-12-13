@@ -165,8 +165,7 @@ def migrate_ms(data: Path, key: str, log=print) -> list:
 
 
 # Options a host edition has compiled out (game/editions/<key>.h METRO_HAS_*): shown disabled, with a hint, not hidden.
-UNAVAILABLE = {"bs_kr": frozenset({"tex_pack", "tex_model", "texpack_auto", "texpack_build", "texpack_queue",
-                                   "buttons"})}
+UNAVAILABLE: dict[str, frozenset] = {}
 
 
 def unavailable(edition: str) -> frozenset:

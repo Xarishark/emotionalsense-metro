@@ -9,11 +9,13 @@ import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 LAUNCHER_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(LAUNCHER_DIR))
 
 import metro_config  # noqa: E402
+import metro_edition  # noqa: E402
 import metro_env  # noqa: E402
 import metro_launcher  # noqa: E402
 import metro_pipeline  # noqa: E402
@@ -339,8 +341,9 @@ class TestEditionsCli(unittest.TestCase):
             metro_config.game_binary(d, "ce_kr").write_bytes(b"")
             self.assertEqual(metro_config.settle_edition(d, {"edition": "bs_kr"})["edition"], "bs_kr")   # two ready: the choice stays
 
-    def test_build_texpack_refuses_black_square(self):
-        with tempfile.TemporaryDirectory() as td:
+    def test_build_texpack_refused_where_an_edition_lacks_it(self):
+        lacking = {"bs_kr": frozenset({"texpack_build"})}
+        with mock.patch.dict(metro_edition.UNAVAILABLE, lacking), tempfile.TemporaryDirectory() as td:
             d = Path(td)
             exe = metro_config.game_binary(d, "bs_kr")
             exe.parent.mkdir(parents=True)

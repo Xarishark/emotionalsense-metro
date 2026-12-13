@@ -1,4 +1,4 @@
-# Upscaling de texturas por IA e filtro em tempo real (CE-KR, ULKS-46190)
+# Upscaling de texturas por IA e filtro em tempo real (CE-KR, ULKS-46190; BS-KR desde a Rodada 34)
 
 Nos moldes do EmotionalSense-P3, usando o motor do `psprecomp` (Vulkan). Prioridade de amostragem: **pack > filtro em tempo real > textura original**.
 
@@ -31,7 +31,7 @@ BC7     host --compress-textures <data>/texpack: PNG -> .estx; as chaves de glif
 marker  <data>/texpack/.metro-complete = {"textures": N, "model": "..."}
 ```
 
-- **Rotas** (`scripts/dump/*.script`, só entradas de controle; `routes.txt`: nome, quadros, `s2`): `boot` (950), `menus` (3000: carrossel do título, seleção de modo, rolagem
+- **Rotas** (`scripts/dump/*.script` no CE e `scripts/dump/<edição>/` nas outras (Rodada 34), só entradas de controle; `routes.txt`: nome, quadros, `s2`): `boot` (950), `menus` (3000: carrossel do título, seleção de modo, rolagem
   da lista), `play_2b` (1300), `play_4b` (7600, flag `ap`: termina na tela de resultado), `clubtour` (2200), `season2` (1900, com `DATA.TPA`). Rodam 1 a 4 ao mesmo tempo (`METRO_DUMP_JOBS`), em tempo real (60 fps).
   `METRO_DUMP_LOG=1` guarda o log de cada rota em `texdump/<rota>.log`.
 - **Troca de modelo:** pack pronto feito com outro modelo é apagado e refeito (`needs_rebuild`), nunca misturado. Pack pela metade, ou de outro modelo que o escolhido,
@@ -120,6 +120,14 @@ O que as rotas do dump não pegam chega pela `texqueue/` enquanto se joga. Antes
   - O motor recarregou o pack no log `tex pack: +26 new files` em 126,75 s, **10,9 s depois do fim da música** (ele só olha o `.added` quando a cena muda; pendência: o teste "nunca dentro da música" do motor, `psp_scene_now() != 3` em `render_vulkan.c`, é o da cena de partida do P3; no Metro a cena de música é `0x19`, então o `.added` também pode ser lido ao entrar nela (o auto nunca escreve durante a música)).
   - Dentro da música (vb 623..6879, 105 amostras de `perf` de 1 s): **sem auto** 1 quadro > 100 ms (252 ms) e 2 underruns; **com auto** 1 quadro > 100 ms (238 ms) e 2 underruns; quadro médio 16,74 ms nas duas. (Áudio `dummy`: os underruns valem como comparação entre as duas sessões, não como valor absoluto.)
 - **Aviso no jogo, por captura** (`EMOTIONALSENSE_SHOT_OVERLAY=1`, `.status` escrito à mão, escala interna 2): com `run 7 1` o aviso "Upscaling textures (7)" está a ~50 % no quadro 8 (entrada de 15 vb), cheio nos quadros 25 e 120, a ~67 % em 205 e ~33 % em 215 (saída de 195 a 225) e ausente em 260; com `done 5 2`, "Textures upscaled (5)". Sem `EMOTIONALSENSE_TEX_QUEUE` (`--tex-pack off`) nada é gravado (`texqueue/` só tem o arquivo escrito à mão), nada vai ao log e a captura não tem o aviso. O tributo de Supersonic segue (captura no quadro 7220, duas linhas; `tribute: UI fade started` em 6908, `stage ended` em 7038), e o aviso não aparece nele (a cena é Result mas nada na fila).
+
+## Black Square (Rodada 34)
+O pack, o upscaler automático e a fila funcionam no BS-KR (`METRO_HAS_TEXQUEUE`, `UNAVAILABLE["bs_kr"]` vazio). O launcher escolhe as rotas pela edição (`metro_texpack.routes_dir(edition)`: CE em `scripts/dump/`, BS em `scripts/dump/bs_kr/` com `routes.txt` próprio; `Job` e `dump_textures` recebem a edição).
+- **Rotas do BS (`scripts/dump/bs_kr/`):** `boot` (1000 quadros, a de `scripts/routes/bs_boot_title`, num save vazio), `menus` (1600: opções do título, carrossel, lista de modos, seleção 4B com rolagem, efetor, L/R), `clubtour` (1650: mapa, seleção do club, caixa de saída), `play_4b` (7000: a música 4B inteira até o Result, **sem** `ap`: o BS não importa `sceKernelGetGPI`, então a rota aperta todos os botões do pad, menos START/SELECT, a cada 6 quadros, com uma pausa em 1500 e o Continue em 1570). Texturas por rota: 43, 85, 93, 125; **união 206**.
+- **Pack construído (avideo4, GPU, do zero com o download de 45 MB):** 206 texturas (200 `.estx` BC7 + 6 PNG de glifo, as seis chaves de `bs_kr_glyphs.inc`), 75 MiB em disco, 156 s no total (a partir do download da ferramenta); regras v2: 37 sprite, 20 text, 133 interface por Lanczos 4x e 16 ilustrações pelo modelo. Marcador `{"textures": 206, "model": "avideo4", "rules": 2}`. Nenhuma rota teve `bad_mem` nem `dispatch_misses`. O jogo carrega o pack em 0,60 s (3 threads, 101 MiB na memória).
+- **Com e sem pack (música 4B inteira, Vulkan, áudio `dummy`, 101 amostras de `perf` de 1 s dentro da música, o mesmo roteiro):** quadro médio **16,74 ms sem pack, 16,75 ms com pack**; 1 amostra com quadro > 100 ms nas duas (180,5 e 179,2 ms; um pico único nas duas sessões, não investigado); underruns 6 nas duas (acumulados; `dummy` serve só de comparação). Com o pack os símbolos dos botões continuam (capturas Xbox no rodapé do mapa e da seleção e nas pílulas da pausa).
+- **Fila e upscaler automático (`launcher --run --edition bs_kr`, pack com 5 texturas removidas, 15 chaves na fila):** o host grava `.scene` (`play` no vb 618, `out` no 6764, o mesmo do roteiro sem pack); o auto registrou "song started", **nenhum lote dentro da música** e "song over" + "batch start" no mesmo segundo do Result; 8 + 7 texturas em ~3 s; o pack foi de 201 para **216** (as 5 removidas voltaram e 10 novas entraram); na música, quadro médio 16,71 ms, 1 amostra > 100 ms (133,8 ms) e 6 underruns: igual à sessão sem auto. O recarregamento no motor (`tex pack: +N new files`) não apareceu: a sessão acabou 14 s depois do lote, e ele só olha o `.added` quando a cena muda (a mesma pendência da R28).
+- **Comparação com o CE (R21):** 206 texturas contra 168; 156 s do zero (download incluído) contra 158 s.
 
 ## Licenças
 BSD-3-Clause (Real-ESRGAN, realesr-animevideov3, realesrgan-ncnn-vulkan, ncnn), CC BY 4.0 (4xTextureDAT2_otf), MIT (ONNX Runtime). Nenhum modelo NC. Nada é distribuído

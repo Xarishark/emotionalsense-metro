@@ -281,11 +281,17 @@ class TestMarkersAndEnv(unittest.TestCase):
 
 class TestRoutes(unittest.TestCase):
     def test_every_route_has_a_script_and_the_profile_route_exists(self):
-        routes = tp.read_routes()
-        self.assertIn(tp.PROFILE_ROUTE, [r[0] for r in routes])
-        for name, frames, _ in routes:
-            self.assertGreater(frames, 100)
-            self.assertTrue((tp.routes_dir() / f"{name}.script").is_file(), name)
+        for ed in ("ce_kr", "bs_kr"):
+            routes = tp.read_routes(ed)
+            self.assertIn(tp.PROFILE_ROUTE, [r[0] for r in routes], ed)
+            for name, frames, _ in routes:
+                self.assertGreater(frames, 100)
+                self.assertTrue((tp.routes_dir(ed) / f"{name}.script").is_file(), (ed, name))
+
+    def test_each_edition_has_its_own_routes(self):
+        self.assertNotEqual(tp.routes_dir("ce_kr"), tp.routes_dir("bs_kr"))
+        self.assertEqual(tp.routes_dir("bs_kr").name, "bs_kr")
+        self.assertEqual({n: f for n, _, f in tp.read_routes("bs_kr")}["play_4b"], "")   # the BS has no debug autoplay (the route mashes)
 
     def test_autoplay_flag_is_only_on_the_result_route(self):
         flags = {n: f for n, _, f in tp.read_routes()}

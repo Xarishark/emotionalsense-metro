@@ -7,11 +7,13 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 LAUNCHER_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(LAUNCHER_DIR))
 
 import metro_config  # noqa: E402
+import metro_edition  # noqa: E402
 import metro_gui  # noqa: E402
 import metro_i18n  # noqa: E402
 import metro_launcher  # noqa: E402
@@ -142,8 +144,12 @@ class TestEditions(unittest.TestCase):
             self.assertEqual(ui.cfg["edition"], "ce_kr")                            # two ready: the saved choice stays
             self.assertEqual(metro_config.ready_editions(d), ["ce_kr", "bs_kr"])
 
-    def test_black_square_options_are_disabled_with_a_hint(self):
-        with tempfile.TemporaryDirectory() as td:
+    def test_black_square_has_every_option(self):
+        self.assertEqual(metro_edition.unavailable("bs_kr"), frozenset())              # round 34: nothing is compiled out of the BS now
+
+    def test_options_an_edition_lacks_are_disabled_with_a_hint(self):
+        lacking = {"bs_kr": frozenset({"tex_pack", "tex_model", "texpack_auto", "texpack_build", "texpack_queue", "buttons"})}
+        with mock.patch.dict(metro_edition.UNAVAILABLE, lacking), tempfile.TemporaryDirectory() as td:
             ready(Path(td), "bs_kr")
             ui = ui_in(td)
             host = Host()
@@ -158,9 +164,10 @@ class TestEditions(unittest.TestCase):
             for code in metro_i18n.LANGS:
                 self.assertIn("{name}", metro_i18n.load(code)["hint.unavailable"])
 
-    def test_texture_pack_refused_and_auto_off_on_black_square(self):
+    def test_texture_pack_refused_and_auto_off_where_an_edition_lacks_it(self):
         import metro_texpack
-        with tempfile.TemporaryDirectory() as td:
+        lacking = {"bs_kr": frozenset({"tex_pack", "texpack_auto", "texpack_build"})}
+        with mock.patch.dict(metro_edition.UNAVAILABLE, lacking), tempfile.TemporaryDirectory() as td:
             with self.assertRaises(metro_texpack.TexPackError) as cm:
                 metro_texpack.Job(Path(td), Path(td) / "x", edition="bs_kr")
             self.assertIn("Black Square", str(cm.exception))

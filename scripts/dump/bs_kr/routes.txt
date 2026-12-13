@@ -1,0 +1,6 @@
+# <route> <frames> [s2|ap]   (<route>.script in this folder; `boot` runs on an empty save and makes the profile of the others)
+# Black Square (bs_kr): no debug autoplay (the disc has no sceKernelGetGPI import), so play_4b mashes the pad and needs no `ap`.
+boot       1000
+menus      1600
+clubtour   1650
+play_4b    7000

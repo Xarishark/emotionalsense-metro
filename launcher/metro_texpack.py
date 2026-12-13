@@ -398,20 +398,23 @@ def compress_pack(edata: Path, game_exe: Path, log: Callable[[str], None] = lamb
 
 # -- dump: the game, headless, along the routes --------------------------------------------------------
 
-def routes_dir() -> Path:
+def routes_dir(edition: str = metro_edition.DEFAULT) -> Path:
+    """The dump routes of an edition: the CE's are in `scripts/dump/`, the others' in `scripts/dump/<key>/`."""
     here = Path(__file__).resolve().parent
     if getattr(sys, "frozen", False):
         base = Path(getattr(sys, "_MEIPASS", here))
         if (base / "dump-routes").exists():
-            return base / "dump-routes"
-    return here.parent / "scripts" / "dump"
+            d = base / "dump-routes"
+            return d if edition == metro_edition.DEFAULT else d / edition
+    d = here.parent / "scripts" / "dump"
+    return d if edition == metro_edition.DEFAULT else d / edition
 
 
-def read_routes() -> List[Tuple[str, int, str]]:
+def read_routes(edition: str = metro_edition.DEFAULT) -> List[Tuple[str, int, str]]:
     """routes.txt: `<name> <frames> [flags]` (a script file <name>.script in the same folder; flags, comma separated: s2 = with the
     Season 2 data, ap = the game's own autoplay on, so a song ends in the Result screen)."""
     out = []
-    for ln in (routes_dir() / "routes.txt").read_text().splitlines():
+    for ln in (routes_dir(edition) / "routes.txt").read_text().splitlines():
         p = ln.split("#")[0].split()
         if len(p) >= 2:
             out.append((p[0], int(p[1]), p[2] if len(p) > 2 else ""))
@@ -498,13 +501,13 @@ def dump_workers() -> int:
 def dump_textures(edata: Path, game_exe: Path, out: Path,
                   progress: Callable[[float, int, int], None] = lambda f, i, n: None,
                   cancelled: Callable[[], bool] = lambda: False, log: Callable[[str], None] = lambda s: None,
-                  timeout: int = 900, workers: Optional[int] = None) -> int:
+                  timeout: int = 900, workers: Optional[int] = None, edition: str = metro_edition.DEFAULT) -> int:
     """Run every route; -> number of distinct textures in out/all. Finished routes are kept (`<route>/.done`), so a
     cancelled run continues where it stopped. The `boot` route runs on an empty save and leaves the profile the other
     routes start from (the player's own save is never used or touched)."""
     from concurrent.futures import ThreadPoolExecutor, as_completed
 
-    routes = read_routes()
+    routes = read_routes(edition)
     out.mkdir(parents=True, exist_ok=True)
     base_ms = out / ".profile-ms"
 
@@ -521,7 +524,7 @@ def dump_textures(edata: Path, game_exe: Path, out: Path,
             scene_log = out / (name + ".log") if os.environ.get("METRO_DUMP_LOG") else None
             rc = _run_game(game_exe, scratch, {"EMOTIONALSENSE_METRO_TEX_DUMP": str(rdir),
                                                "EMOTIONALSENSE_METRO_AUTOPLAY": "1" if "ap" in flag else "0",
-                                               "EMOTIONALSENSE_METRO_SCRIPT": "@" + str(routes_dir() / (name + ".script"))},
+                                               "EMOTIONALSENSE_METRO_SCRIPT": "@" + str(routes_dir(edition) / (name + ".script"))},
                            frames, timeout, cancelled, scene_log)
             if name == PROFILE_ROUTE:
                 if not has_save(scratch / "ms"):
@@ -587,7 +590,7 @@ class Job:
             raise TexPackError(f"the texture pack is not available yet for {metro_edition.EDITIONS[edition].title}")
         if model not in TEX_MODELS:
             raise TexPackError(f"unknown model '{model}' (expected one of {TEX_MODELS})")
-        self.edata, self.game_exe, self.model = Path(edata), Path(game_exe), model
+        self.edata, self.game_exe, self.model, self.edition = Path(edata), Path(game_exe), model, edition
         self.progress, self.step, self.cancelled, self.log = progress, step, cancelled, log
 
     def _frac(self, name: str, f: float) -> None:
@@ -625,7 +628,8 @@ class Job:
         backend = self._backend()
         self.step("dump")
         root = self.edata / "texdump"
-        n = dump_textures(self.edata, self.game_exe, root, lambda f, i, t: self._frac("dump", f), self.cancelled, self.log)
+        n = dump_textures(self.edata, self.game_exe, root, lambda f, i, t: self._frac("dump", f), self.cancelled, self.log,
+                          edition=self.edition)
         if n == 0:
             raise TexPackError("the game produced no textures (is there a Vulkan device?)")
         self.log(f"{n} textures collected")
