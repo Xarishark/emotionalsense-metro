@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-import os
+import subprocess
 import sys
 import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 from urllib.parse import parse_qs, urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -53,6 +54,57 @@ class TestCrashReport(unittest.TestCase):
             q = parse_qs(urlparse(ml.renderer_issue_url(p, "failed")).query)
             self.assertIn("did not start", q["title"][0])
             self.assertIn("Edition: ce_kr", q["body"][0])
+
+
+class TestDialog(unittest.TestCase):
+    def run_dialog(self, platform, tools, rc=0, **kw):
+        """report_dialog with a fake system: which tools exist, and the return code of the one that runs."""
+        calls = []
+        run = lambda cmd, check: calls.append(cmd) or subprocess.CompletedProcess(cmd, rc)  # noqa: E731
+        tk = lambda t, m: calls.append(["tk", t]) or kw.get("tk", True)  # noqa: E731
+        ans = ml.report_dialog("T", "text", "yn", platform=platform, which=lambda n: n if n in tools else None, run=run, tk_ask=tk)
+        return ans, calls
+
+    def test_backend_per_platform_and_tool(self):
+        ans, c = self.run_dialog("linux", {"zenity", "kdialog"})
+        self.assertEqual((ans, c[0][0]), (True, "zenity"))
+        ans, c = self.run_dialog("linux", {"zenity"}, rc=1)
+        self.assertFalse(ans)                                                     # "Close"
+        ans, c = self.run_dialog("linux", {"kdialog"})
+        self.assertEqual(c[0][0], "kdialog")
+        ans, c = self.run_dialog("linux", set(), tk=False)
+        self.assertEqual((ans, c), (False, [["tk", "T"]]))
+        with mock.patch.dict(sys.modules, {"ctypes": mock.Mock()}) as _:
+            import ctypes
+            ctypes.windll.user32.MessageBoxW.return_value = 6
+            self.assertTrue(ml.report_dialog("T", "x", "yn", platform="win32"))
+            ctypes.windll.user32.MessageBoxW.return_value = 7
+            self.assertFalse(ml.report_dialog("T", "x", "yn", platform="win32"))
+
+    def test_only_a_new_crash_or_a_vulkan_report_opens_one(self):
+        with tempfile.TemporaryDirectory() as td:
+            ed = Path(td)
+            (ed / "crashes").mkdir()
+            rep = ed / "crashes" / "crash-a.txt"
+            rep.write_text("kind: hang\n")
+            shown, opened = [], []
+            dlg = lambda t, b, y: shown.append((t, b)) or True  # noqa: E731
+            go = lambda code, before: ml.report_dialogs(ed, code, before, 0.0, dialog=dlg, opener=opened.append)  # noqa: E731
+            self.assertEqual(go(0, set()), 0)                                     # a freeze, game ended normally
+            self.assertEqual(go(1, {rep}), 0)                                     # from before the run
+            self.assertEqual(go(1, set()), 1)
+            self.assertEqual(opened, [ed / "crashes"])                            # "Open folder" was picked
+            self.assertIn("crash-a.txt", shown[0][1])
+            self.assertIn("emotionalsense-metro/issues\n", shown[0][1] + "\n")
+            (ed / "logs").mkdir()
+            (ed / "logs" / "renderer.log").write_text("version: 0.1.0\nresult: failed\n")
+            self.assertEqual(go(1, {rep}), 1)                                     # Vulkan only
+            self.assertEqual(go(1, set()), 2)                                     # crash, then Vulkan
+            for lang in ("en", "pt-BR", "es", "ja", "ko"):
+                import metro_i18n
+                metro_i18n.set_language(lang)
+                go(1, set())
+            metro_i18n.set_language("en")
 
 
 if __name__ == "__main__":

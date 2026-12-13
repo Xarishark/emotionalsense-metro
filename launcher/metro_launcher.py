@@ -14,6 +14,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -29,7 +30,7 @@ import metro_texdl  # noqa: E402
 import metro_texpack  # noqa: E402
 
 
-ISSUES_URL = "https://github.com/burnermanx/emotionalsense-metro/issues/new"   # the repository is still private: the report says so
+ISSUES_URL = "https://github.com/burnermanx/emotionalsense-metro/issues/new"
 
 
 def crash_reports(edata: Path) -> list:
@@ -107,6 +108,55 @@ def renderer_issue_url(path: Path, result: str) -> str:
     summary = (f"Vulkan did not start ({result}).\nEdition: {info.get('edition', '?')}\nVersion: {info.get('version', '?')}\n"
                f"Report file: {Path(path).name} (attach it below)\n")
     return f"{ISSUES_URL}?title={quote('[vulkan] did not start ' + info.get('version', ''))}&body={quote(summary)}"
+
+
+def report_dialog(title: str, text: str, yes_no: str, platform: str = sys.platform, which=shutil.which, run=subprocess.run,
+                  tk_ask=None) -> bool:
+    """A plain operating-system dialog with two choices; True when the player picked "Open folder" (the first). Windows: MessageBoxW
+    (Yes/No, `yes_no` explains them); Linux: zenity, else kdialog, else tkinter's message box. Nothing is sent anywhere."""
+    if platform == "win32":
+        import ctypes
+        return ctypes.windll.user32.MessageBoxW(None, text + "\n\n" + yes_no, title, 0x4 | 0x10 | 0x10000) == 6   # YESNO | ICON_ERROR | TOPMOST; 6 = IDYES
+    open_, close = _t("crash.open_folder"), _t("crash.close")
+    if which("zenity"):
+        return run(["zenity", "--question", "--no-markup", "--title", title, "--text", text, "--ok-label", open_,
+                    "--cancel-label", close, "--width", "560"], check=False).returncode == 0
+    if which("kdialog"):
+        return run(["kdialog", "--title", title, "--yes-label", open_, "--no-label", close, "--yesno", text], check=False).returncode == 0
+    if tk_ask is None:
+        from tkinter import messagebox
+        tk_ask = messagebox.askyesno
+    return bool(tk_ask(title, text + "\n\n" + yes_no))
+
+
+def _t(key: str, **kw) -> str:
+    import metro_i18n
+    return metro_i18n.t(key, **kw)
+
+
+def report_dialogs(edata: Path, code: int, before: set, started: float, dialog=None, opener=None) -> int:
+    """After a game run: one dialog for a new crash report (a freeze report from a run that then ended normally is no crash) and one for
+    a Vulkan that did not start. "Open folder" opens the report's folder. Returns how many dialogs were shown."""
+    dialog = dialog or report_dialog
+    if opener is None:
+        import metro_gui
+        opener = metro_gui.open_folder
+    shown = []
+    new = [p for p in crash_reports(edata) if p not in before]
+    if new and not (code == 0 and crash_summary(new[-1]).get("kind") == "hang"):
+        shown.append(("crash", new[-1]))
+    found = renderer_report(edata, started)
+    if found:
+        shown.append(("renderer", found[0]))
+    for kind, path in shown:
+        folder = path.parent
+        body = _t("crash.body" if kind == "crash" else "renderer.body", file=path.name, folder=str(folder))
+        if dialog(_t("crash.title" if kind == "crash" else "renderer.title"), body + "\n\n" + ISSUES_URL[:-4], _t("crash.yesno")):
+            try:
+                opener(folder)
+            except OSError:
+                pass
+    return len(shown)
 
 
 def run_game(data_dir: Path, cfg: dict, extra_args: list, call=subprocess.call) -> int:

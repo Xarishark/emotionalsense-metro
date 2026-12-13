@@ -18,17 +18,17 @@ What the player can share when something goes wrong. Nothing is sent automatical
 ## What the launcher does
 
 After each run the launcher compares `<data>/crashes` with the list from before the run (`metro_launcher.crash_reports`)
-and reads `logs/renderer.log` (`renderer_report`, only if newer than the start of the run and not `vulkan`). If there is
-something, it opens the report screen, in the launcher's own style (light and dark themes, keyboard and gamepad):
+and reads `logs/renderer.log` (`renderer_report`, only if newer than the start of the run and not `vulkan`). For each new
+crash report, and for a Vulkan that did not start, it shows a plain operating-system dialog (`report_dialog`), not a screen
+of the launcher: `MessageBoxW` on Windows (Yes/No), `zenity`, else `kdialog`, else `tkinter.messagebox` on Linux. The text
+says where the report is, that nothing is sent automatically, and gives `https://github.com/burnermanx/emotionalsense-metro/issues`.
+Two choices: **Open folder** (opens the report's folder in the file manager) and **Close**.
 
-- **Open folder**, **Copy report** (to the clipboard, home folder hidden again), **Open issue on GitHub**, **Close**.
-- "Open issue" opens the browser at `https://github.com/burnermanx/emotionalsense-metro/issues/new` with a title and a
-  summary (edition, disc, version, system, renderer, GPU, options) filled in; the report itself is attached by the
-  player. The repository is still private, so the screen also says to send the copied report to the author another way.
-- A freeze report from a run that then ended normally (exit 0) shows no screen. If a crash and a Vulkan report
-  both exist, the crash comes first, then the Vulkan one.
+- A freeze report from a run that then ended normally (exit 0) shows no dialog. If a crash and a Vulkan report both
+  exist, the crash comes first, then the Vulkan one.
+- The player attaches the report to the issue; `launcher/metro_launcher.py` also builds a pre-filled `issue_url` and
+  `renderer_issue_url` (form `crash.yml`) for tools that want it, but no button opens it.
 - The GUI only; the CLI (`--run`) prints nothing extra and the Android app is not covered yet (it would need the same
   folder listing in the app's UI).
 
-`.github/ISSUE_TEMPLATE/crash.yml` is the form the link points to. Tests: `launcher/tests/test_crash_report.py` and
-`TestCrashScreen` in `launcher/tests/test_gui.py`.
+`.github/ISSUE_TEMPLATE/crash.yml` is the form the link points to. Tests: `launcher/tests/test_crash_report.py`.
