@@ -190,6 +190,38 @@ static void trace_scene_tick(uint64_t vb) {
 #endif
 }
 
+/* EMOTIONALSENSE_METRO_PEEK="<item>,<item>,...": every 30 vblanks logs `peek:` with the u32 at each item (bring-up of an edition, to
+ * find and check offsets). An item is a hex guest address "1403E4" or a pointer chain "*1403D8+2E7B8+256C" (read32 at the first
+ * address, then add each offset; the u32 at the final address is logged). */
+static void trace_peek_tick(uint64_t vb) {
+    /* EMOTIONALSENSE_METRO_MEMDUMP="<hex addr>:<hex len>:<vblank>:<file>": writes that guest range to the file once, at that vblank. */
+    static const char *dump = (const char *)-1;
+    if (dump == (const char *)-1) dump = getenv("EMOTIONALSENSE_METRO_MEMDUMP");
+    unsigned long da, dl, dv;
+    int dp = 0;
+    if (dump && sscanf(dump, "%lx:%lx:%lu:%n", &da, &dl, &dv, &dp) == 3 && dp && vb == dv && psp_mem_ptr((uint32_t)da, (uint32_t)dl)) {
+        FILE *f = fopen(dump + dp, "wb");
+        if (f) { fwrite(psp_mem_ptr((uint32_t)da, (uint32_t)dl), 1, dl, f); fclose(f); }
+    }
+    static const char *spec = (const char *)-1;
+    if (spec == (const char *)-1) spec = getenv("EMOTIONALSENSE_METRO_PEEK");
+    if (!spec || !*spec || vb % 30) return;
+    char line[512];
+    int n = snprintf(line, sizeof line, "peek: vb=%llu", (unsigned long long)vb);
+    for (const char *p = spec; *p && n < (int)sizeof line - 24;) {
+        int deref = *p == '*';
+        p += deref;
+        char *end;
+        uint32_t a = (uint32_t)strtoul(p, &end, 16);
+        const char *item = p;
+        if (deref) a = psp_mem_ptr(a, 4) ? psp_read32(a) : 0;
+        for (p = end; *p == '+'; p = end) a += (uint32_t)strtoul(p + 1, &end, 16);
+        n += snprintf(line + n, sizeof line - (size_t)n, " %.*s=%08X", (int)(end - item), item, psp_mem_ptr(a, 4) ? psp_read32(a) : 0xFFFFFFFFu);
+        p = *end == ',' ? end + 1 : end;
+    }
+    psp_log("%s\n", line);
+}
+
 #if METRO_HAS_RESPECT
 static void trace_respect_tick(uint64_t vb) {
     static int enabled = -1;
@@ -662,6 +694,7 @@ int main(int argc, char **argv) {
             metro_texqueue_tick();
             trace_respect_tick(vb_now);
             trace_scene_tick(vb_now);
+            trace_peek_tick(vb_now);
         }
         if (max_frames > 0 && vb_now >= (uint64_t)max_frames) {
             if (capture_path) {

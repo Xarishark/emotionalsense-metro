@@ -13,6 +13,11 @@
 
 #if METRO_HAS_UNLOCK
 
+/* An entry that is never locked once the profile is loaded (CE: song 0, first mode, first chart); edition tables may move it. */
+#ifndef METRO_UNLOCK_PROBE_OFF
+#define METRO_UNLOCK_PROBE_OFF 0u
+#endif
+
 #include <psprecomp/log.h>
 #include <psprecomp/mem.h>
 
@@ -84,8 +89,8 @@ void metro_unlock_tick(void) {
 
     if (g_unlocked_once && scene == g_last_scene) return;
 
-    /* Confirm profile struct is initialized (song 0, mode 0, diff 0 is always unlocked). */
-    uint16_t d0 = (uint16_t)(psp_read16(METRO_UNLOCK_SONGS_BASE) ^ METRO_UNLOCK_SONG_XOR);
+    /* Confirm profile struct is initialized (the probe entry is always unlocked). */
+    uint16_t d0 = (uint16_t)(psp_read16(METRO_UNLOCK_SONGS_BASE + METRO_UNLOCK_PROBE_OFF) ^ METRO_UNLOCK_SONG_XOR);
     if ((d0 & 3u) == 0u) return;
 
     g_last_scene = scene;
