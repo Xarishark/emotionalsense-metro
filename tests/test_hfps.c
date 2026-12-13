@@ -31,13 +31,13 @@ int main(void) {
 
     /* 120 BPM @ 1.0x -> 120/60 * 48 * 1.0 / 59.94 = 1.6016 px/vb */
     assert(metro_hfps_calc_motion(METRO_SCENE_MAINGAME, 1u, 120.0f, 1.0f, &mo) == 1);
-    assert(fabsf(mo.vy - (2.0f * 48.0f / 59.94f)) < 1e-4f);
-    assert(fabsf(mo.line_y - 199.0f) < 1e-4f);
+    assert(fabsf(mo.vy - (2.0f * METRO_LANE_K / 59.94f)) < 1e-4f);
+    assert(fabsf(mo.line_y - METRO_LANE_LINE_Y) < 1e-4f);
 
     /* 150 BPM @ 2.0x -> 150/60 * 48 * 2.0 / 59.94 = 4.0040 px/vb */
     assert(metro_hfps_calc_motion(METRO_SCENE_MAINGAME, 1u, 150.0f, 2.0f, &mo) == 1);
-    assert(fabsf(mo.vy - (2.5f * 48.0f * 2.0f / 59.94f)) < 1e-4f);
-    assert(fabsf(mo.line_y - 199.0f) < 1e-4f);
+    assert(fabsf(mo.vy - (2.5f * METRO_LANE_K * 2.0f / 59.94f)) < 1e-4f);
+    assert(fabsf(mo.line_y - METRO_LANE_LINE_Y) < 1e-4f);
 
     puts("hfps: ok");
     return 0;
