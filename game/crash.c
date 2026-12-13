@@ -19,6 +19,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "edition.h"
 #include "version.h"
 
 #ifdef _WIN32
@@ -178,6 +179,8 @@ static void report_body(const char *kind, const char *detail, uintptr_t fault_ad
     ap_kv("kind", kind);
     if (detail && *detail) ap_kv("detail", detail);
     ap_s("time: "); ap_time(); ap_c('\n');
+    ap_kv("edition", METRO_EDITION_KEY);
+    ap_kv("disc", METRO_DISC_ID);
     ap_kv("version", EMOTIONALSENSE_METRO_VERSION_FULL);
     ap_kv("psprecomp", EMOTIONALSENSE_METRO_PSPRECOMP);
 #if defined(__x86_64__) || defined(_M_X64)
