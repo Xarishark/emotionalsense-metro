@@ -41,3 +41,8 @@
 #ifndef METRO_HAS_DIALOG
 #define METRO_HAS_DIALOG 0         /* options box on the title scene */
 #endif
+
+/* Optional per-edition details of Respect (the CE has neither). */
+#ifndef METRO_RA_FEVER_SPEED_BREAK2
+#define METRO_RA_FEVER_SPEED_BREAK2 0u   /* a second Fever call site of Panel::SetSpeedIndex that restores the speed */
+#endif

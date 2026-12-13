@@ -209,7 +209,12 @@ static int apply_to_panel(uint32_t panel_override, int snap, float *out_target, 
     psp_write32(panel + METRO_PANEL_OFF_SPEED_IDX, (uint32_t)idx);
     psp_write8(panel + METRO_PANEL_OFF_SPEED_IDX_U8, idx);
 
-    for (int lane = 0; lane < NUM_LANES; lane++) {
+    int lanes = NUM_LANES;
+#ifdef METRO_PANEL_OFF_LANES
+    lanes = (int)psp_read32(panel + METRO_PANEL_OFF_LANES);  /* the game writes only the lanes of the mode */
+    if (lanes < 1 || lanes > NUM_LANES) lanes = NUM_LANES;
+#endif
+    for (int lane = 0; lane < lanes; lane++) {
         uint32_t off = (uint32_t)(lane * 4);
         write_f32(panel + METRO_PANEL_OFF_TGT_SPEED + off, target);
         if (snap) {
@@ -284,7 +289,7 @@ static int is_fever_up_ra(uint32_t ra) {
 }
 
 static int is_fever_restore_ra(uint32_t ra) {
-    return ra == METRO_RA_FEVER_SPEED_END || ra == METRO_RA_FEVER_SPEED_BREAK;
+    return ra == METRO_RA_FEVER_SPEED_END || ra == METRO_RA_FEVER_SPEED_BREAK || ra == METRO_RA_FEVER_SPEED_BREAK2;
 }
 
 void METRO_REAL(METRO_FN_SPEED_UP)(void);

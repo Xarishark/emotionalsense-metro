@@ -41,7 +41,8 @@ int metro_fever_should_block_speedup(uint32_t ra) {
     if (ra != METRO_RA_FEVER_SPEED_UP_T1 &&
         ra != METRO_RA_FEVER_SPEED_UP_T2 &&
         ra != METRO_RA_FEVER_SPEED_END &&
-        ra != METRO_RA_FEVER_SPEED_BREAK) {
+        ra != METRO_RA_FEVER_SPEED_BREAK &&
+        ra != METRO_RA_FEVER_SPEED_BREAK2) {
         return 0;
     }
 

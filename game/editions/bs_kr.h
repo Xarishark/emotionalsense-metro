@@ -14,6 +14,9 @@
 #define METRO_HAS_DIALOG           1
 #define METRO_HAS_AUDIO_OFFSET     1
 #define METRO_HAS_UNLOCK           1
+#define METRO_HAS_RESPECT          1
+#define METRO_HAS_TRIBUTE          1
+#define METRO_HAS_HFPS_MOTION      1
 
 #define METRO_NATIVE_CONFIRM_CROSS 0
 
@@ -85,3 +88,109 @@
 #define METRO_UNLOCK_OST3_COUNT        16u
 #define METRO_UNLOCK_EFFECTORS_BASE    0x001AC850u
 #define METRO_UNLOCK_EFFECTORS_COUNT   54u
+
+/* ---- Respect (Round 33): speed, Fever, score, New Record. Every value was found by pairing the CE code with the BS code (cmp of the
+ * functions, the callers' constants) and confirmed in a running 4B song (memory dumps of MainGame at 0x080036A8, TRACE_RESPECT). The
+ * CE name is in brackets where it differs. Fields not listed keep the CE value because the BS code that reads them is identical. ---- */
+#define METRO_GAME_STATE_BASE          0x001A9B80u  /* CE 0x0019D060; the bytes below keep the CE offsets (+5 mode, +6 chart, +7 pattern, +9 song, +0xA stage) */
+#define METRO_GAME_MODE_BYTE           0x001A9B85u
+#define METRO_GAME_DIFF_BYTE           0x001A9B86u
+#define METRO_GAME_PATTERN_BYTE        0x001A9B87u
+#define METRO_GAME_SONG_BYTE           0x001A9B89u
+#define METRO_STAGE_INDEX_BYTE         0x001A9B8Au
+#define METRO_GAME_MODE_CLUB_TOUR      12u          /* as the CE; the BS Club Tour was not walked */
+#define METRO_SCENE_CLUB_TOUR          0x10u        /* as the CE; not measured on the BS */
+#define METRO_MAX_FEVER_BYTE           0x001A9B94u
+#define METRO_OPT_BASE                 0x001A9BC0u
+#define METRO_OPT_SPEED_BYTE           0x001ACE04u  /* OPT_BASE + 0x3244 (CE + 0x2F10); 1 = 1.5x in the song select */
+#define METRO_STAGE_RESULT_BASE        0x001AF5C0u  /* stride 100 and every field offset as the CE (the result code is the same, cmp) */
+#define METRO_RESULT_STRIDE            100u
+#define METRO_RESULT_OFF_RANK          0x00u
+#define METRO_RESULT_OFF_MAX100        0x04u
+#define METRO_RESULT_OFF_BREAK         0x08u
+#define METRO_RESULT_OFF_MAX_COMBO     0x0Cu
+#define METRO_RESULT_OFF_ACCURACY      0x10u
+#define METRO_RESULT_OFF_SCORE         0x14u
+#define METRO_RESULT_OFF_COUNTS        0x28u
+#define METRO_RESULT_OFF_TOTAL_NOTES   0x5Cu
+#define METRO_RESULT_OFF_MAX_FEVER     0x60u
+
+/* MainGame (*METRO_APP_PTR) */
+#define METRO_MG_OFF_BPM_BASE          0x000000A4u  /* f32 song base BPM (CE 0x9C) */
+#define METRO_MG_OFF_BPM_CUR           0x00030D2Cu  /* f32 current BPM = ScorePlayer + 0x2574 (CE 0x30D1C) */
+#define METRO_MG_OFF_SP_STATE          0x00030D3Cu  /* u32 = ScorePlayer + METRO_SP_OFF_STARTED (CE 0x30D28) */
+#define METRO_MG_OFF_PANEL             0x00030D54u  /* CE 0x30D3C; its fields are the CE ones + 0x24 */
+#define METRO_PANEL_OFF_BASE_SCALE     0x00001A4Cu  /* f32 */
+#define METRO_PANEL_OFF_CUR_SPEED      0x00001A54u  /* f32[11] */
+#define METRO_PANEL_OFF_TGT_SPEED      0x00001A80u  /* f32[11]; Panel::SetSpeed writes only the first METRO_PANEL_OFF_LANES of them */
+#define METRO_PANEL_OFF_SPEED_IDX      0x00001AACu  /* u32 */
+#define METRO_PANEL_OFF_SPEED_IDX_U8   0x00001B5Cu  /* u8 */
+#define METRO_PANEL_OFF_LANES          0x00001B44u  /* u32 lane count of the mode (5 in 4B): the host writes only those lanes (the CE has no such limit) */
+#define METRO_MG_OFF_JUDGE             0x000343F8u  /* CE 0x343AC */
+#define METRO_JUDGE_OFF_MAX_COMBO      0x0000014Cu  /* the Judge fields move by +0x3C (CE 0x10C) */
+#define METRO_JUDGE_OFF_COMBO          0x00000150u
+#define METRO_JUDGE_OFF_SCORE          0x00000158u  /* CE 0x11C */
+#define METRO_JUDGE_OFF_COUNTS         0x00000164u  /* u32[14], CE 0x128 */
+#define METRO_MG_OFF_FEVER             0x000348C0u  /* CE 0x34824 */
+#define METRO_FEVER_OFF_ACTIVE         0x00000014u
+#define METRO_FEVER_OFF_READY          0x00000015u
+#define METRO_FEVER_OFF_NO_SPEEDUP     0x00000016u
+#define METRO_FEVER_OFF_SPEED_BOOSTED  0x00000017u
+#define METRO_FEVER_OFF_GAUGE_CUR      0x00000028u  /* trace only, the next ones too: not measured on the BS (CE values) */
+#define METRO_FEVER_OFF_GAUGE_MAX      0x0000002Cu
+#define METRO_FEVER_OFF_SAVED_SPD_IDX  0x00000034u
+#define METRO_FEVER_OFF_LEVEL          0x00000040u
+#define METRO_FEVER_OFF_LEVEL_ACC      0x00000041u
+#define METRO_FEVER_OFF_MULTIPLIER     0x00000042u
+#define METRO_FEVER_OFF_DISABLED       0x00000195u  /* CE 0x165 (FeverUpdate 0x00063FF4 reads 0x195/0x196/0x197 where the CE reads 0x165/0x166/0x167) */
+#define METRO_FEVER_OFF_AUTO           0x00000196u
+#define METRO_FEVER_OFF_TYPE2_HOLD     0x00000197u
+#define METRO_FEVER_OFF_CHARGE_F32     0x0000019Cu
+
+/* Return addresses of the calls to Panel::SetSpeedIndex (0x000688E8) inside Fever, found by the call sites' shape (CE in brackets) */
+#define METRO_RA_FEVER_SPEED_END       0x00062640u  /* [0x0004CC1C] */
+#define METRO_RA_FEVER_SPEED_UP_T2     0x00062FE4u  /* [0x0004D08C] */
+#define METRO_RA_FEVER_SPEED_UP_T1     0x00063474u  /* [0x0004D36C] */
+#define METRO_RA_FEVER_SPEED_BREAK     0x000645C0u  /* [0x0004DBA4] */
+#define METRO_RA_FEVER_SPEED_BREAK2    0x00064684u  /* the BS break function (0x00064540) restores in two places */
+
+/* The speed widgets of the selection and the play, as texture keys (EMOTIONALSENSE_DRAW_TRACE on the BS: bar 349,12..477,28; frame 371,3..435,35; digits at
+ * 384..420, 10..22). The play's digits are the CE texture (same key, at x 419). */
+#define METRO_SPEEDUI_BAR_KEY    0x7d375dc78d256903ull
+#define METRO_SPEEDUI_BAR_RECT   300, 0, 480, 60
+#define METRO_SPEEDUI_FRAME_KEY  0xb0b30c9cb77f7b65ull
+#define METRO_SPEEDUI_FRAME_RECT 330, 0, 480, 60
+#define METRO_SPEEDUI_SELDIG_KEY 0x5577774a8178b50dull
+#define METRO_SPEEDUI_SELDIG_RECT 340, 8, 440, 36
+#define METRO_SPEEDUI_HUDDIG_KEY 0x2a4ae07ac401adeaull
+#define METRO_SPEEDUI_HUDDIG_RECT 300, 24, 900, 60
+
+/* Linker --wrap targets */
+#define METRO_FN_SPEED_DOWN            0006ECFC     /* CE 00051FE8 */
+#define METRO_FN_SPEED_UP              0006ABC8     /* CE 00052074 */
+#define METRO_FN_PANEL_SET_SPD_IDX     000688E8     /* CE 00052108 */
+#define METRO_FN_SELECT_SPEED_STEP     000CCC18     /* CE 000B18D0 */
+#define METRO_FN_JUDGE_CALC_RESULT     0006801C     /* CE 00050890 */
+#define METRO_FN_RESULT_RENDER         0007B818     /* CE 00063ED4 */
+#define METRO_FN_HUD_SET_RECORD        000796A4     /* CE 000606E8 */
+
+/* ---- Supersonic tribute (Round 33; docs/tribute.md). Supersonic is in the 4B list of the BS (CE: 5B only), song byte 27 (the CE has 28).
+ * Its 4B chart (MainGame + 0x20 -> events from +77740, 36 bytes, the CE layout; BPM event 156.0 at tick 0; 521 note events, lanes 3..6):
+ * last note at tick 51168 (102.5 s), end of the score at tick 52992. The CE fades the UI 195 ticks after its last note (50973 -> 51168): same
+ * margin here. The Panel fade is the game's own (event 0xF1 at 0x00077C68 writes Panel+0x3679 = 1 and +0x367C = 255, only when Panel+0x367A != 0;
+ * the update at 0x0006AAAC takes the alpha down 8 per frame, CE 5). ---- */
+#define METRO_TRIBUTE_SONG_ID          27u
+#define METRO_TRIBUTE_FADE_TICK        51363u
+#define METRO_PANEL_OFF_FADE_OUT       0x00003679u
+#define METRO_PANEL_OFF_FADE_ALPHA     0x0000367Cu
+#define METRO_SCENE_REQUEST_BYTE       0x00140464u  /* scene manager step 0x0002CCB0 (CE 0x00017FD4) */
+#define METRO_SCENE_FADE_ALPHA         0x00140468u
+#define METRO_SCENE_RESULT             0x1Au
+#define METRO_FN_SCENE_STEP            0002CCB0
+
+/* ---- High-FPS lane motion (Round 33; docs/high-fps.md) ----
+ * K: the note position code (0x0006844C, `48.0 / ticks-per-beat`) is the CE's 0x00050C08; measured: 1.5x at 156 BPM scrolls 3.00..3.12 px per vblank
+ * in consecutive guest frames (prediction 3.123 = 156/60 * 48 * 1.5 / 59.94). The red judgment line is the CE's sprite 3 pixels lower: rows
+ * 199..204 here, 196..201 in the CE, so its centre is 202.0 (CE 199.0). */
+#define METRO_LANE_K                   48.0f
+#define METRO_LANE_LINE_Y              202.0f
