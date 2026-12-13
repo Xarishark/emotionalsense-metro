@@ -127,5 +127,14 @@
  "texpack.done": "완료: 텍스처 {made}개를 만들었고, 팩에는 {total}개가 있습니다.",
  "texpack.cancelled": "취소했습니다. 끝난 단계는 남으니, 다시 실행하면 이어서 합니다.",
  "texpack.failed": "텍스처 팩 만들기에 실패했습니다: {error}",
- "texpack.no_game": "먼저 디스크에서 게임을 준비하세요."
+ "texpack.no_game": "먼저 디스크에서 게임을 준비하세요.",
+ "crash.title": "게임이 예기치 않게 종료되었습니다",
+ "crash.body": "EmotionalSense-Metro가 상황 보고서를 작성했습니다:\n{file}\n위치: {folder}\n\nGitHub에 issue를 열어 도와주실 수 있습니다. 자동으로 전송되는 것은 없으니, 보고서를 확인한 뒤 직접 첨부하세요. 저장소는 아직 비공개입니다. 공개되기 전에는 복사한 보고서를 다른 방법으로 제작자에게 보내 주세요.",
+ "renderer.title": "Vulkan이 시작되지 않았습니다",
+ "renderer.body": "Vulkan이 시작되지 않아 게임이 소프트웨어 모드로 실행되었습니다. 더 느리고 업스케일이 없으며, 음악과 노트가 어긋날 수 있습니다.\n시작 단계별 보고서를 작성했습니다:\n{file}\n위치: {folder}\n\nGitHub에 issue를 열어 도와주실 수 있습니다. 자동으로 전송되는 것은 없으니, 보고서를 확인한 뒤 직접 첨부하세요. 저장소는 아직 비공개입니다. 공개되기 전에는 복사한 보고서를 다른 방법으로 제작자에게 보내 주세요.",
+ "crash.open_folder": "폴더 열기",
+ "crash.copy": "보고서 복사",
+ "crash.issue": "GitHub에서 issue 열기",
+ "crash.close": "닫기",
+ "crash.copied": "보고서를 복사했습니다."
 }

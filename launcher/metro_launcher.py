@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -26,6 +27,86 @@ import metro_edition  # noqa: E402
 import metro_pipeline  # noqa: E402
 import metro_texdl  # noqa: E402
 import metro_texpack  # noqa: E402
+
+
+ISSUES_URL = "https://github.com/burnermanx/emotionalsense-metro/issues/new"   # the repository is still private: the report says so
+
+
+def crash_reports(edata: Path) -> list:
+    """The crash/hang reports the game wrote in an edition's data folder, oldest first."""
+    return sorted((Path(edata) / "crashes").glob("crash-*.txt"))
+
+
+_USER_DIR = re.compile(r"(?i)((?:^|[\\/])(?:home|users)[\\/])[^\\/]+")
+
+
+def scrub_paths(text: str) -> str:
+    """Hide the user name in paths (/home/<n>, /Users/<n>, C:\\Users\\<n>) and the home folder itself, as the game's reports do."""
+    home = str(Path.home())
+    if len(home) >= 3:
+        text = text.replace(home, "~").replace(home.replace("\\", "/"), "~")
+    return _USER_DIR.sub(lambda m: m.group(1).replace("\\", "/") + "~", text)
+
+
+def _header(path: Path, limit: int = 0) -> dict:
+    """The `key: value` lines at the top of a report (up to the first blank line or [section])."""
+    info: dict = {}
+    try:
+        for n, line in enumerate(Path(path).read_text(encoding="utf-8", errors="replace").splitlines()):
+            if limit and n >= limit:
+                break
+            if line.startswith("[") or not line.strip():
+                if info:
+                    break
+                continue
+            k, _, v = line.partition(": ")
+            if v and k not in info:
+                info[k] = scrub_paths(v)
+    except OSError:
+        pass
+    return info
+
+
+def crash_summary(path: Path) -> dict:
+    """The header fields of a crash report (kind, edition, disc, version, os, renderer, gpu, options...)."""
+    return _header(path)
+
+
+def issue_url(path: Path) -> str:
+    """A new-issue URL (crash.yml form) with a short summary filled in. The report is attached by the user; nothing is sent from here."""
+    from urllib.parse import quote
+    i = crash_summary(path)
+    kind = i.get("kind", "crash")
+    summary = (f"Kind: {kind} ({i.get('detail', '')})\nEdition: {i.get('edition', '?')} ({i.get('disc', '?')})\n"
+               f"Version: {i.get('version', '?')}\nOS: {i.get('os', '?')}\nRenderer: {i.get('renderer', '?')}\nGPU: {i.get('gpu', '?')}\n"
+               f"Options: {i.get('options', '')}\nReport file: {path.name} (attached below)")
+    return (f"{ISSUES_URL}?template=crash.yml&title={quote('[crash] ' + i.get('edition', '') + ' ' + kind + ' ' + i.get('version', ''))}"
+            f"&summary={quote(summary)}")
+
+
+def renderer_report(edata: Path, since: float = 0.0):
+    """After a game run: (path, result) when the game wrote <edata>/logs/renderer.log in this run (newer than `since`) and Vulkan did
+    not start (software renderer, or no run with --renderer vulkan); else None."""
+    path = Path(edata) / "logs" / "renderer.log"
+    try:
+        if path.stat().st_mtime < since - 2:
+            return None
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines()[:12]:
+            if line.startswith("result: "):
+                result = line[8:].strip()
+                return (path, result) if result.startswith(("software-fallback", "failed")) else None
+    except OSError:
+        pass
+    return None
+
+
+def renderer_issue_url(path: Path, result: str) -> str:
+    """A new-issue URL for a Vulkan that did not start (no form: a plain title and summary). Nothing is sent from here."""
+    from urllib.parse import quote
+    info = _header(path, 6)
+    summary = (f"Vulkan did not start ({result}).\nEdition: {info.get('edition', '?')}\nVersion: {info.get('version', '?')}\n"
+               f"Report file: {Path(path).name} (attach it below)\n")
+    return f"{ISSUES_URL}?title={quote('[vulkan] did not start ' + info.get('version', ''))}&body={quote(summary)}"
 
 
 def run_game(data_dir: Path, cfg: dict, extra_args: list, call=subprocess.call) -> int:

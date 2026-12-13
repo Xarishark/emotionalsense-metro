@@ -28,6 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import metro_config  # noqa: E402
 import metro_edition  # noqa: E402
 import metro_i18n  # noqa: E402
+import metro_launcher  # noqa: E402
 import metro_pipeline  # noqa: E402
 import metro_texdl  # noqa: E402
 import metro_texpack  # noqa: E402
@@ -107,7 +108,7 @@ class Ui:
         self.system_theme = system_theme            # a test or a shot may fix what "system" means
         self.theme = self._resolve_theme()
         self.screen = "play" if self.game_ready() else "setup"
-        self.sel = {"setup": 0, "play": 0, "options": 0, "loading": 0, "texpack": 0}
+        self.sel = {"setup": 0, "play": 0, "options": 0, "loading": 0, "texpack": 0, "crash": 0}
         self.tab = 0
         self.iso: Optional[Path] = None
         self.iso_edition = metro_edition.DEFAULT    # the edition of the chosen disc (set_iso)
@@ -127,6 +128,8 @@ class Ui:
         self.cancel_flag = False
         self.tp_state = "confirm"                   # texpack screen: confirm, working, done, failed
         self.tp_text = ""
+        self.reports: list = []                     # reports of the run that just ended, shown one after the other: (kind, path, result)
+        self.report_status = ""
         self.tp_mode = "build"                      # "build": the whole pack; "queue": only what the game queued
 
     # -- theme and assets -----------------------------------------------------
@@ -202,12 +205,12 @@ class Ui:
         img.alpha_composite(self.text(accent, 58, accent_col or self.theme.title_b, kind="title",
                                       stroke=(0, 0, 0) if self.theme.name == "dark" else None), (50 + c.width - 14, 80))
 
-    def _panel(self, img, x, y, w, h, lines, size=19):
+    def _panel(self, img, x, y, w, h, lines, size=19, gap=9):
         img.alpha_composite(th.render_panel(self.theme, w, h), (x, y))
         yy = y + 12
         for ln, col in lines:
             img.alpha_composite(self.text(ln, size, col), (x + 20, yy))
-            yy += size + 9
+            yy += size + gap
 
     def confirm_cross(self) -> bool:
         return self.cfg.get("confirm") == "cross"
@@ -460,6 +463,67 @@ class Ui:
             self._items(img, [(t("nav.ok"), True)], 0, y0=190 + 24 + len(lines) * 28 + 34)
             self._footer(img, back=False, move=False)
 
+    CRASH_ROWS = ("crash.open_folder", "crash.copy", "crash.issue", "crash.close")
+
+    def draw_crash(self, img):
+        th_ = self.theme
+        kind, report, _ = self.reports[0]
+        if kind == "crash":
+            self._title(img, "REPORT", "GAME ", "CRASH")
+        else:
+            self._title(img, "REPORT", "VULKAN ", "FAILED")
+        lines = []
+        for para in t("crash.body" if kind == "crash" else "renderer.body", file=report.name, folder=short_path(report.parent, 700, self)).split("\n"):
+            lines += [(ln, th_.text) for ln in self.wrap(para, 14, 800)] if para else []
+        lines = lines[:7]
+        self._panel(img, 56, 150, 848, 20 + len(lines) * 18, lines, size=14, gap=4)
+        y0 = 150 + 20 + len(lines) * 18 + 22
+        self._items(img, [(t(k), True) for k in self.CRASH_ROWS], self.sel["crash"], y0=y0, step=42)
+        if self.report_status:
+            img.alpha_composite(self.text(self.report_status, 17, th_.ok), (560, H - 43))
+        self._footer(img, back=False)
+
+    def next_report(self) -> None:
+        if len(self.reports) == 1:
+            self.goto("play")                  # draws the old screen for the transition: the list is emptied after
+        self.reports = self.reports[1:]
+        self.report_status, self.sel["crash"] = "", 0
+        self.dirty = True
+
+    def key_crash(self, k: str, host) -> None:
+        if k in ("up", "down"):
+            self.sel["crash"] = (self.sel["crash"] + (1 if k == "down" else -1)) % len(self.CRASH_ROWS)
+        elif k == "back":
+            self.next_report()
+        elif k == "ok":
+            kind, report, result = self.reports[0]
+            row = self.sel["crash"]
+            try:
+                if row == 0:
+                    open_folder(report.parent)
+                elif row == 1:
+                    host.copy_text(metro_launcher.scrub_paths(report.read_text(encoding="utf-8", errors="replace")))
+                    self.report_status = t("crash.copied")
+                elif row == 2:
+                    import webbrowser
+                    webbrowser.open(metro_launcher.issue_url(report) if kind == "crash" else metro_launcher.renderer_issue_url(report, result))
+                else:
+                    self.next_report()
+            except OSError as e:
+                self.report_status = str(e)
+
+    def end_of_run(self, edata: Path, code: int, before: set, started: float) -> None:
+        """After a game run: crash report (a freeze report from a game that then ended normally is no crash), then the Vulkan report."""
+        new = [p for p in metro_launcher.crash_reports(edata) if p not in before]
+        if new and not (code == 0 and metro_launcher.crash_summary(new[-1]).get("kind") == "hang"):
+            self.reports.append(("crash", new[-1], ""))
+        found = metro_launcher.renderer_report(edata, started)
+        if found:
+            self.reports.append(("renderer", found[0], found[1]))
+        if self.reports:
+            self.sel["crash"], self.report_status = 0, ""
+            self.goto("crash")
+
     # -- screen changes and input ---------------------------------------------
 
     def goto(self, screen: str):
@@ -507,6 +571,8 @@ class Ui:
                         self.set_iso(Path(p))
                 elif self.iso_status[0] == "ok":
                     host.start_prepare(self.iso)
+        elif s == "crash":
+            self.key_crash(k, host)
         elif s == "loading":
             if k == "back":
                 self.cancel_flag = True
@@ -785,6 +851,11 @@ class App:
                 self.q.put(("tfail", str(e)))
         threading.Thread(target=work, daemon=True).start()
 
+    def copy_text(self, text: str):
+        self.root.clipboard_clear()
+        self.root.clipboard_append(text)
+        self.root.update()                     # keeps the text after the window goes away on some X11 setups
+
     def launch(self):
         ui = self.ui
         if not ui.game_ready():
@@ -792,7 +863,9 @@ class App:
             return
         ui.cfg = metro_config.load_ready(ui.data)
         cmd = metro_config.build_run_cmd(ui.data, ui.cfg)
-        ui.auto = metro_texpack.start_auto(metro_edition.edition_dir(ui.data, ui.cfg["edition"]), ui.game_exe(), ui.cfg)
+        self.edata = metro_edition.edition_dir(ui.data, ui.cfg["edition"])
+        self.crashes_before, self.game_started = set(metro_launcher.crash_reports(self.edata)), time.time()
+        ui.auto = metro_texpack.start_auto(self.edata, ui.game_exe(), ui.cfg)
         ui.running = subprocess.Popen(cmd, env=metro_config.build_run_env(ui.cfg))
         ui.message = ""
         try:
@@ -850,6 +923,7 @@ class App:
                     return
             ui.message = t("main.game_ended", code=code) if code not in (0, metro_config.GAME_EXIT_OPEN_LAUNCHER) else ""
             ui.dirty = True
+            ui.end_of_run(self.edata, code, self.crashes_before, self.game_started)
             self.pad.rearm()
             self.bring_back()
         if not self._anim:
@@ -904,13 +978,18 @@ def shots(out: Path, data: Path, langs=None, themes=("light", "dark")) -> list:
             ui.progress, ui.step, ui.last_log = 0.42, "recomp", "=== [6/7] Recompiling game code to C ==="
             ui.tp_text = t("texpack.done", made=1234, total=2345)
             screens = [("setup", None), ("loading", None), ("play", None), ("texpack", "confirm"), ("texpack", "working"), ("texpack", "done")]
+            ui.reports = [("crash", Path.home() / ".local/share/emotionalsense-metro/crashes/crash-2026-12-13-120000.txt", "")]
+            screens += [("crash", "crash"), ("crash", "renderer")]
             screens += [("options", i) for i in range(len(OPTION_TABS))]
             for name, sub in screens:
                 ui.screen, ui.prev_img = name, None
                 ui.game_ready = lambda n=name: n == "play"      # the PLAY shot shows the Play row
                 if name == "texpack":
                     ui.tp_state, ui.progress = sub, 0.42
-                if name == "options":
+                if name == "crash":
+                    ui.reports = [(sub, ui.reports[0][1], "software-fallback")]
+                    ui.sel["crash"], tag = 1, "-" + sub
+                elif name == "options":
                     ui.tab, ui.sel["options"] = sub, 0
                     tag = "-" + OPTION_TABS[sub][0]
                 else:

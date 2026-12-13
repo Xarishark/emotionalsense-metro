@@ -40,6 +40,9 @@ class Host:
     def quit(self):
         self.calls.append(("quit",))
 
+    def copy_text(self, text):
+        self.calls.append(("copy", text))
+
 
 def ui_in(td, **cfg):
     d = Path(td)
@@ -336,6 +339,47 @@ class TestFlow(unittest.TestCase):
             self.assertTrue(ui.message)
 
 
+class TestCrashScreen(unittest.TestCase):
+    def test_reports_flow(self):
+        with tempfile.TemporaryDirectory() as td:
+            ed = Path(td) / "editions" / "bs_kr"
+            (ed / "crashes").mkdir(parents=True)
+            (ed / "logs").mkdir()
+            rep = ed / "crashes" / "crash-2026-12-13-120000.txt"
+            rep.write_text(f"EmotionalSense-Metro crash report\nkind: crash\nedition: bs_kr\nversion: 0.1.0\nos: {Path.home()}\n\n[guest]\n")
+            (ed / "logs" / "renderer.log").write_text("x\nedition: bs_kr (ULKS46189)\nresult: software-fallback\n")
+            ui, host = ui_in(td), Host()
+            ui.end_of_run(ed, 139, set(), 0.0)
+            self.assertEqual((ui.screen, [r[0] for r in ui.reports]), ("crash", ["crash", "renderer"]))
+            for lang in metro_i18n.LANGS:
+                metro_i18n.set_language(lang)
+                ui.compose()
+            metro_i18n.set_language("en")
+            ui.key("down", host); ui.key("ok", host)                    # copy: the home folder is scrubbed
+            self.assertEqual(host.calls[-1][0], "copy")
+            self.assertNotIn(str(Path.home()), host.calls[-1][1])
+            with mock.patch("webbrowser.open") as wo:
+                ui.key("down", host); ui.key("ok", host)
+            self.assertIn("emotionalsense-metro/issues/new?template=crash.yml", wo.call_args[0][0])
+            ui.key("back", host)                                         # the next one: Vulkan
+            self.assertEqual((ui.screen, ui.reports[0][0]), ("crash", "renderer"))
+            ui.key("back", host)
+            self.assertEqual(ui.screen, "play")
+
+    def test_a_freeze_of_a_game_that_ended_normally_and_old_reports_are_no_dialog(self):
+        with tempfile.TemporaryDirectory() as td:
+            (Path(td) / "crashes").mkdir()
+            rep = Path(td) / "crashes" / "crash-a.txt"
+            rep.write_text("kind: hang\n")
+            ui = ui_in(td)
+            ui.end_of_run(Path(td), 0, set(), 0.0)
+            self.assertEqual(ui.reports, [])
+            ui.end_of_run(Path(td), 1, {rep}, 0.0)                       # it existed before the run
+            self.assertEqual(ui.reports, [])
+            ui.end_of_run(Path(td), 1, set(), 0.0)
+            self.assertEqual(len(ui.reports), 1)
+
+
 OPTION_TABS_N = range(len(metro_gui.OPTION_TABS))
 
 
@@ -343,7 +387,7 @@ class TestScreens(unittest.TestCase):
     def test_every_screen_in_every_theme_and_language(self):
         with tempfile.TemporaryDirectory() as td, tempfile.TemporaryDirectory() as out:
             files = metro_gui.shots(Path(out), Path(td), langs=metro_i18n.LANGS)
-            self.assertEqual(len(files), len(metro_i18n.LANGS) * 2 * (6 + len(metro_gui.OPTION_TABS)))
+            self.assertEqual(len(files), len(metro_i18n.LANGS) * 2 * (8 + len(metro_gui.OPTION_TABS)))
             from PIL import Image
             for f in files[:: 7]:
                 with Image.open(f) as im:

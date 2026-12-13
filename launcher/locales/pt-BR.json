@@ -127,5 +127,14 @@
  "texpack.done": "Pronto: {made} texturas feitas, {total} no pacote.",
  "texpack.cancelled": "Cancelado. As etapas concluídas ficam; rode de novo para retomar.",
  "texpack.failed": "O pacote de texturas falhou: {error}",
- "texpack.no_game": "Prepare o jogo a partir do disco primeiro."
+ "texpack.no_game": "Prepare o jogo a partir do disco primeiro.",
+ "crash.title": "O jogo fechou inesperadamente",
+ "crash.body": "O EmotionalSense-Metro gravou um relatório do que aconteceu:\n{file}\nem {folder}\n\nVocê pode ajudar abrindo uma issue no GitHub. Nada é enviado automaticamente: leia o relatório e anexe você mesmo. O repositório ainda é privado: até ele abrir, envie o relatório copiado ao autor por outro meio.",
+ "renderer.title": "O Vulkan não iniciou",
+ "renderer.body": "O Vulkan não iniciou, então o jogo rodou no modo software: mais lento, sem o upscale, e a música pode sair do tempo das notas.\nUm relatório de cada passo da inicialização foi gravado:\n{file}\nem {folder}\n\nVocê pode ajudar abrindo uma issue no GitHub. Nada é enviado automaticamente: leia o relatório e anexe você mesmo. O repositório ainda é privado: até ele abrir, envie o relatório copiado ao autor por outro meio.",
+ "crash.open_folder": "Abrir pasta",
+ "crash.copy": "Copiar relatório",
+ "crash.issue": "Abrir issue no GitHub",
+ "crash.close": "Fechar",
+ "crash.copied": "Relatório copiado."
 }

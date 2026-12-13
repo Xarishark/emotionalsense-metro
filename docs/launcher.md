@@ -165,3 +165,5 @@ METRO_CHECK_DATA=/caminho/para/launcher_data scripts/check_scripts.sh
 # Rota rápida isolada
 METRO_CHECK_DATA=/caminho/para/launcher_data scripts/check_scripts.sh boot_title
 ```
+
+Crash and Vulkan reports after a run: [diagnostics.md](diagnostics.md).
