@@ -16,6 +16,7 @@
 #include "edition.h"
 #include "linkcharts.h"
 #include "av_offset.h"
+#include "bsplay.h"
 #include "buttons.h"
 #include "texfix.h"
 #include "crash.h"
@@ -336,6 +337,15 @@ static int parse_button_style(const char *v, const char *opt_name, int *out) {
     return 0;
 }
 
+/* Black Square play options: "original" (0) or the one alternative (1). */
+static int parse_alt(const char *v, const char *opt_name, const char *alt, int *out) {
+    if (!v || !*v) return 0;
+    if (!strcmp(v, "original")) { *out = 0; return 1; }
+    if (!strcmp(v, alt))        { *out = 1; return 1; }
+    psp_log("emotionalsense-metro: ignoring invalid %s value '%s' (expected original|%s)\n", opt_name, v, alt);
+    return 0;
+}
+
 static int parse_confirm_mode(const char *v, const char *opt_name, int *out) {
     if (!v || !*v) return 0;
     if (!strcmp(v, "original")) { *out = 0; return 1; }
@@ -397,6 +407,9 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     const char *unlock_arg = getenv("EMOTIONALSENSE_METRO_UNLOCK_ALL");
     const char *buttons_arg = getenv("EMOTIONALSENSE_METRO_BUTTONS");
     const char *confirm_arg = getenv("EMOTIONALSENSE_METRO_CONFIRM");
+    const char *analog_arg = getenv("EMOTIONALSENSE_METRO_ANALOG_INTRO");
+    const char *keymatch_arg = getenv("EMOTIONALSENSE_METRO_KEY_MATCH");
+    const char *green_arg = getenv("EMOTIONALSENSE_METRO_GREEN_NOTES");
     const char *hfps_arg = getenv("EMOTIONALSENSE_METRO_HIGH_FPS");
     const char *tex_pack_arg = getenv("EMOTIONALSENSE_METRO_TEX_PACK");
     const char *tex_dump_arg = getenv("EMOTIONALSENSE_METRO_TEX_DUMP");
@@ -433,6 +446,9 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
         else if (!strcmp(argv[i], "--unlock-all") && i + 1 < argc)     unlock_arg = argv[++i];
         else if (!strcmp(argv[i], "--buttons") && i + 1 < argc)        buttons_arg = argv[++i];
         else if (!strcmp(argv[i], "--confirm") && i + 1 < argc)        confirm_arg = argv[++i];
+        else if (!strcmp(argv[i], "--analog-intro") && i + 1 < argc)   analog_arg = argv[++i];
+        else if (!strcmp(argv[i], "--key-match") && i + 1 < argc)      keymatch_arg = argv[++i];
+        else if (!strcmp(argv[i], "--green-notes") && i + 1 < argc)    green_arg = argv[++i];
         else if (!strcmp(argv[i], "--high-fps") && i + 1 < argc)       hfps_arg = argv[++i];
         else if (!strcmp(argv[i], "--tex-pack") && i + 1 < argc)       tex_pack_arg = argv[++i];
         else if (!strcmp(argv[i], "--tex-dump") && i + 1 < argc)       tex_dump_arg = argv[++i];
@@ -452,6 +468,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
                    "[--fullscreen 1|0|auto] [--speed original|respect] [--fever original|respect] "
                    "[--score original|respect] [--unlock-all on|off] "
                    "[--buttons auto|playstation|xbox|steamdeck|nintendo|keyboard] [--confirm original|cross] "
+                   "[--analog-intro original|skip] [--key-match original|strict] [--green-notes original|normal] (Black Square) "
                    "[--high-fps auto|off|on|75|90|120|144|...] "
                    "[--tex-pack off|on|dir] [--tex-dump dir] [--tex-filter off|lanczos] [--compress-textures <dir>] "
                    "[--audio-buf auto|low|normal|high|ms] [--audio-offset -200..200] [--verbose] [--version]\n",
@@ -488,12 +505,16 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
         metro_unlock_all = 1;
         metro_buttons_style = METRO_BTN_AUTO;
         metro_confirm_cross = 0;
+        metro_bs_analog_skip = metro_bs_key_strict = metro_bs_green_normal = 0;
         if (es_json_get(data, "speed", jval, (int)sizeof jval)) parse_mode_respect(jval, "launcher.json:speed", &metro_speed_respect);
         if (es_json_get(data, "fever", jval, (int)sizeof jval)) parse_mode_respect(jval, "launcher.json:fever", &metro_fever_respect);
         if (es_json_get(data, "score", jval, (int)sizeof jval)) parse_mode_respect(jval, "launcher.json:score", &metro_score_respect);
         if (es_json_get(data, "unlock_all", jval, (int)sizeof jval)) parse_on_off(jval, "launcher.json:unlock_all", &metro_unlock_all);
         if (es_json_get(data, "buttons", jval, (int)sizeof jval)) parse_button_style(jval, "launcher.json:buttons", &metro_buttons_style);
         if (es_json_get(data, "confirm", jval, (int)sizeof jval)) parse_confirm_mode(jval, "launcher.json:confirm", &metro_confirm_cross);
+        if (es_json_get(data, "analog_intro", jval, (int)sizeof jval)) parse_alt(jval, "launcher.json:analog_intro", "skip", &metro_bs_analog_skip);
+        if (es_json_get(data, "key_match", jval, (int)sizeof jval)) parse_alt(jval, "launcher.json:key_match", "strict", &metro_bs_key_strict);
+        if (es_json_get(data, "green_notes", jval, (int)sizeof jval)) parse_alt(jval, "launcher.json:green_notes", "normal", &metro_bs_green_normal);
         if (es_json_get(data, "high_fps", jval, (int)sizeof jval) && !metro_hfps_parse(jval, &hfps_mode, &hfps_rate)) {
             psp_log("emotionalsense-metro: ignoring invalid launcher.json:high_fps value '%s'\n", jval);
         } else if (jval[0]) snprintf(hfps_str, sizeof hfps_str, "%s", jval);
@@ -510,6 +531,9 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
         parse_on_off(unlock_arg, "--unlock-all", &metro_unlock_all);
         parse_button_style(buttons_arg, "--buttons", &metro_buttons_style);
         parse_confirm_mode(confirm_arg, "--confirm", &metro_confirm_cross);
+        parse_alt(analog_arg, "--analog-intro", "skip", &metro_bs_analog_skip);
+        parse_alt(keymatch_arg, "--key-match", "strict", &metro_bs_key_strict);
+        parse_alt(green_arg, "--green-notes", "normal", &metro_bs_green_normal);
         if (hfps_arg && *hfps_arg && !metro_hfps_parse(hfps_arg, &hfps_mode, &hfps_rate)) {
             psp_log("emotionalsense-metro: ignoring invalid --high-fps value '%s'\n", hfps_arg);
         } else if (hfps_arg && *hfps_arg) snprintf(hfps_str, sizeof hfps_str, "%s", hfps_arg);
@@ -677,7 +701,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     }
 
     psp_out("render: %s, internal scale %d\n", psp_render_current()->name, psp_render_scale);
-    psp_out("options: speed=%s fever=%s score=%s unlock_all=%s buttons=%s confirm=%s high_fps=%s tex_pack=%s tex_filter=%s audio_buf=%s audio_offset=%d\n",
+    psp_out("options: speed=%s fever=%s score=%s unlock_all=%s buttons=%s confirm=%s high_fps=%s tex_pack=%s tex_filter=%s audio_buf=%s audio_offset=%d analog_intro=%s key_match=%s green_notes=%s\n",
             metro_speed_respect ? "respect" : "original",
             metro_fever_respect ? "respect" : "original",
             metro_score_respect ? "respect" : "original",
@@ -687,7 +711,9 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
             psp_render_high_fps > 0 ? "on" : "off",
             (!strcmp(tex_pack_val, "off") || !strcmp(tex_pack_val, "0")) ? "off" : tex_pack_val,
             psp_render_tex_upscale ? "lanczos" : "off",
-            audio_buf_val, metro_audio_offset_ms);
+            audio_buf_val, metro_audio_offset_ms,
+            metro_bs_analog_skip ? "skip" : "original", metro_bs_key_strict ? "strict" : "original",
+            metro_bs_green_normal ? "normal" : "original");
     psp_out("module: 0x%08X..0x%08X, entry 0x%08X, gp 0x%08X, %d ctors\n",
             m.base, m.mem_end, m.entry, m.gp, m.nctors);
 
@@ -703,6 +729,9 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     metro_dialog_seed("unlock_all", metro_unlock_all ? "on" : "off");
     metro_dialog_seed("buttons", metro_buttons_style_name(metro_buttons_style));
     metro_dialog_seed("confirm", metro_confirm_cross ? "cross" : "original");
+    metro_dialog_seed("analog_intro", metro_bs_analog_skip ? "skip" : "original");
+    metro_dialog_seed("key_match", metro_bs_key_strict ? "strict" : "original");
+    metro_dialog_seed("green_notes", metro_bs_green_normal ? "normal" : "original");
     metro_dialog_seed("high_fps", hfps_str);
     metro_dialog_seed("tex_pack", (!strcmp(tex_pack_val, "off") || !strcmp(tex_pack_val, "0")) ? "off" : "on");
     metro_dialog_seed("tex_filter", psp_render_tex_upscale ? "lanczos" : "off");

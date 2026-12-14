@@ -23,6 +23,7 @@ int metro_switch_request(void) { return g_switch_req; }
 #include "buttons.h"
 #include "edition.h"
 #include "fever.h"
+#include "bsplay.h"
 #include "mfont.h"
 #include "opt_json.h"
 #include "overlay.h"
@@ -55,7 +56,7 @@ int metro_switch_request(void) { return g_switch_req; }
 
 /* ---- the options: only what the recomp has and can change with the game open (or by restarting it) ---- */
 enum { LIVE_NO, LIVE_YES };
-typedef struct { const char *key, *label; int tab, live, n; const char *val[8], *str[8]; } opt_def;
+typedef struct { const char *key, *label; int tab, live, n; const char *val[8], *str[8]; int bs; } opt_def;   /* bs: only where METRO_HAS_BSPLAY */
 static const char *const k_tabs[] = { "Game", "Controls", "Video and audio" };
 #define NTABS 3
 static const opt_def k_opt[] = {
@@ -63,6 +64,9 @@ static const opt_def k_opt[] = {
     { "fever", "Auto fever", 0, LIVE_YES, 2, { "original", "respect" }, { "Original", "Respect" } },
     { "score", "Score (1,000,000 points)", 0, LIVE_YES, 2, { "original", "respect" }, { "Original", "Respect" } },
     { "unlock_all", "Unlock everything", 0, LIVE_NO, 2, { "on", "off" }, { "On", "Off" } },
+    { "analog_intro", "Analog opening", 0, LIVE_YES, 2, { "original", "skip" }, { "Original", "Skip" }, 1 },
+    { "key_match", "Wrong key on a note", 0, LIVE_YES, 2, { "original", "strict" }, { "Counts (original)", "Strict (BREAK)" }, 1 },
+    { "green_notes", "Green notes", 0, LIVE_YES, 2, { "original", "normal" }, { "Original", "Normal" }, 1 },
     { "buttons", "Button symbols", 1, LIVE_NO, 6, { "auto", "playstation", "xbox", "steamdeck", "nintendo", "keyboard" },
       { "Auto", "PlayStation", "Xbox", "Steam Deck", "Nintendo", "Keyboard" } },
     { "confirm", "Confirm button", 1, LIVE_NO, 2, { "original", "cross" }, { "Circle (original)", "Cross" } },
@@ -103,7 +107,7 @@ void metro_dialog_seed(const char *key, const char *val) {
 
 static void select_tab(int t) {
     g_tab = t; g_row = 0; g_top = 0; g_nvis = 0;
-    for (int o = 0; o < NOPT; o++) if (k_opt[o].tab == t) g_vis[g_nvis++] = o;
+    for (int o = 0; o < NOPT; o++) if (k_opt[o].tab == t && (!k_opt[o].bs || METRO_HAS_BSPLAY)) g_vis[g_nvis++] = o;
 }
 
 static int rows_total(void) { return g_nvis + 2 * g_launcher_row; }
@@ -133,6 +137,9 @@ static void opt_set(int o, int i) {
     if (!strcmp(d->key, "speed")) metro_speed_respect = i;
     else if (!strcmp(d->key, "fever")) metro_fever_respect = i;
     else if (!strcmp(d->key, "score")) metro_score_respect = i;
+    else if (!strcmp(d->key, "analog_intro")) metro_bs_analog_skip = i;
+    else if (!strcmp(d->key, "key_match")) metro_bs_key_strict = i;
+    else if (!strcmp(d->key, "green_notes")) metro_bs_green_normal = i;
     psp_log("options: %s = %s (%s, %s)\n", d->key, d->val[i], d->live ? "live" : "after a restart", w == 0 ? "saved" : "not saved");
 }
 
