@@ -1,6 +1,6 @@
 {
  "_note": "Strings of the launcher. One file per language with the same keys (launcher/tests/test_i18n.py).",
- "app.title": "EmotionalSense-Metro launcher",
+ "app.title": "EmotionalSense-Metro",
  "nav.back": "Back",
  "nav.ok": "OK",
  "nav.move": "Move",
