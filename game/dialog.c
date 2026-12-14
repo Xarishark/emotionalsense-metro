@@ -318,7 +318,22 @@ static void ring_rrect(uint32_t *px, int w, int h, float cx, float cy, float hx,
 static float scale_of(int w) { const float s = (float)w / 480.0f; return s < 1.0f ? 1.0f : s; }
 
 /* the panel: grey inside, the gold border, anti-aliased; (cx, cy) its centre, hx / hy half sizes */
+/* METRO_DIALOG_BS (the BS): the game's own box -- black, a #FF0033 frame, white text, the answer on a #FF0033 bar in black.
+ * Otherwise the CE's: grey panel with a gold frame, dark text, white on a #990000 bar. */
+#ifndef METRO_DIALOG_BS
+#define METRO_DIALOG_BS 0
+#endif
+#define DLG_INK     (METRO_DIALOG_BS ? 0xFFFFFFu : 0x202020u)   /* text off the bar */
+#define DLG_ON      (METRO_DIALOG_BS ? 0x000000u : 0xFFFFFFu)   /* text on the bar */
+#define DLG_ACCENT  (METRO_DIALOG_BS ? 0xFF0033u : 0x990000u)   /* bar, tab pill, notes */
+#define DLG_DIM     (METRO_DIALOG_BS ? 0x909090u : 0x606060u)   /* the other tabs */
+
 static void draw_panel(uint32_t *px, int w, int h, float cx, float cy, float hx, float hy, float S) {
+    if (METRO_DIALOG_BS) {
+        fill_rrect(px, w, h, cx, cy, hx, hy, 0.0f, 0xFF0033, 1.0f);
+        fill_rrect(px, w, h, cx, cy, hx - 2.0f * S, hy - 2.0f * S, 0.0f, 0x000000, 1.0f);
+        return;
+    }
     const float rr = 6.0f * S, bw = 1.5f * S;
     for (int y = (int)(cy - hy) - 2; y < (int)(cy + hy) + 2; y++)
         for (int x = (int)(cx - hx) - 2; x < (int)(cx + hx) + 2; x++) {
@@ -354,7 +369,7 @@ static void draw_bar(uint32_t *px, int w, int h, float cx, float cy, float bw, f
             float a = 1.0f;
             if (u < f) a = u / f;
             if (v < f && v / f < a) a = v / f;
-            put(px, w, x, y, 153.0f, 0.0f, 0.0f, a);
+            put(px, w, x, y, (float)(DLG_ACCENT >> 16 & 255), (float)(DLG_ACCENT >> 8 & 255), (float)(DLG_ACCENT & 255), a);
         }
 }
 
@@ -371,12 +386,12 @@ static void draw_tri(uint32_t *px, int w, int h, float cx, float cy, float r, in
 static void draw_yesno(uint32_t *px, int w, int h) {
     const float S = scale_of(w), cx = (float)w * 0.5f, cy = (float)h * 0.5f, top = cy - 70.5f * S;
     draw_panel(px, w, h, cx, cy, 224.5f * S, 70.5f * S, S);
-    text_c(px, w, h, g_restart ? "Restart the game?" : "Quit the game?", 0, 12.0f, S, cx, top + 48.0f * S, 0x202020, 1.0f);
+    text_c(px, w, h, g_restart ? "Restart the game?" : "Quit the game?", METRO_DIALOG_BS, 12.0f, S, cx, top + 48.0f * S, DLG_INK, 1.0f);
     const int sel = atomic_load(&g_sel);
     for (int k = 0; k < 2; k++) {
         const float bx = cx + (k == 0 ? -49.0f : 49.0f) * S, by = top + 111.5f * S;
         if (sel == k) draw_bar(px, w, h, bx, by, 97.0f * S, 25.0f * S, S, 23.0f);
-        text_c(px, w, h, k == 0 ? "YES" : "NO", 1, 18.0f, S, bx, by, sel == k ? 0xFFFFFF : 0x101010, 1.0f);
+        text_c(px, w, h, k == 0 ? "YES" : "NO", 1, 18.0f, S, bx, by, sel == k ? DLG_ON : (METRO_DIALOG_BS ? DLG_INK : 0x101010u), 1.0f);
     }
 }
 
@@ -388,8 +403,8 @@ static void draw_options(uint32_t *px, int w, int h) {
     const float tcy = top + 17.0f * S, cw = (pw - 56.0f * S) / (float)NTABS;
     for (int i = 0; i < NTABS; i++) {
         const float tx = left + 28.0f * S + ((float)i + 0.5f) * cw;
-        if (i == g_tab) fill_rrect(px, w, h, tx, tcy, cw * 0.5f - 2.0f * S, 7.5f * S, 5.0f * S, 0x990000, 1.0f);
-        text_c(px, w, h, k_tabs[i], 1, 10.0f, S, tx, tcy, i == g_tab ? 0xFFFFFF : 0x606060, 1.0f);
+        if (i == g_tab) fill_rrect(px, w, h, tx, tcy, cw * 0.5f - 2.0f * S, 7.5f * S, 5.0f * S, DLG_ACCENT, 1.0f);
+        text_c(px, w, h, k_tabs[i], 1, 10.0f, S, tx, tcy, i == g_tab ? DLG_ON : DLG_DIM, 1.0f);
     }
     for (int k = 0; k < 2; k++) {
         const float lx = k ? left + pw - 15.0f * S : left + 15.0f * S;
@@ -402,7 +417,7 @@ static void draw_options(uint32_t *px, int w, int h) {
         const int vi = g_top + r, on = vi == g_row;
         const float ry = row0 + ((float)r + 0.5f) * rh;
         if (on) draw_bar(px, w, h, left + pw * 0.5f, ry, pw - 20.0f * S, rh - 2.0f * S, S, 6.0f);
-        const unsigned col = on ? 0xFFFFFF : 0x202020;
+        const unsigned col = on ? DLG_ON : DLG_INK;
         if (vi >= g_nvis) {                         /* the launcher rows */
             text_at(px, w, h, vi == g_nvis ? "Restart the game" : "Open the launcher", 0, 11.0f, S, left + 18.0f * S, ry + 0.357f * 11.0f * S, col, 1.0f);
             continue;
@@ -411,8 +426,8 @@ static void draw_options(uint32_t *px, int w, int h) {
         text_at(px, w, h, d->label, 0, 11.0f, S, left + 18.0f * S, ry + 0.357f * 11.0f * S, col, 1.0f);
         text_c(px, w, h, d->str[g_val[g_vis[vi]]], 0, 11.0f, S, colv + 55.0f * S, ry, col, 1.0f);
         if (on) {
-            draw_tri(px, w, h, colv - 4.0f * S, ry, 5.0f * S, -1, 0xFFFFFF);
-            draw_tri(px, w, h, colv + 114.0f * S, ry, 5.0f * S, 1, 0xFFFFFF);
+            draw_tri(px, w, h, colv - 4.0f * S, ry, 5.0f * S, -1, DLG_ON);
+            draw_tri(px, w, h, colv + 114.0f * S, ry, 5.0f * S, 1, DLG_ON);
         }
     }
     if (nrows > OPT_ROWS) {                         /* a scroll hint at the right edge */
@@ -422,7 +437,7 @@ static void draw_options(uint32_t *px, int w, int h) {
     const char *note = NULL;
     if (g_launcher_row && g_row == g_nvis) note = "The game closes and the launcher opens it again.";
     else if (g_row < g_nvis && !k_opt[g_vis[g_row]].live) note = "Takes effect after restarting the game.";
-    if (note) text_c(px, w, h, note, 0, 9.0f, S, cx, top + ph - 15.0f * S, 0x990000, 1.0f);
+    if (note) text_c(px, w, h, note, 0, 9.0f, S, cx, top + ph - 15.0f * S, DLG_ACCENT, 1.0f);
 }
 
 /* ---- the title: version and "Press [SELECT] for options" -------------------------------------------------------------- */

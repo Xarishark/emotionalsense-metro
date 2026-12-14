@@ -204,6 +204,7 @@
 /* Title extras (game/dialog.c): the BS title is dark, so the version and "Press [SELECT] for options" go white in the top left
  * corner, as in the Portable 3 (user request, 2026-12-13). */
 #define METRO_TITLE_TEXT_TOPLEFT   1
+#define METRO_DIALOG_BS            1   /* host dialogs in the game's own box style (black, #FF0033) */
 
 /* ---- Black Square play options (Round 42; game/bsplay.c, docs/bs-play-options.md) ----
  * Notes are 36-byte events (u8 kind at +4, 1 = note; u8 lane code at +5; u16 type at +15). Lane codes 3..11 are the playable columns
