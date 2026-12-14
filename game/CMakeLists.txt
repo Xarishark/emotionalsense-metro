@@ -36,6 +36,7 @@ endif()
 set(_game_srcs
     host.c
     linkcharts.c
+    sosfull.c
     linktpk.c
     crash.c
     opt_json.c

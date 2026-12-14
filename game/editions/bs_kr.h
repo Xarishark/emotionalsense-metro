@@ -236,3 +236,7 @@
 #define METRO_FN_EVENT_NEXT        00075764     /* (chart, 1, buffer, iterator): the next note of the lane, 0 at the end */
 #define METRO_FN_BGM_VOLUME        00010EAC
 #define METRO_RA_START_MUTE        0x00057714u  /* the call that mutes the BGM object when a song starts */
+
+/* ---- Son of Sun (full version) in the Arcade (Round 43; docs/son-of-sun-full.md) ----
+ * The 16 bytes of the AES key the EBOOT keeps for its .tpa/.tpk containers (the CE's METRO_LINK_KEY_ADDR 0x0012D3CC): read from the loaded module. */
+#define METRO_SOS_KEY_ADDR         0x00139108u
