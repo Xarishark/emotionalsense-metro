@@ -19,6 +19,7 @@
 #define METRO_HAS_HFPS_MOTION      1
 #define METRO_HAS_BUTTONS          1
 #define METRO_HAS_TEXQUEUE         1
+#define METRO_HAS_BSPLAY           1
 
 #define METRO_NATIVE_CONFIRM_CROSS 0
 
@@ -203,3 +204,27 @@
 /* Title extras (game/dialog.c): the BS title is dark, so the version and "Press [SELECT] for options" go white in the top left
  * corner, as in the Portable 3 (user request, 2026-12-13). */
 #define METRO_TITLE_TEXT_TOPLEFT   1
+
+/* ---- Black Square play options (Round 42; game/bsplay.c, docs/bs-play-options.md) ----
+ * Notes are 36-byte events (u8 kind at +4, 1 = note; u8 lane code at +5; u16 type at +15). Lane codes 3..11 are the playable columns
+ * (judge lane index 0..8), 12 a hidden note, 13 the analog lane (judged by the stick), 14 and up sounds only. Analog types: 1..4 one
+ * direction, 5 any, 10 "green": the opening note, which unmutes the music when hit (every chart measured has exactly one, at tick 768). */
+#define METRO_LANE_HIDDEN          12u          /* lanes from here on are not matched by key */
+#define METRO_LANE_ANALOG          13u
+#define METRO_EVENT_TYPE_GREEN     10u
+#define METRO_EVENT_TYPE_ANALOG    5u           /* the ordinary analog note, any direction */
+#define METRO_MUTE_ATTENUATION     (-5000)      /* Judge+412 / ScorePlayer+9596 at the start; 0 = full volume */
+#define METRO_JUDGE_OFF_VOLUME     412u         /* the Judge here is the object 0x00067ABC takes in a0 (not MainGame + 0x343F8) */
+#define METRO_JUDGE_OFF_SP         160u
+#define METRO_JUDGE_OFF_BGM        228u
+#define METRO_SP_OFF_VOLUME        9596u
+#define METRO_LANE_SLOTS           9u
+#define METRO_INPUT_OFF_PRESSED    2u           /* u16 of the frame's input state (s0 of the Judge's per-note step 0x00066E8C): buttons newly pressed, bit = lane index */
+#define METRO_FN_SP_TICK           00077420     /* ScorePlayer tick getter (a0 = ScorePlayer): the hook of the strict key, see bsplay.c */
+#define METRO_RA_NOTE_STEP         0x00066ED8u  /* its return site in the Judge's per-note step 0x00066E8C (BS-JP 0x0005C924 is its holds half) */
+#define METRO_FN_JUDGE_RESET       00067ABC
+#define METRO_FN_SP_INIT_VOLUME    00077918
+#define METRO_FN_SP_RESET          00077968     /* ScorePlayer reset: clears +9576 and sets the volume */
+#define METRO_FN_EVENT_FETCH       00075580     /* (chart, lane, which, ..., t1 = buffer for the 36-byte note, t2 = iterator) */
+#define METRO_FN_EVENT_NEXT        00075764     /* (chart, 1, buffer, iterator): the next note of the lane, 0 at the end */
+#define METRO_CALL_BGM_VOLUME      00010EAC     /* (object, attenuation): applies it to the BGM */

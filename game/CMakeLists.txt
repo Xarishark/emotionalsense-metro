@@ -45,6 +45,7 @@ set(_game_srcs
     fever.c
     score.c
     av_offset.c
+    bsplay.c
     tribute.c
     texqueue.c
     mfont.c
