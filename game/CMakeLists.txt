@@ -35,6 +35,8 @@ endif()
 
 set(_game_srcs
     host.c
+    linkcharts.c
+    linktpk.c
     crash.c
     opt_json.c
     hle_djmax.c

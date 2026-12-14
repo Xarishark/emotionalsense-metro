@@ -20,6 +20,10 @@
 #define METRO_HAS_AUDIO_OFFSET     1
 #define METRO_HAS_DIALOG           1
 
+/* Where the EBOOT keeps the 16-byte container key (.rodata, read by the container reader at 0x000E0804): read from the
+ * player's own module at run time to open the Black Square's linkdata (game/linkcharts.c). */
+#define METRO_LINK_KEY_ADDR        0x0012D3CCu
+
 /* Korean release confirms with Circle in menus (0 = circle, 1 = cross). */
 #define METRO_NATIVE_CONFIRM_CROSS 0
 

@@ -14,6 +14,7 @@
  */
 
 #include "edition.h"
+#include "linkcharts.h"
 #include "av_offset.h"
 #include "buttons.h"
 #include "texfix.h"
@@ -610,6 +611,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     psp_io_set_root(io_root);
     if (strcmp(io_root, data)) psp_io_set_disc_root(data);
     psp_recomp_register();
+    metro_link_charts_init(data);
 #ifdef METRO_SCENE_WORD
     psp_set_scene_source_ptr(0, 0, METRO_SCENE_WORD);
 #ifdef METRO_SCENE_MAINGAME

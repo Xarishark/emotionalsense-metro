@@ -64,6 +64,9 @@ if(NOT CMAKE_CROSSCOMPILING)
     target_compile_definitions(test_hfps PRIVATE "METRO_EDITION_HEADER=\"editions/${METRO_EDITION}.h\"")
     add_test(NAME hfps COMMAND test_hfps)
 
+    add_executable(test_linktpk tests/test_linktpk.c game/linktpk.c)
+    add_test(NAME linktpk COMMAND test_linktpk)
+
     add_executable(test_av_offset tests/test_av_offset.c)
     add_test(NAME av_offset COMMAND test_av_offset)
 
