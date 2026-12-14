@@ -136,16 +136,56 @@ uint8_t *lk_tpk_build(const uint8_t hdr[12], const lk_rec *rec, size_t n, lk_cry
     if (!b) return NULL;
     memcpy(b, hdr, 12);
     b[6] = (uint8_t)n; b[7] = (uint8_t)(n >> 8);
-    size_t p = 12, off = 0;
+    size_t p = 12, off = 0, lastp = 12;
     for (size_t i = 0; i < n; i++) {
         size_t cs;
+        lastp = p;
         if (hdr[4] == 1) cs = lk_lzo1x_store(rec[i].data, rec[i].size, b + p + 16);
         else { memcpy(b + p + 16, rec[i].data, rec[i].size); cs = rec[i].size; }
         wr32(b + p, rec[i].hash); wr32(b + p + 4, (uint32_t)cs); wr32(b + p + 8, (uint32_t)off); wr32(b + p + 12, 0);
         p += 16 + cs; off += cs;
     }
+    if (hdr[5] == 1 && hdr[4] == 1 && n && (p - 12) % 16) {   /* the game's own files end on a whole cipher block: the last LZO record gets zero padding after its end marker */
+        size_t pad = 16 - (p - 12) % 16;
+        memset(b + p, 0, pad);
+        wr32(b + lastp + 4, rd32(b + lastp + 4) + (uint32_t)pad);
+        p += pad;
+    }
     wr32(b + 8, (uint32_t)(p - 12));
     if (hdr[5] == 1) crypt(cctx, b + 12, (p - 12) / 16, 0);   /* whole blocks only; a short tail stays in the clear */
     *len = p;
     return b;
+}
+
+size_t lk_text_insert_after(const uint8_t *in, size_t n, const char *after, const char *add, uint8_t *out, int *count) {
+    size_t la = strlen(after), ld = strlen(add), o = 0, p = 0;
+    *count = 0;
+    while (p < n) {
+        const uint8_t *e = memchr(in + p, '\n', n - p);
+        size_t len = e ? (size_t)(e - (in + p)) : n - p;   /* the line without its "\n" */
+        int cr = len && in[p + len - 1] == '\r';
+        size_t body = len - cr, full = len + (e != NULL);
+        memcpy(out + o, in + p, full); o += full;
+        if (body == la && !memcmp(in + p, after, la)) {
+            if (!e) { out[o++] = '\r'; out[o++] = '\n'; }   /* the last line had no end: the new one follows, with none */
+            memcpy(out + o, add, ld); o += ld;
+            if (e) { if (cr) out[o++] = '\r'; out[o++] = '\n'; }
+            (*count)++;
+        }
+        p += full;
+    }
+    return o;
+}
+
+size_t lk_text_drop_line(const uint8_t *in, size_t n, const char *drop, uint8_t *out, int *count) {
+    size_t ld = strlen(drop), o = 0, p = 0;
+    *count = 0;
+    while (p < n) {
+        const uint8_t *e = memchr(in + p, '\n', n - p);
+        size_t len = e ? (size_t)(e - (in + p)) : n - p, body = len - (len && in[p + len - 1] == '\r'), full = len + (e != NULL);
+        if (body == ld && !memcmp(in + p, drop, ld)) (*count)++;
+        else { memcpy(out + o, in + p, full); o += full; }
+        p += full;
+    }
+    return o;
 }

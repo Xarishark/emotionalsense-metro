@@ -42,6 +42,7 @@ int main(void) {
     size_t len;
     uint8_t *img = lk_tpk_build(hdr, r, 2, xor_crypt, NULL, &len);
     assert(img && len > 12 && img[5] == 1 && img[6] == 2);
+    assert((len - 12) % 16 == 0);   /* ends on a whole cipher block, as the game's own files do */
     lk_tpk t;
     assert(lk_tpk_parse(img, len, xor_crypt, NULL, &t) == 0 && t.n == 2);
     assert(t.rec[0].hash == r[0].hash && t.rec[0].size == 5 && !memcmp(t.rec[0].data, "hello", 5));
@@ -50,6 +51,22 @@ int main(void) {
     img = malloc(20); memset(img, 0, 20); img[6] = 5;   /* 5 records claimed, none present */
     assert(lk_tpk_parse(img, 20, xor_crypt, NULL, &t) < 0);
     free(img);
+    /* text helper: a line added after every "22" line, CRLF, LF and no end of line */
+    {
+        uint8_t out[128]; int c;
+        const char *a = "[S1]\r\n1\r\n22\r\n3\r\n\r\n[S3]\r\n22\r\n4\r\n222\r\n22";
+        size_t ol = lk_text_insert_after((const uint8_t *)a, strlen(a), "22", "48", out, &c);
+        assert(c == 3 && ol == strlen(a) + 12);
+        assert(!memcmp(out, "[S1]\r\n1\r\n22\r\n48\r\n3\r\n\r\n[S3]\r\n22\r\n48\r\n4\r\n222\r\n22\r\n48", ol));
+        ol = lk_text_insert_after((const uint8_t *)"a\n22\nb\n", 8, "22", "48", out, &c);
+        assert(c == 1 && !memcmp(out, "a\n22\n48\nb\n", ol) && ol == 11);
+        assert(lk_text_insert_after((const uint8_t *)"x", 1, "22", "48", out, &c) == 1 && c == 0);
+    }
+    {
+        uint8_t out[64]; int c;
+        size_t ol = lk_text_drop_line((const uint8_t *)"1\r\n48\r\n3\r\n480\r\n48", 17, "48", out, &c);
+        assert(c == 2 && ol == 11 && !memcmp(out, "1\r\n3\r\n480\r\n", ol));
+    }
     puts("test_linktpk OK");
     return 0;
 }
