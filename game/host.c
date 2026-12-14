@@ -214,7 +214,7 @@ static void trace_peek_tick(uint64_t vb) {
     if (poke == (const char *)-1) poke = getenv("EMOTIONALSENSE_METRO_POKE");
     unsigned long pa, pv, pb;
     for (const char *q = poke; q && *q; q = strchr(q, ';') ? strchr(q, ';') + 1 : NULL) /* several, separated by ';' */
-        if (sscanf(q, "%lx:%lx:%lu", &pa, &pv, &pb) == 3 && vb == pb && psp_mem_ptr((uint32_t)pa, 4)) psp_write32((uint32_t)pa, (uint32_t)pv);
+        if (sscanf(q, "%lx:%lx:%lu", &pa, &pv, &pb) == 3 && (vb == pb || (vb > pb && strstr(q, ":*") && strstr(q, ":*") < (strchr(q, ';') ? strchr(q, ';') : q + strlen(q)))) && psp_mem_ptr((uint32_t)pa, 4)) psp_write32((uint32_t)pa, (uint32_t)pv);
     /* EMOTIONALSENSE_METRO_MEMDUMP="<hex addr>:<hex len>:<vblank>:<file>": writes that guest range to the file once, at that vblank. */
     static const char *dump = (const char *)-1;
     if (dump == (const char *)-1) dump = getenv("EMOTIONALSENSE_METRO_MEMDUMP");

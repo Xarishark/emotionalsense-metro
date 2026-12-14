@@ -11,4 +11,4 @@
 590:0010:6
 650:2000:6
 # + R44: the analog stick pushed right (script mask 80000) when the opening note arrives (SuperSonic 4B)
-752:80000:6
+740:80000:80
