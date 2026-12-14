@@ -23,7 +23,7 @@ build-ce/shell/emotionalsense-metro-shell \
 ```
 
 Testes: `--seq ce,ce,bs,...` (cada jogo termina `--hold` vblanks depois do título; imprime RSS, threads, fds, `/proc/self/maps` e os
-tempos de cada fase), `--auto-switch N` (N voltas CE → R → BS → L → CE por roteiro de botões).
+tempos de cada fase), `--auto-switch N` (N voltas CE → R → BS → R → CE por roteiro de botões).
 
 ## O que o `psprecomp` ganhou (todo opcional; só `psp_runtime_shutdown()` e `psp_window_adopt()` ligam o caminho novo)
 
@@ -89,8 +89,10 @@ diretórios do guest, `/dev/null` do log e três threads de fatia do FFmpeg no d
   (`dialog.c`, filtro do pad), com prazo no vblank 900 (log `skip:`). Vale nas duas direções. Nenhum START cego num vblank fixo.
   Chega ao título em cerca de 0,77 s; **7 a 9 quadros do vídeo** ainda são convertidos antes do START valer (o filme começa em torno do vblank 1;
   pulsar mais cedo, em 2, subiu para 10-11 quadros e atrasou o título). O CE não tem telas extras antes do título nas medições.
-- Com a troca ligada o título mostra no canto superior direito `[R1] Black Square` (CE) ou `[L1] Clazziquai Edition` (BS); o símbolo segue `--buttons`
-  (L1/R1, LB/RB, L/R); branco com sombra no BS, escuro com halo no CE.
+- Com a troca ligada o título mostra `[R1] Black Square` no canto inferior direito (CE) ou `[R1] Clazziquai Edition` no canto superior direito
+  (BS); o símbolo segue `--buttons` (R1, RB, R); branco com sombra no BS, escuro com halo no CE.
+- **R1 troca nos dois sentidos** (2026-12-14, pedido do usuário; antes L levava ao CE e R ao BS). L fica com o jogo.
+- No título do CE a versão fica no canto inferior esquerdo, acima de "Press [SELECT] for options".
 - `--auto-switch 5` final: troca inteira 821 / 829 / 849 ms (mín/média/máx), desligar 42-62 ms, jogo novo até o título 756-793 ms.
 
 ## Abertura escondida, crash e launcher (rodadas 36/37 continuação e 39)

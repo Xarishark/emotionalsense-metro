@@ -224,15 +224,13 @@ static uint32_t dialog_filter(uint32_t btns) {
         atomic_store(&g_on_title, title);
         title_reads = title ? title_reads + 1 : 0;
         prev_confirm = (btns & PAD_CONFIRM) != 0;
-        if (metro_switch_enabled && title && title_reads >= ARM_FRAMES) {   /* L / R on the title: the other game (the shell loads it) */
+        if (metro_switch_enabled && title && title_reads >= ARM_FRAMES) {   /* R on the title: the other game, both ways (the shell loads it) */
             static int prev_sw;
-            const int lr = (int)(btns & (PAD_LT | PAD_RT)), nlr = lr & ~prev_sw;
-            const int self_ce = !strncmp(METRO_EDITION_KEY, "ce", 2);
-            prev_sw = lr;
-            if ((nlr & PAD_LT) && !self_ce) g_switch_req = METRO_SWITCH_CE;
-            if ((nlr & PAD_RT) && self_ce) g_switch_req = METRO_SWITCH_BS;
+            const int r = (btns & PAD_RT) != 0;
+            if (r && !prev_sw) g_switch_req = !strncmp(METRO_EDITION_KEY, "ce", 2) ? METRO_SWITCH_BS : METRO_SWITCH_CE;
+            prev_sw = r;
             if (g_switch_req) psp_log("switch: %s asked at vblank %llu\n", g_switch_req == METRO_SWITCH_CE ? "ce" : "bs", (unsigned long long)psp_display_vblanks());
-            btns &= ~(uint32_t)(PAD_LT | PAD_RT);
+            btns &= ~(uint32_t)PAD_RT;
         }
         if (title_reads >= ARM_FRAMES && sel && !prev_select) {
             open_options();
@@ -496,23 +494,21 @@ static void draw_title_extras(uint32_t *px, int w, int h) {
     }
     char v[32];
     snprintf(v, sizeof v, "%s", EMOTIONALSENSE_METRO_VERSION);
-    const float vw = mfont_width(v, 0, em * S);
-    const float vx = top ? x0 : (float)w - 6.0f * S - vw, vb = top ? 13.0f * S : base;
+    const float vx = x0, vb = top ? 13.0f * S : base - 11.0f * S;   /* the CE: bottom left, above the SELECT hint */
     for (int pass = 0; pass < 2; pass++) {
         const float o = pass ? 0.0f : S * 0.6f;
         text_at(px, w, h, v, 0, em, S, vx + o, vb + o, pass ? ink : halo, pass ? 1.0f : 0.85f);
     }
 }
 
-/* top right: "[R] Black Square" in the CE, "[L] Clazziquai Edition" in the BS, when the shell can switch; the symbol follows --buttons */
+/* "[R] Black Square" in the CE (bottom right), "[R] Clazziquai Edition" in the BS (top right), when the shell can switch; the symbol follows --buttons */
 static void draw_switch_hint(uint32_t *px, int w, int h) {
     const float S = scale_of(w), em = 9.0f;
     const int top = METRO_TITLE_TEXT_TOPLEFT, self_ce = !strncmp(METRO_EDITION_KEY, "ce", 2), st = metro_buttons_effective_style();
     const unsigned ink = top ? 0xFFFFFF : 0x2A2A2A, halo = top ? 0x000000 : 0xFFFFFF;
     const char *name = self_ce ? "Black Square" : "Clazziquai Edition";
-    const char *lab = self_ce ? (st == METRO_BTN_PLAYSTATION ? "R1" : st == METRO_BTN_XBOX || st == METRO_BTN_STEAMDECK ? "RB" : "R")
-                              : (st == METRO_BTN_PLAYSTATION ? "L1" : st == METRO_BTN_XBOX || st == METRO_BTN_STEAMDECK ? "LB" : "L");
-    const float base = 13.0f * S, gap = 2.5f * S, tw = mfont_width(name, 0, em * S);
+    const char *lab = st == METRO_BTN_PLAYSTATION ? "R1" : st == METRO_BTN_XBOX || st == METRO_BTN_STEAMDECK ? "RB" : "R";
+    const float base = (top ? 13.0f : 265.0f) * S, gap = 2.5f * S, tw = mfont_width(name, 0, em * S);
     const float lw = mfont_width(lab, 1, 5.2f * S), pw = lw + 6.0f * S;
     const float x0 = (float)w - 6.0f * S - tw - gap - pw;
     for (int pass = 0; pass < 2; pass++) {

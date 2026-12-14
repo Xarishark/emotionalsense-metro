@@ -8,7 +8,7 @@
  * Without --seq it plays: START KEY first, and with --switch (needs a --save for every game, each file existing) L on a title goes to the
  * Clazziquai Edition (key ce) and R to the Black Square (key bs), the destination's opening skipped by START pulses until its title shows.
  * --seq runs the games one after the other, each ended --hold vblanks after its title (a test of load/unload cycles).
- * --auto-switch LOOPS is the test of the switch: it presses R (on ce) and L (on bs) by script and counts LOOPS round trips.
+ * --auto-switch LOOPS is the test of the switch: it presses R (the switch button in both games) by script and counts LOOPS round trips.
  * Per run it prints what the process looks like (rss, threads, fds) and how long each phase took. */
 #include "shell_api.h"
 
@@ -184,11 +184,11 @@ int main(int argc, char **argv) {
         if (gi < 0) { fprintf(stderr, "unknown game %s\n", cur); return 2; }
         pump();
 
-        /* what the game is told to press: the user's script, the START that skips the opening of a game reached by a switch, the test's L/R */
+        /* what the game is told to press: the user's script, the START that skips the opening of a game reached by a switch, the test's R */
         char sc[1200] = "";
         if (script) snprintf(sc, sizeof sc, "@%s", script);
         else {
-            if (auto_loops && switches < 2 * auto_loops) snprintf(sc + strlen(sc), sizeof sc - strlen(sc), "%s@3+90:%x:6", *sc ? "," : "0:0:0,", !strcmp(cur, "ce") ? 0x200 : 0x100);
+            if (auto_loops && switches < 2 * auto_loops) snprintf(sc + strlen(sc), sizeof sc - strlen(sc), "%s@3+90:%x:6", *sc ? "," : "0:0:0,", 0x200);
         }
         if (*sc) setenv("EMOTIONALSENSE_METRO_SCRIPT", sc, 1); else if (env_script) setenv("EMOTIONALSENSE_METRO_SCRIPT", env_script, 1); else unsetenv("EMOTIONALSENSE_METRO_SCRIPT");   /* a script the caller (a test through the launcher) set stays */
 
