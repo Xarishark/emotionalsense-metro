@@ -145,7 +145,7 @@ if [ "$#" -gt 0 ]; then
     routes="$*"
 else
     routes="boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart"
-    [ -n "$bs_data" ] && routes="$routes link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_boot_title bs_arcade_2b_play bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_cross"
+    [ -n "$bs_data" ] && routes="$routes link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_boot_title bs_arcade_2b_play bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_cross bs_analog_intro bs_key_match bs_green_notes"
 fi
 
 # Keep the SD.BIN produced by boot_title so subsequent routes test save reload
@@ -541,7 +541,7 @@ for r in $routes; do
             fi
             abs_data="$ce_abs"; game="$ce_game"
             ;;
-        bs_exit_dialog|bs_options_dialog|bs_audio_offset|bs_supersonic|bs_buttons_xbox|bs_buttons_cross)
+        bs_exit_dialog|bs_options_dialog|bs_audio_offset|bs_supersonic|bs_buttons_xbox|bs_buttons_cross|bs_analog_intro|bs_key_match|bs_green_notes)
             [ -n "$bs_data" ] || { echo "error: route $r needs METRO_CHECK_BS_DATA (a prepared bs_kr directory)" >&2; exit 2; }
             ce_abs="$abs_data"; ce_game="$game"; abs_data="$bs_abs"; game="$bs_game"
             sc="$tmp/sc_$r"
@@ -576,6 +576,52 @@ for r in $routes; do
                 diff=$((0x$t0 - 0x$t1))   # SuperSonic, 156 BPM: 0.4992 ticks/ms * 200 ms = 99.8 ticks
                 [ "$diff" -ge 94 ] && [ "$diff" -le 106 ] || { echo "FAIL [bs_audio_offset]: tick $t0 without, $t1 with 200 ms: difference $diff, expected ~100" >&2; exit 1; }
                 echo "PASS [bs_audio_offset]: --audio-offset 200 delays the score by $diff ticks (expected 99.8 at 156 BPM = 200 ms)"
+                ;;
+            bs_analog_intro|bs_green_notes)
+                # R42: ScorePlayer volume (MainGame + 0x2E7B8 + 0x257C) and the BREAK count (+ 0x343F8 + 0x168) of SuperSonic's first seconds, original then
+                # with the option: the original starts muted (-5000) and the unplayed opening note is a BREAK at vblank ~786; with the option the music is not muted
+                # (and for the analog opening the note is gone: no BREAK, the Judge's copy is skipped). The look of the lane is in docs/bs-play-options.md.
+                if [ "$r" = bs_analog_intro ]; then opt=--analog-intro; alt=skip; else opt=--green-notes; alt=normal; fi
+                export EMOTIONALSENSE_METRO_PEEK='*1403D8+2E7B8+257C,*1403D8+343F8+168'
+                run_route ${r}_original 900 "$sc" "" bs_supersonic_select
+                opt_args="$opt $alt"; run_route ${r}_option 900 "$sc" "" bs_supersonic_select; opt_args=""
+                unset EMOTIONALSENSE_METRO_PEEK
+                for n in original option; do
+                    for vb in 810 900; do
+                        l="$tmp/${r}_$n.log"
+                        eval "${n}_vol_$vb=\$(grep '^peek: vb=$vb ' \"\$l\" | grep -o '2E7B8+257C=[0-9A-F]*' | cut -d= -f2)"
+                        eval "${n}_brk_$vb=\$(grep '^peek: vb=$vb ' \"\$l\" | grep -o '343F8+168=[0-9A-F]*' | cut -d= -f2)"
+                    done
+                done
+                [ "$original_vol_810" = FFFFEC78 ] && [ "$original_vol_900" = FFFFEC78 ] || { echo "FAIL [$r]: original not muted (volume $original_vol_810 / $original_vol_900, expected FFFFEC78)" >&2; exit 1; }
+                [ "$original_brk_810" = 00000001 ] || { echo "FAIL [$r]: original: the unplayed opening note should be 1 BREAK, got $original_brk_810" >&2; exit 1; }
+                [ "$option_vol_810" = 00000000 ] && [ "$option_vol_900" = 00000000 ] || { echo "FAIL [$r]: with $opt $alt the music is muted ($option_vol_810 / $option_vol_900)" >&2; exit 1; }
+                if [ "$r" = bs_analog_intro ]; then
+                    [ "$option_brk_900" = 00000000 ] || { echo "FAIL [$r]: the opening note was still judged (BREAK $option_brk_900)" >&2; exit 1; }
+                    grep -q '^bsplay: opening note skipped' "$tmp/${r}_option.log" || { echo "FAIL [$r]: the opening was not skipped (no log line)" >&2; exit 1; }
+                fi
+                echo "PASS [$r]: original muted (BREAK $original_brk_810), with $opt $alt volume 0 and BREAK $option_brk_900"
+                ;;
+            bs_key_match)
+                # R42: the first 14 taps of SuperSonic are pressed with the neighbouring column's button: the original BS-KR counts every one (100% = counts[12]),
+                # strict gives none (BREAK, as in BS-JP). The route is generated from the running chart (gen_bs_wrongkeys.py, nothing stored).
+                export EMOTIONALSENSE_METRO_MEMDUMP="80036A8:38000:845:$tmp/bs_mg.bin"
+                run_route bs_key_match_dump 850 "$sc" "" bs_supersonic_select
+                unset EMOTIONALSENSE_METRO_MEMDUMP
+                [ -s "$tmp/bs_mg.bin" ] || { echo "FAIL [bs_key_match]: no MainGame dump" >&2; exit 1; }
+                svb=$(sed -n 's/^scene: vb=\([0-9]*\) [0-9]* -> 25 (app 0x080036A8)$/\1/p' "$tmp/bs_key_match_dump.log" | head -n 1)
+                [ -n "$svb" ] || { echo "FAIL [bs_key_match]: the song did not start" >&2; exit 1; }
+                python3 "$routes_dir/gen_bs_wrongkeys.py" "$tmp/bs_mg.bin" "$svb" "$routes_dir/bs_supersonic_select.script" 14 > "$tmp/bs_wrongkeys.script"
+                export EMOTIONALSENSE_METRO_PEEK='*1403D8+343F8+194'
+                run_route bs_key_match_original 1450 "$sc" "" "$tmp/bs_wrongkeys.script"
+                opt_args="--key-match strict"; run_route bs_key_match_strict 1450 "$sc" "" "$tmp/bs_wrongkeys.script"; opt_args=""
+                unset EMOTIONALSENSE_METRO_PEEK
+                for n in original strict; do
+                    eval "hits_$n=\$(grep '^peek: vb=1440 ' \"\$tmp/bs_key_match_$n.log\" | grep -o '343F8+194=[0-9A-F]*' | cut -d= -f2)"
+                done
+                [ "$((0x${hits_original:-0}))" -ge 10 ] || { echo "FAIL [bs_key_match]: original: wrong keys counted $hits_original notes at 100%, expected >= 10" >&2; exit 1; }
+                [ "$((0x${hits_strict:-F}))" -eq 0 ] || { echo "FAIL [bs_key_match]: strict: wrong keys still counted $hits_strict notes" >&2; exit 1; }
+                echo "PASS [bs_key_match]: wrong keys: original counts $((0x$hits_original)) notes, strict counts $((0x$hits_strict)) (BREAK)"
                 ;;
             bs_supersonic)
                 # a whole SuperSonic (4B): the chart is read from the running game and played (gen_bs_hits.py, nothing stored), with Respect speed and score:
@@ -705,7 +751,7 @@ for r in $routes; do
             esac
             ;;
         *)
-            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart bs_boot_title bs_arcade_2b_play bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_cross link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2)" >&2
+            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart bs_boot_title bs_arcade_2b_play bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_cross link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_analog_intro bs_key_match bs_green_notes)" >&2
             exit 2
             ;;
     esac

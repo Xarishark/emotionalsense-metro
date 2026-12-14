@@ -85,6 +85,9 @@ no pre-generated masks.
   | Game | Auto fever (`fever`) | Original, Respect | yes |
   | Game | Score (`score`) | Original, Respect | yes |
   | Game | Unlock everything (`unlock_all`) | On, Off | restart |
+  | Game (Black Square only) | Analog opening (`analog_intro`) | Original, Skip | live |
+  | Game (Black Square only) | Wrong key on a note (`key_match`) | Counts (original), Strict (BREAK) | live |
+  | Game (Black Square only) | Green notes (`green_notes`) | Original, Normal | live |
   | Controls | Button symbols (`buttons`) | PlayStation, Xbox, Nintendo, Keyboard | restart |
   | Controls | Confirm button (`confirm`) | Circle (original), Cross | restart |
   | Video and audio | High frame rate (`high_fps`) | Auto, Off, On, 75, 90, 120, 144, 240 Hz | restart |

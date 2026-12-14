@@ -10,6 +10,8 @@ Três recursos opcionais, independentes, todos com padrão `original` (comportam
 | Pontuação | `original`, `respect` | `--score` | `EMOTIONALSENSE_METRO_SCORE` | `score` |
 | Desbloqueio | `on` (padrão), `off` | `--unlock-all` | `EMOTIONALSENSE_METRO_UNLOCK_ALL` | `unlock_all` |
 
+As três opções só do Black Square (abertura analógica, tecla errada, notas verdes) estão em [bs-play-options.md](bs-play-options.md).
+
 Precedência: CLI > variável de ambiente > `launcher.json` > padrão (`original` para Respect, `on` para Desbloqueio). Valor inválido é ignorado com aviso no log.
 O launcher (CLI `--speed/--fever/--score/--unlock-all`, combos "Speed/Fever/Score" e caixa "Unlock all songs & items" no GTK) repassa os valores ao host.
 
