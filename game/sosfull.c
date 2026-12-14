@@ -3,6 +3,7 @@
 
 #ifndef METRO_SOS_KEY_ADDR
 void metro_sos_full_init(void) {}   /* this edition has no Son of Sun (full version) */
+void metro_sos_full_tick(void) {}
 #else
 
 #include "linktpk.h"
@@ -18,6 +19,7 @@ void metro_sos_full_init(void) {}   /* this edition has no Son of Sun (full vers
 #define DISC_CSV  "disc0:/PSP_GAME/USRDIR/common_script.tpk"
 #define LISTS_PKG "system/portable_newselectmusic.tpk"   /* the Arcade stage lists: "[STAGE1]" ... one song id per line, per mode */
 
+static int g_orig = -1, g_full = -1;   /* song ids, set when the Arcade part is active */
 static struct AVAES *g_aes[2];   /* [0] encrypt, [1] decrypt */
 static vfile g_v[2];
 
@@ -181,9 +183,32 @@ void metro_sos_full_init(void) {
         psp_io_add_virtual(MS_TPA, &vf[1]);
         ms_lists = j2[0].changed;
     }
+    g_orig = orig; g_full = full;
     psp_log("son of sun full: song %d after %d in %d lists, %d disc pictures (memory stick copy: %d lists)\n", full, orig, jobs[0].changed, jobs[1].changed, ms_lists);
     return;
 fail:
     psp_log("son of sun full: off (%s)\n", why);
+}
+
+/* Freestyle: the game builds its list (song ids, 20-byte entries, last one the RANDOM tile; entry count at +1044) from every music row
+ * but the 49th, which it skips on purpose. After each build we copy the original's entry to right below it with the full's id. The
+ * full has a chart in all five modes (4B 5B 6B 4BFX 6BFX) like the original, so no per-mode check is needed. */
+#define FS_LIST 0x001ACE38u
+#define FS_STRIDE 20u
+void metro_sos_full_tick(void) {
+    if (g_full < 0 || psp_read32(METRO_SCENE_WORD) != METRO_SCENE_SELECT_MUSIC) return;
+    uint32_t n = psp_read32(FS_LIST + 1044);
+    if (n < 3 || n > 50 || psp_read32(FS_LIST + 1040) != 0x33u || psp_read32(FS_LIST + (n - 1) * FS_STRIDE) != 0x33u) return;
+    uint32_t at = n;   /* index of the original */
+    for (uint32_t i = 0; i < n; i++) {
+        uint32_t id = psp_read32(FS_LIST + i * FS_STRIDE);
+        if (id == (uint32_t)g_full) return;   /* already there */
+        if (id == (uint32_t)g_orig) at = i;
+    }
+    if (at >= n - 1) return;
+    for (uint32_t i = n; i > at + 1; i--)
+        for (uint32_t w = 0; w < FS_STRIDE; w += 4) psp_write32(FS_LIST + i * FS_STRIDE + w, psp_read32(FS_LIST + (i - 1) * FS_STRIDE + w));
+    psp_write32(FS_LIST + (at + 1) * FS_STRIDE, (uint32_t)g_full);
+    psp_write32(FS_LIST + 1044, n + 1);
 }
 #endif

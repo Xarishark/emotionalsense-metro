@@ -752,6 +752,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
             metro_fever_tick();
             metro_score_tick();
             metro_unlock_tick();
+            metro_sos_full_tick();
             metro_buttons_tick();
             metro_tribute_tick();
             metro_texqueue_tick();

@@ -1,4 +1,4 @@
-# Son of Sun (full version) no Arcade do Black Square (Rodada 43)
+# Son of Sun (full version) no Arcade e no Freestyle do Black Square (Rodada 43)
 
 A versão completa de Son of Sun já está no disco do Black Square (linha da lista de músicas, pacote de charts, áudio e vídeo) e o jogo só a usa numa
 missão do Club Tour. Aqui ela entra nas listas do Arcade, **logo abaixo da Son of Sun original**. Código: `game/sosfull.c` (+ `game/linkvfile.h`,
@@ -26,6 +26,9 @@ Uma `data.tpa` virtual (`psp_io_add_virtual`, como o Link Charts do CE; também 
 - esses pacotes vão ao fim do arquivo virtual e a tabela aponta para eles; o resto do arquivo é lido do disco.
 Os níveis, o título, o áudio e os charts são os do próprio jogo. Um modo em que a full não tem chart (nível 0) não a mostra, como o jogo faz.
 Log (`EMOTIONALSENSE_METRO_LOG=1`): `son of sun full: song 48 after 22 in 9 lists, 3 disc pictures`.
+
+## Freestyle (correção da Rodada 43)
+O Freestyle não lê arquivo de lista: o jogo monta a lista na memória a cada entrada e a cada troca de modo (SELECT: 4B, 5B, 6B, 4BFX, 6BFX), percorrendo as linhas da lista de músicas na ordem do id (passo de 67 bytes, a partir de 0x1AE450, função 0x0001D3A0/0x0001D454) e **pulando de propósito o índice 48 (`beql s1, 0x30`)**, que é a full. O resultado fica em 0x001ACE38: entradas de 20 bytes (o id no primeiro word), contagem em +1044 e, por último, a ficha RANDOM (id 0x33). Sem a lista em arquivo, não há como virtualizá-la; por isso `metro_sos_full_tick()` (a cada vblank, só na cena 12) copia as entradas e põe a full logo abaixo da original, incrementando a contagem ("24/50"). Só mexe se a lista estiver pronta e a original estiver nela: com `unlock_all` desligado, em perfil novo, a original some da lista (a lista só mostra o que está liberado) e a full também, igual a ela. A full tem fase nos cinco modos, como a original, então não há checagem por modo. O vblank entre o jogo montar a lista e o tick pode mostrar um quadro com "1/49" (sem a full). Medido (software, perfil novo, unlock-all): 4B (Lv 10), 5B (Lv 15), 6B (Lv 9), 4BFX (Lv 13), 6BFX (Lv 15), todos com o título "SON OF SUN Full ver~" e a arte do disco da original em 24/50. A rota `bs_sos_full_free` entra no Freestyle 4B, desce 23 vezes até a full e confere o byte da música = 48 ao iniciar.
 
 ## Rota e limites do teste
 `scripts/routes/bs_sos_full.script` (4B FX, Stage I, onde a lista de arquivo mantém a ordem): cinco DOWN na original, um na full, CIRCLE toca. O jogo exibe a linha

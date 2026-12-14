@@ -145,7 +145,7 @@ if [ "$#" -gt 0 ]; then
     routes="$*"
 else
     routes="boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart"
-    [ -n "$bs_data" ] && routes="$routes link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_boot_title bs_arcade_2b_play bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_cross bs_analog_intro bs_key_match bs_green_notes bs_sos_full bs_sos_full_off"
+    [ -n "$bs_data" ] && routes="$routes link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_boot_title bs_arcade_2b_play bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_cross bs_analog_intro bs_key_match bs_green_notes bs_sos_full bs_sos_full_free bs_sos_full_off"
 fi
 
 # Keep the SD.BIN produced by boot_title so subsequent routes test save reload
@@ -541,7 +541,7 @@ for r in $routes; do
             fi
             abs_data="$ce_abs"; game="$ce_game"
             ;;
-        bs_exit_dialog|bs_options_dialog|bs_audio_offset|bs_supersonic|bs_buttons_xbox|bs_buttons_cross|bs_analog_intro|bs_key_match|bs_green_notes|bs_sos_full|bs_sos_full_off)
+        bs_exit_dialog|bs_options_dialog|bs_audio_offset|bs_supersonic|bs_buttons_xbox|bs_buttons_cross|bs_analog_intro|bs_key_match|bs_green_notes|bs_sos_full|bs_sos_full_free|bs_sos_full_off)
             [ -n "$bs_data" ] || { echo "error: route $r needs METRO_CHECK_BS_DATA (a prepared bs_kr directory)" >&2; exit 2; }
             ce_abs="$abs_data"; ce_game="$game"; abs_data="$bs_abs"; game="$bs_game"
             sc="$tmp/sc_$r"
@@ -659,24 +659,26 @@ for r in $routes; do
                 [ -n "$sc_line" ] || { echo "FAIL [bs_supersonic]: no Respect result score" >&2; exit 1; }
                 echo "PASS [bs_supersonic]: whole SuperSonic: tribute fade, held end, text, Result; $sc_line"
                 ;;
-            bs_sos_full|bs_sos_full_off)
+            bs_sos_full|bs_sos_full_free|bs_sos_full_off)
                 # Son of Sun (full version) in the Arcade (R43): 4B FX Stage I, 5 DOWNs reach the original, one more the full version (its own title,
                 # level 13, the original's disc art), CIRCLE plays it. The song byte (0x1A9B89) must read 48 while scene 25 runs. With METRO_SHOT_DIR
                 # set (and METRO_RENDERER=software) the two select screens are captured. _off: the same keys with EMOTIONALSENSE_METRO_SON_OF_SUN_FULL=0
                 # land on the next song, not on the full version.
                 [ "$r" = bs_sos_full_off ] && export EMOTIONALSENSE_METRO_SON_OF_SUN_FULL=0
+                # bs_sos_full_free: the same in FREESTYLE 4B (R43 fix; the game leaves the full out of that list): 23 DOWNs, CIRCLE
+                scr=bs_sos_full; [ "$r" = bs_sos_full_free ] && scr=bs_sos_full_free
                 export EMOTIONALSENSE_METRO_PEEK="1a9b89"
                 if [ -n "${METRO_SHOT_DIR:-}" ]; then export EMOTIONALSENSE_METRO_SHOT="840,980" EMOTIONALSENSE_METRO_SHOT_DIR="$METRO_SHOT_DIR/$r"; mkdir -p "$METRO_SHOT_DIR/$r"; fi
-                run_route "$r" 1400 "$sc" "trace_io" bs_sos_full
+                run_route "$r" 1600 "$sc" "trace_io" "$scr"
                 unset EMOTIONALSENSE_METRO_SON_OF_SUN_FULL EMOTIONALSENSE_METRO_PEEK EMOTIONALSENSE_METRO_SHOT EMOTIONALSENSE_METRO_SHOT_DIR
                 log="$tmp/$r.log"
                 grep -q "^scene: vb=[0-9]* [0-9]* -> 25 " "$log" || { echo "FAIL [$r]: no song started (scene 25)" >&2; grep "^scene:" "$log" >&2; exit 1; }
-                song=$(grep "^peek: vb=1[2-3][0-9][0-9] " "$log" | tail -n 1 | sed 's/.*1a9b89=\([0-9a-f]*\).*/\1/')
-                if [ "$r" = bs_sos_full ]; then
+                song=$(grep "^peek: vb=1[2-5][0-9][0-9] " "$log" | tail -n 1 | sed 's/.*1a9b89=\([0-9a-f]*\).*/\1/')
+                if [ "$r" != bs_sos_full_off ]; then
                     grep -q "^son of sun full: song [0-9]* after [0-9]* in [1-9][0-9]* lists" "$log" || { echo "FAIL [$r]: no 'son of sun full:' line" >&2; grep "son of sun" "$log" >&2; exit 1; }
                     grep -q -- "-> virtual" "$log" || { echo "FAIL [$r]: data.tpa was not served by the overlay" >&2; exit 1; }
                     [ "$(printf '%s' "$song" | tail -c 2)" = 30 ] || { echo "FAIL [$r]: the song byte is '$song', expected ..30 (48 = the full version)" >&2; exit 1; }
-                    echo "PASS [$r]: $(grep '^son of sun full:' "$log" | cut -c1-110); the full version (song 48) plays from the Arcade list"
+                    echo "PASS [$r]: $(grep '^son of sun full:' "$log" | cut -c1-110); the full version (song 48) plays from the $([ "$r" = bs_sos_full_free ] && echo Freestyle || echo Arcade) list"
                 else
                     grep -q "son of sun full: off (EMOTIONALSENSE_METRO_SON_OF_SUN_FULL=0)" "$log" && ! grep -q -- "-> virtual" "$log" || { echo "FAIL [$r]: the switch did not turn it off" >&2; exit 1; }
                     [ "$(printf '%s' "$song" | tail -c 2)" != 30 ] || { echo "FAIL [$r]: the full version played with the switch off" >&2; exit 1; }
@@ -790,7 +792,7 @@ for r in $routes; do
             esac
             ;;
         *)
-            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart bs_boot_title bs_arcade_2b_play bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_cross link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_analog_intro bs_key_match bs_green_notes bs_sos_full bs_sos_full_off)" >&2
+            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart bs_boot_title bs_arcade_2b_play bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_cross link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_analog_intro bs_key_match bs_green_notes bs_sos_full bs_sos_full_free bs_sos_full_off)" >&2
             exit 2
             ;;
     esac

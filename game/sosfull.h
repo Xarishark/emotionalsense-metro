@@ -6,3 +6,6 @@
 /* After psp_io_set_root. Off with EMOTIONALSENSE_METRO_SON_OF_SUN_FULL=0, in an edition without METRO_SOS_KEY_ADDR, or when anything
  * does not check out (one log line says why). */
 void metro_sos_full_init(void);
+
+/* Every vblank: Freestyle list (see sosfull.c). */
+void metro_sos_full_tick(void);
