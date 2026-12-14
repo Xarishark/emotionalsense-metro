@@ -210,6 +210,12 @@
  * Notes are 36-byte events (u8 kind at +4, 1 = note; u8 lane code at +5; u16 type at +15). Lane codes 3..11 are the playable columns
  * (judge lane index 0..8), 12 a hidden note, 13 the analog lane (judged by the stick), 14 and up sounds only. Analog types: 1..4 one
  * direction, 5 any, 10 "green": the opening note, which unmutes the music when hit (every chart measured has exactly one, at tick 768). */
+#define METRO_CHART_OFF_COUNT      140u         /* u32 number of events */
+#define METRO_CHART_OFF_BPM        0x84u        /* f32 the song's first BPM */
+#define METRO_CHART_OFF_EVENTS     77740u       /* the events, in time order */
+#define METRO_SP_OFF_CHART         0u           /* ScorePlayer + 0 -> chart */
+#define METRO_BGM_AUDIO_CHANNEL    8            /* host audio channel of the BGM (sceVaudio) */
+#define METRO_OPENING_VOICE_MS     1700         /* "Try your ability. Do it!": from the opening note's time to its end (measured on the output, SuperSonic 4B) */
 #define METRO_LANE_HIDDEN          12u          /* lanes from here on are not matched by key */
 #define METRO_LANE_ANALOG          13u
 #define METRO_EVENT_TYPE_GREEN     10u
@@ -228,4 +234,5 @@
 #define METRO_FN_SP_RESET          00077968     /* ScorePlayer reset: clears +9576 and sets the volume */
 #define METRO_FN_EVENT_FETCH       00075580     /* (chart, lane, which, ..., t1 = buffer for the 36-byte note, t2 = iterator) */
 #define METRO_FN_EVENT_NEXT        00075764     /* (chart, 1, buffer, iterator): the next note of the lane, 0 at the end */
-#define METRO_CALL_BGM_VOLUME      00010EAC     /* (object, attenuation): applies it to the BGM */
+#define METRO_FN_BGM_VOLUME        00010EAC
+#define METRO_RA_START_MUTE        0x00057714u  /* the call that mutes the BGM object when a song starts */

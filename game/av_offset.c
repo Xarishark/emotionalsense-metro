@@ -3,6 +3,7 @@
  * timer state right after Start resets it: ms-left-to-next-tick = +offset (delay) or last-clock -= |offset| (advance). */
 #include "edition.h"
 #include "av_offset.h"
+#include "bsplay.h"
 
 #include <psprecomp/cpu.h>
 #include <psprecomp/log.h>
@@ -16,7 +17,9 @@ int metro_audio_offset_ms = 0;
 void METRO_REAL(METRO_FN_SCORE_START)(void);
 void METRO_WRAP(METRO_FN_SCORE_START)(void) {
     uint32_t sp = psp_cpu.r[PSP_REG_A0];
-    int fresh = metro_audio_offset_ms != 0 && psp_read32(sp + METRO_SP_OFF_STARTED) == 0; /* not a pause/resume */
+    const int first_start = psp_read32(sp + METRO_SP_OFF_STARTED) == 0; /* not a pause/resume */
+    int fresh = metro_audio_offset_ms != 0 && first_start;
+    if (first_start) metro_bsplay_on_start(sp);
     METRO_REAL(METRO_FN_SCORE_START)();
     if (!fresh) return;
     uint32_t t = sp + METRO_SP_OFF_TIMER;

@@ -10,3 +10,6 @@ extern int metro_bs_analog_skip;
 extern int metro_bs_key_strict;
 /* 1 = normal: green notes (the ones that mute the music until hit) become ordinary notes and mute nothing. */
 extern int metro_bs_green_normal;
+
+/* ScorePlayer::Start of a new song (av_offset.c): with the analog opening skipped, the silent lead-in is skipped (see bsplay.c). */
+void metro_bsplay_on_start(uint32_t sp);
