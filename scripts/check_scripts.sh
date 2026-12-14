@@ -690,9 +690,9 @@ for r in $routes; do
             bs_sos_full|bs_sos_full_free|bs_sos_full_off)
                 # Son of Sun (full version) in the Arcade (R43): 4B FX Stage I, 5 DOWNs reach the original, one more the full version (its own title,
                 # level 13, the original's disc art), CIRCLE plays it. The song byte (0x1A9B89) must read 48 while scene 25 runs. With METRO_SHOT_DIR
-                # set (and METRO_RENDERER=software) the two select screens are captured. _off: the same keys with EMOTIONALSENSE_METRO_SON_OF_SUN_FULL=0
+                # set (and METRO_RENDERER=software) the two select screens are captured. _off: the same keys with the default (off)
                 # land on the next song, not on the full version.
-                [ "$r" = bs_sos_full_off ] && export EMOTIONALSENSE_METRO_SON_OF_SUN_FULL=0
+                if [ "$r" = bs_sos_full_off ]; then unset EMOTIONALSENSE_METRO_SON_OF_SUN_FULL; else export EMOTIONALSENSE_METRO_SON_OF_SUN_FULL=1; fi   # off by default
                 # bs_sos_full_free: the same in FREESTYLE 4B (R43 fix; the game leaves the full out of that list): 23 DOWNs, CIRCLE
                 scr=bs_sos_full; [ "$r" = bs_sos_full_free ] && scr=bs_sos_full_free
                 export EMOTIONALSENSE_METRO_PEEK="1a9b89"
@@ -708,9 +708,9 @@ for r in $routes; do
                     [ "$(printf '%s' "$song" | tail -c 2)" = 30 ] || { echo "FAIL [$r]: the song byte is '$song', expected ..30 (48 = the full version)" >&2; exit 1; }
                     echo "PASS [$r]: $(grep '^son of sun full:' "$log" | cut -c1-110); the full version (song 48) plays from the $([ "$r" = bs_sos_full_free ] && echo Freestyle || echo Arcade) list"
                 else
-                    grep -q "son of sun full: off (EMOTIONALSENSE_METRO_SON_OF_SUN_FULL=0)" "$log" && ! grep -q -- "-> virtual" "$log" || { echo "FAIL [$r]: the switch did not turn it off" >&2; exit 1; }
+                    grep -q "son of sun full: off (EMOTIONALSENSE_METRO_SON_OF_SUN_FULL is not 1)" "$log" && ! grep -q -- "-> virtual" "$log" || { echo "FAIL [$r]: the switch did not turn it off" >&2; exit 1; }
                     [ "$(printf '%s' "$song" | tail -c 2)" != 30 ] || { echo "FAIL [$r]: the full version played with the switch off" >&2; exit 1; }
-                    echo "PASS [$r]: EMOTIONALSENSE_METRO_SON_OF_SUN_FULL=0 leaves the disc's lists (song byte '$song', not 48)"
+                    echo "PASS [$r]: the default (off) leaves the disc's lists (song byte '$song', not 48)"
                 fi
                 ;;
             bs_speed_pause)

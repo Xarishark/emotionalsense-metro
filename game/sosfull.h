@@ -3,7 +3,7 @@
  * run time, nothing stored) lacked it. See docs/son-of-sun-full.md. */
 #pragma once
 
-/* After psp_io_set_root. Off with EMOTIONALSENSE_METRO_SON_OF_SUN_FULL=0, in an edition without METRO_SOS_KEY_ADDR, or when anything
+/* After psp_io_set_root. On only with EMOTIONALSENSE_METRO_SON_OF_SUN_FULL=1 (off by default until its play is fixed); off in an edition without METRO_SOS_KEY_ADDR, or when anything
  * does not check out (one log line says why). */
 void metro_sos_full_init(void);
 
