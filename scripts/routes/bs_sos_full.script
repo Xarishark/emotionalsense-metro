@@ -1,0 +1,19 @@
+# Route: bs_sos_full (BS-KR, existing SD.BIN -> title -> RIGHT, START -> mode list: 3 RIGHTs reach 4B FX -> music select (Stage I): the file order
+# of the list is kept, so Son of Sun is the 6th line: 5 DOWNs put the cursor on it and the "(full version)" line sits right below; one more
+# DOWN selects it and CIRCLE starts it). Button masks (PSP): 0008=START, 0020=RIGHT, 0040=DOWN, 2000=CIRCLE
+
+120:0008:6
+160:2000:6
+360:0020:6
+440:0008:6
+470:0020:4
+490:0020:4
+510:0020:4
+560:2000:6
+700:0040:4
+720:0040:4
+740:0040:4
+760:0040:4
+780:0040:4
+900:0040:4
+1040:2000:6
