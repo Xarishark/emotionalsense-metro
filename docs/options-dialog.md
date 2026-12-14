@@ -96,6 +96,10 @@ no pre-generated masks.
 
   Not in the dialog: `audio_offset` (a number, the launcher keeps it as one and the host reads it from the command line), the
   keyboard map (the Metro launcher has none), a custom texture pack path, the renderer and window options (launcher only).
+- **Closing with changes that need a restart (2026-12-14):** if a restart-only option differs from what the game started with and
+  something can restart it (the shell, or a launcher that waits), SELECT/back/Esc asks "Restart to apply the changes?" with
+  RESTART and CANCEL (the default). RESTART restarts as the row below does; CANCEL writes the old values back to launcher.json and
+  closes; back on the box returns to the options. Routes: `scripts/check_shell_restart.sh ce:b bs:b ce:undo bs:undo`.
 - **Restart the game / Open the launcher** end every tab, only when a launcher started the game (`EMOTIONALSENSE_LAUNCHER_BACK=1`,
   which `metro_config.build_run_env` sets). Restart asks "Restart the game?" (Yes/No) and exits with code **76**; the launcher
   starts it again with `launcher.json` read afresh, so every option applies. Open the launcher exits with **75**: the GTK launcher

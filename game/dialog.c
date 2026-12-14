@@ -86,12 +86,13 @@ static atomic_int g_open;           /* the yes/no box */
 static atomic_int g_sel;            /* 0 yes, 1 no */
 static atomic_int g_opt_open;       /* the options */
 static atomic_int g_on_title;
-static int g_restart;               /* the yes/no box was opened from the options: 1 "Restart the game?" */
+static int g_restart;               /* the yes/no box was opened from the options: 1 "Restart the game?", 2 "Restart to apply the changes?" */
 static int g_enabled = 1;
 static int g_tab, g_row, g_top;
 static int g_vis[NOPT], g_nvis;     /* option indexes of the current tab */
 static int g_launcher_row;          /* "Restart the game" and "Open the launcher" end every tab, when a launcher started the game */
 static int g_val[NOPT];             /* current value index; -1 until the first open */
+static int g_run[NOPT];             /* the values this run of the game started with */
 static int g_val_init;
 static const char *g_seed[NOPT];
 static char g_root[1100];
@@ -123,7 +124,7 @@ static void open_options(void) {
         for (int o = 0; o < NOPT; o++) {
             int i = opt_find(o, g_seed[o]);
             if (i < 0 && g_root[0] && es_json_get(g_root, k_opt[o].key, buf, sizeof buf)) i = opt_find(o, buf);
-            g_val[o] = i < 0 ? 0 : i;
+            g_val[o] = g_run[o] = i < 0 ? 0 : i;
         }
         g_val_init = 1;
     }
@@ -143,6 +144,17 @@ static void opt_set(int o, int i) {
     else if (!strcmp(d->key, "key_match")) metro_bs_key_strict = i;
     else if (!strcmp(d->key, "green_notes")) metro_bs_green_normal = i;
     psp_log("options: %s = %s (%s, %s)\n", d->key, d->val[i], d->live ? "live" : "after a restart", w == 0 ? "saved" : "not saved");
+}
+
+/* a restart-only option differs from what the game runs with, and something can restart it (the shell, or the launcher that waits) */
+static int restart_pending(void) {
+    if (!metro_shell_mode && !g_launcher_row) return 0;
+    for (int o = 0; o < NOPT; o++) if (!k_opt[o].live && g_val[o] != g_run[o]) return 1;
+    return 0;
+}
+
+static void restart_undo(void) {
+    for (int o = 0; o < NOPT; o++) if (!k_opt[o].live && g_val[o] != g_run[o]) opt_set(o, g_run[o]);
 }
 
 static void opt_change(int row, int dir) {
@@ -214,6 +226,9 @@ static uint32_t dialog_filter(uint32_t btns) {
             g_exit_code = METRO_EXIT_OPEN_LAUNCHER;
             atomic_store(&g_opt_open, 0);
             psp_window_request_close();
+        } else if (((sel && !prev_select) || (cancel && !prev_cancel) || esc) && restart_pending()) {   /* restart now or undo */
+            atomic_store(&g_opt_open, 0);
+            open_dialog(2);
         } else if ((sel && !prev_select) || (cancel && !prev_cancel) || esc) {
             psp_log("options: dialog closed at vblank %llu\n", (unsigned long long)psp_display_vblanks());
             atomic_store(&g_opt_open, 0);
@@ -291,7 +306,11 @@ static uint32_t dialog_filter(uint32_t btns) {
     if ((cf && s == 1) || cancel_edge) {
         psp_log("exit: dialog closed, staying\n");
         atomic_store(&g_open, 0);
-        if (g_restart) { g_restart = 0; atomic_store(&g_opt_open, 1); return 0; }   /* back to the options */
+        if (g_restart == 2 && !cancel_edge) {   /* CANCEL: the restart-only changes go back to what the game runs with */
+            restart_undo();
+            psp_log("options: restart-only changes undone, dialog closed\n");
+            g_restart = 0;
+        } else if (g_restart) { g_restart = 0; atomic_store(&g_opt_open, 1); return 0; }   /* back to the options */
         title_reads = 0;                      /* wait for a steady title again */
         hold_mask = (int)btns;
     }
@@ -411,12 +430,12 @@ static void draw_tri(uint32_t *px, int w, int h, float cx, float cy, float r, in
 static void draw_yesno(uint32_t *px, int w, int h) {
     const float S = scale_of(w), cx = (float)w * 0.5f, cy = (float)h * 0.5f, top = cy - 70.5f * S;
     draw_panel(px, w, h, cx, cy, 224.5f * S, 70.5f * S, S);
-    text_c(px, w, h, g_restart ? "Restart the game?" : "Quit the game?", METRO_DIALOG_BS, 12.0f, S, cx, top + 48.0f * S, DLG_INK, 1.0f);
+    text_c(px, w, h, g_restart == 2 ? "Restart to apply the changes?" : g_restart ? "Restart the game?" : "Quit the game?", METRO_DIALOG_BS, 12.0f, S, cx, top + 48.0f * S, DLG_INK, 1.0f);
     const int sel = atomic_load(&g_sel);
     for (int k = 0; k < 2; k++) {
         const float bx = cx + (k == 0 ? -49.0f : 49.0f) * S, by = top + 111.5f * S;
         if (sel == k) draw_bar(px, w, h, bx, by, 97.0f * S, 25.0f * S, S, 23.0f);
-        text_c(px, w, h, k == 0 ? "YES" : "NO", 1, 18.0f, S, bx, by, sel == k ? DLG_ON : (METRO_DIALOG_BS ? DLG_INK : 0x101010u), 1.0f);
+        text_c(px, w, h, g_restart == 2 ? (k == 0 ? "RESTART" : "CANCEL") : k == 0 ? "YES" : "NO", 1, g_restart == 2 ? 14.0f : 18.0f, S, bx, by, sel == k ? DLG_ON : (METRO_DIALOG_BS ? DLG_INK : 0x101010u), 1.0f);
     }
 }
 
