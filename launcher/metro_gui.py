@@ -47,7 +47,7 @@ OPTION_TABS = (
     ("video", ("renderer", "scale", "internal_scale", "fullscreen", "fps", "high_fps")),
     ("textures", ("tex_pack", "tex_filter", "tex_model", "texpack_auto", "texpack_build", "texpack_queue")),
     ("controls", ("buttons", "confirm")),
-    ("rules", ("speed", "fever", "score", "unlock_all", "analog_intro", "key_match", "green_notes")),
+    ("rules", ("speed", "fever", "score", "unlock_all", "key_match", "green_notes")),
     ("audio", ("audio_buf", "audio_offset")),
     ("general", ("edition", "language", "theme", "verbose", "perf", "trace_audio", "open_data")),
 )

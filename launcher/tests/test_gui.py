@@ -148,7 +148,7 @@ class TestEditions(unittest.TestCase):
         self.assertEqual(metro_edition.unavailable("bs_kr"), frozenset())              # round 34: nothing is compiled out of the BS now
 
     def test_black_square_play_options_are_listed_only_for_the_black_square(self):
-        names = ("analog_intro", "key_match", "green_notes")
+        names = ("key_match", "green_notes")
         for ed, shown in (("bs_kr", True), ("ce_kr", False)):
             with tempfile.TemporaryDirectory() as td:
                 ui = ui_in(td, edition=ed)

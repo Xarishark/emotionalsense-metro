@@ -513,7 +513,6 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
         if (es_json_get(data, "unlock_all", jval, (int)sizeof jval)) parse_on_off(jval, "launcher.json:unlock_all", &metro_unlock_all);
         if (es_json_get(data, "buttons", jval, (int)sizeof jval)) parse_button_style(jval, "launcher.json:buttons", &metro_buttons_style);
         if (es_json_get(data, "confirm", jval, (int)sizeof jval)) parse_confirm_mode(jval, "launcher.json:confirm", &metro_confirm_cross);
-        if (es_json_get(data, "analog_intro", jval, (int)sizeof jval)) parse_alt(jval, "launcher.json:analog_intro", "skip", &metro_bs_analog_skip);
         if (es_json_get(data, "key_match", jval, (int)sizeof jval)) parse_alt(jval, "launcher.json:key_match", "strict", &metro_bs_key_strict);
         if (es_json_get(data, "green_notes", jval, (int)sizeof jval)) parse_alt(jval, "launcher.json:green_notes", "normal", &metro_bs_green_normal);
         if (es_json_get(data, "high_fps", jval, (int)sizeof jval) && !metro_hfps_parse(jval, &hfps_mode, &hfps_rate)) {
@@ -532,6 +531,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
         parse_on_off(unlock_arg, "--unlock-all", &metro_unlock_all);
         parse_button_style(buttons_arg, "--buttons", &metro_buttons_style);
         parse_confirm_mode(confirm_arg, "--confirm", &metro_confirm_cross);
+        /* shortcut: the analog-opening skip is hidden until stable (Round 44): only the CLI/env test aid, never launcher.json or the dialog */
         parse_alt(analog_arg, "--analog-intro", "skip", &metro_bs_analog_skip);
         parse_alt(keymatch_arg, "--key-match", "strict", &metro_bs_key_strict);
         parse_alt(green_arg, "--green-notes", "normal", &metro_bs_green_normal);
@@ -732,7 +732,6 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     metro_dialog_seed("unlock_all", metro_unlock_all ? "on" : "off");
     metro_dialog_seed("buttons", metro_buttons_style_name(metro_buttons_style));
     metro_dialog_seed("confirm", metro_confirm_cross ? "cross" : "original");
-    metro_dialog_seed("analog_intro", metro_bs_analog_skip ? "skip" : "original");
     metro_dialog_seed("key_match", metro_bs_key_strict ? "strict" : "original");
     metro_dialog_seed("green_notes", metro_bs_green_normal ? "normal" : "original");
     metro_dialog_seed("high_fps", hfps_str);

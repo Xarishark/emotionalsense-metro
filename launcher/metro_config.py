@@ -29,7 +29,7 @@ RESPECT_VALUES = ("original", "respect")
 RESPECT_KEYS = ("speed", "fever", "score")
 UNLOCK_VALUES = ("on", "off")
 # Black Square play options: key -> (CLI/env/launcher.json name suffix is the key; values: original first, then the alternative)
-BS_PLAY = {"analog_intro": ("original", "skip"), "key_match": ("original", "strict"), "green_notes": ("original", "normal")}
+BS_PLAY = {"key_match": ("original", "strict"), "green_notes": ("original", "normal")}
 BUTTONS_VALUES = ("auto", "playstation", "xbox", "steamdeck", "nintendo", "keyboard")
 CONFIRM_VALUES = ("original", "cross")
 HIGH_FPS_VALUES = ("auto", "off", "on", "75", "90", "120", "144", "240")
@@ -88,7 +88,6 @@ CONFIG_DEFAULTS: dict = {
     "fever": "original",      # original | respect (Auto Fever, no lane speed-up)
     "score": "original",      # original | respect (1,000,000-point score)
     "unlock_all": "on",       # on | off (unlock all songs/modes/items; preserves SD.BIN records)
-    "analog_intro": "original",  # original | skip (Black Square: no analog "Try your ability" opening)
     "key_match": "original",     # original (a wrong key counts the note) | strict (BREAK, as in BS-JP) (Black Square)
     "green_notes": "original",   # original | normal (green notes are ordinary and never mute the music) (Black Square)
     "buttons": "auto",        # auto | playstation | xbox | steamdeck | nintendo | keyboard

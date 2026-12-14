@@ -5,9 +5,12 @@ comportamento original do disco.
 
 | Opção | Valores | CLI do host | Variável de ambiente | Chave em `launcher.json` |
 |---|---|---|---|---|
-| Abertura analógica | `original`, `skip` | `--analog-intro` | `EMOTIONALSENSE_METRO_ANALOG_INTRO` | `analog_intro` |
+| Abertura analógica (**oculta**, Rodada 44) | `original`, `skip` | `--analog-intro` | `EMOTIONALSENSE_METRO_ANALOG_INTRO` | (ignorada) |
 | Tecla errada numa nota | `original`, `strict` | `--key-match` | `EMOTIONALSENSE_METRO_KEY_MATCH` | `key_match` |
 | Notas verdes | `original`, `normal` | `--green-notes` | `EMOTIONALSENSE_METRO_GREEN_NOTES` | `green_notes` |
+
+**Rodada 44:** `analog_intro` saiu do launcher e do diálogo e o host ignora `launcher.json`; só a CLI e a variável de ambiente
+ficam (recurso de teste, código marcado `shortcut:`), até a opção ficar estável (pular a abertura quebrava músicas).
 
 Precedência: CLI > variável de ambiente > `launcher.json` > padrão. Todas valem ao vivo no diálogo de opções do jogo
 (valem na próxima música) e aparecem no launcher na aba Regras, só quando a edição escolhida é o Black Square.

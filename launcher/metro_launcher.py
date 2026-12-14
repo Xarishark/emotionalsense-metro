@@ -215,8 +215,6 @@ def build_parser() -> argparse.ArgumentParser:
                    help="Respect 1,000,000-point score (Club Tour stays original)")
     p.add_argument("--unlock-all", choices=metro_config.UNLOCK_VALUES, default=None,
                    help="Unlock all songs, modes and items without overwriting records (default: on)")
-    p.add_argument("--analog-intro", choices=metro_config.BS_PLAY["analog_intro"], default=None,
-                   help="Black Square: skip the analog opening of every song (default: original)")
     p.add_argument("--key-match", choices=metro_config.BS_PLAY["key_match"], default=None,
                    help="Black Square: strict judgement, a wrong key at a note's time is a BREAK (default: original)")
     p.add_argument("--green-notes", choices=metro_config.BS_PLAY["green_notes"], default=None,

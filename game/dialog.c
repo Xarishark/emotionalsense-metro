@@ -68,7 +68,6 @@ static const opt_def k_opt[] = {
     { "fever", "Auto fever", 0, LIVE_YES, 2, { "original", "respect" }, { "Original", "Respect" } },
     { "score", "Score (1,000,000 points)", 0, LIVE_YES, 2, { "original", "respect" }, { "Original", "Respect" } },
     { "unlock_all", "Unlock everything", 0, LIVE_NO, 2, { "on", "off" }, { "On", "Off" } },
-    { "analog_intro", "Analog opening", 0, LIVE_YES, 2, { "original", "skip" }, { "Original", "Skip" }, 1 },
     { "key_match", "Wrong key on a note", 0, LIVE_YES, 2, { "original", "strict" }, { "Counts (original)", "Strict (BREAK)" }, 1 },
     { "green_notes", "Green notes", 0, LIVE_YES, 2, { "original", "normal" }, { "Original", "Normal" }, 1 },
     { "buttons", "Button symbols", 1, LIVE_NO, 6, { "auto", "playstation", "xbox", "steamdeck", "nintendo", "keyboard" },
@@ -141,7 +140,6 @@ static void opt_set(int o, int i) {
     if (!strcmp(d->key, "speed")) metro_speed_respect = i;
     else if (!strcmp(d->key, "fever")) metro_fever_respect = i;
     else if (!strcmp(d->key, "score")) metro_score_respect = i;
-    else if (!strcmp(d->key, "analog_intro")) metro_bs_analog_skip = i;
     else if (!strcmp(d->key, "key_match")) metro_bs_key_strict = i;
     else if (!strcmp(d->key, "green_notes")) metro_bs_green_normal = i;
     psp_log("options: %s = %s (%s, %s)\n", d->key, d->val[i], d->live ? "live" : "after a restart", w == 0 ? "saved" : "not saved");

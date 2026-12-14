@@ -169,7 +169,7 @@ UNAVAILABLE: dict[str, frozenset] = {}
 
 
 # Options of one edition only: not shown at all in the other (the Black Square's play options; the CE has none of those mechanics).
-EDITION_ONLY: dict[str, str] = {"analog_intro": "bs_kr", "key_match": "bs_kr", "green_notes": "bs_kr"}
+EDITION_ONLY: dict[str, str] = {"key_match": "bs_kr", "green_notes": "bs_kr"}
 
 
 def unavailable(edition: str) -> frozenset:
