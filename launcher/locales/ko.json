@@ -29,7 +29,7 @@
  "main.open_data": "데이터 폴더 열기",
  "main.other_disc": "다른 디스크 추가하기",
  "main.game": "게임: {name}",
- "main.game_pick": "게임  <  {name}  >",
+ "main.play_pick": "플레이  <  {name}  >",
  "main.quit": "종료",
  "main.data_path": "데이터 폴더: {path}",
  "main.game_missing": "게임이 아직 준비되지 않았습니다.",

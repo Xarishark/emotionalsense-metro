@@ -101,14 +101,15 @@ class TestEditions(unittest.TestCase):
             ui = ui_in(td, edition="bs_kr")
             self.assertEqual(ui.cfg["edition"], "bs_kr")                           # a ready choice is kept
             rows = [r for r, _ in ui.play_items()]
-            self.assertIn("game", rows)
+            self.assertNotIn("game", rows)                                      # Play is the game picker too
             host = Host()
-            ui.sel["play"] = rows.index("game")
+            ui.sel["play"] = rows.index("play")
             ui.key("right", host)
             self.assertEqual(ui.cfg["edition"], "ce_kr")
             self.assertEqual(metro_config.load_config(d)["edition"], "ce_kr")
             ui.key("left", host)
             self.assertEqual(ui.cfg["edition"], "bs_kr")
+            self.assertEqual(host.calls, [])                                    # left/right only pick
             general = [n for n, _ in metro_gui.OPTION_TABS].index("general")
             ui.tab = general
             self.assertEqual(ui.options_rows()[0][0], "edition")                   # the General tab has the key with two games

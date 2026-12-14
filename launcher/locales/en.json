@@ -29,7 +29,7 @@
  "main.open_data": "Open the data folder",
  "main.other_disc": "Add another disc",
  "main.game": "Game: {name}",
- "main.game_pick": "Game  <  {name}  >",
+ "main.play_pick": "Play  <  {name}  >",
  "main.quit": "Quit",
  "main.data_path": "Data folder: {path}",
  "main.game_missing": "The game is not prepared yet.",

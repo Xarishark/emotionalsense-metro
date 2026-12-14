@@ -29,7 +29,7 @@
  "main.open_data": "Abrir la carpeta de datos",
  "main.other_disc": "Añadir otro disco",
  "main.game": "Juego: {name}",
- "main.game_pick": "Juego  <  {name}  >",
+ "main.play_pick": "Jugar  <  {name}  >",
  "main.quit": "Salir",
  "main.data_path": "Carpeta de datos: {path}",
  "main.game_missing": "El juego aún no está preparado.",

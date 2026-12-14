@@ -322,9 +322,8 @@ class Ui:
 
     def play_items(self) -> list:
         """(id, label) of the PLAY rows."""
-        rows = [("play", t("main.play"))] if self.game_ready() else []
-        if len(self.ready_editions()) > 1:
-            rows.append(("game", t("main.game_pick", name=metro_edition.short_name(self.cfg["edition"]))))
+        two = len(self.ready_editions()) > 1   # one row: OK plays, left/right picks the game
+        rows = [("play", t("main.play_pick", name=metro_edition.short_name(self.cfg["edition"])) if two else t("main.play"))] if self.game_ready() else []
         return rows + [("options", t("main.options")), ("open_data", t("main.open_data")), ("other_disc", t("main.other_disc")), ("quit", t("main.quit"))]
 
     def theme_label(self, choice: str) -> str:
@@ -532,13 +531,11 @@ class Ui:
             cur = rows[self.sel[s]]
             if k in ("up", "down"):
                 self.sel[s] = (self.sel[s] + (1 if k == "down" else -1)) % len(rows)
-            elif k in ("left", "right") and cur == "game":
+            elif k in ("left", "right") and cur == "play":
                 self.set_edition(-1 if k == "left" else 1)
             elif k == "ok":
                 self.message = ""
-                if cur == "game":
-                    self.set_edition(1)
-                elif cur == "play":
+                if cur == "play":
                     host.launch()
                 elif cur == "options":
                     self.sel["options"] = 0

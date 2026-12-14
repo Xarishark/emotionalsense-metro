@@ -29,7 +29,7 @@
  "main.open_data": "データフォルダを開く",
  "main.other_disc": "別のディスクを追加する",
  "main.game": "ゲーム：{name}",
- "main.game_pick": "ゲーム  <  {name}  >",
+ "main.play_pick": "プレイ  <  {name}  >",
  "main.quit": "終了",
  "main.data_path": "データフォルダ：{path}",
  "main.game_missing": "ゲームがまだ準備されていません。",
