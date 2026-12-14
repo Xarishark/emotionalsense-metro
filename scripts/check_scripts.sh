@@ -145,7 +145,7 @@ if [ "$#" -gt 0 ]; then
     routes="$*"
 else
     routes="boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart"
-    [ -n "$bs_data" ] && routes="$routes bs_boot_title bs_arcade_2b_play bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_cross"
+    [ -n "$bs_data" ] && routes="$routes link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_boot_title bs_arcade_2b_play bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_cross"
 fi
 
 # Keep the SD.BIN produced by boot_title so subsequent routes test save reload
@@ -644,8 +644,68 @@ for r in $routes; do
             echo "PASS [bs_shared_ms]: the Black Square wrote ULKS46189* into the shared ms/, beside the other saves"
             abs_data="$ce_abs"; game="$ce_game"
             ;;
+        link_nobs|link_off|link_4b_mx|link_4b_hd|link_5b_mx|link_5b_rd|link_6b_mx|link_6b_hd|link_fx_hd|link_season2)
+            # Link Charts (R41): the CE with the Black Square prepared next to it (editions/bs_kr) gets the Link Disc's HD/MX/RD charts
+            # and levels from the BS disc, with no Link Disc save. The routes start the chart and check that the song package was read
+            # from the overlay (a read of the virtual data.tpa past the original file's end). link_nobs: no BS, the original read.
+            sc="$tmp/sc_$r"
+            mk_scratch "$sc"
+            [ -d "$abs_data/ms/PSP/SAVEDATA" ] && cp -a "$abs_data/ms/." "$sc/ms/"   # the cursor of the music select depends on this save
+            frames=1250; script_name=$r; env_extra=""
+            case "$r" in
+                link_nobs|link_off) script_name=link_4b_hd; frames=700 ;;
+                link_4b_mx) frames=1250 ;;
+                link_4b_hd) frames=1350 ;;
+                link_5b_mx) frames=1380 ;;
+                link_5b_rd) frames=1740 ;;
+                link_6b_mx) frames=1420 ;;
+                link_6b_hd) frames=1560 ;;
+                link_fx_hd) frames=1460 ;;
+                link_season2) script_name=link_4b_mx; frames=1250 ;;
+            esac
+            if [ "$r" != link_nobs ]; then
+                [ -n "$bs_data" ] || { echo "error: route $r needs METRO_CHECK_BS_DATA (a prepared bs_kr directory)" >&2; exit 2; }
+                mkdir -p "$sc/editions"; ln -s "$bs_abs" "$sc/editions/bs_kr"
+            fi
+            if [ "$r" = link_off ]; then export EMOTIONALSENSE_METRO_LINK_CHARTS=0; fi
+            if [ "$r" = link_season2 ]; then
+                [ -f "$s2_src/DATA.TPA" ] || { echo "FAIL [link_season2]: missing Season 2 DATA.TPA in $s2_src" >&2; exit 1; }
+                mkdir -p "$sc/ms/PSP/SAVEDATA/ULKS46190DAT"
+                cp -a "$s2_src/." "$sc/ms/PSP/SAVEDATA/ULKS46190DAT/"
+            fi
+            run_route "$r" "$frames" "$sc" "trace_io" "$script_name"
+            unset EMOTIONALSENSE_METRO_LINK_CHARTS
+            log="$tmp/$r.log"
+            case "$r" in
+                link_nobs)
+                    grep -q "link charts:" "$log" && { echo "FAIL [link_nobs]: Link Charts logged without a Black Square" >&2; exit 1; }
+                    grep -q 'io: open ".*data.tpa" -> ".*" flags 0x1: ok' "$log" && ! grep -q -- "-> virtual" "$log" \
+                        || { echo "FAIL [link_nobs]: data.tpa/common_script.tpk were not read from the disc as before" >&2; exit 1; }
+                    echo "PASS [link_nobs]: no Black Square: no overlay, data.tpa and common_script.tpk read from the disc files"
+                    ;;
+                link_off)
+                    grep -q "link charts: off (EMOTIONALSENSE_METRO_LINK_CHARTS=0)" "$log" && ! grep -q -- "-> virtual" "$log" \
+                        || { echo "FAIL [link_off]: EMOTIONALSENSE_METRO_LINK_CHARTS=0 did not switch it off" >&2; exit 1; }
+                    echo "PASS [link_off]: EMOTIONALSENSE_METRO_LINK_CHARTS=0 reads the disc files with the BS prepared"
+                    ;;
+                *)
+                    grep -q "^link charts: [0-9]* songs, +[1-9][0-9]* charts" "$log" || { echo "FAIL [$r]: no 'link charts:' line" >&2; grep "link charts" "$log" >&2; exit 1; }
+                    grep -q "^scene: vb=[0-9]* [0-9]* -> 25 " "$log" || { echo "FAIL [$r]: the chart did not start (scene 25)" >&2; grep "^scene:" "$log" >&2; exit 1; }
+                    # 4B FX HD of "Come to me" already is in the CE's package (only the list's levels change): no read past the original end to wait for
+                    [ "$r" = link_fx_hd ] || awk '/^io: open ".*data.tpa" -> virtual/ { if (match($0, /fd [0-9]+/)) fd[substr($0, RSTART + 3, RLENGTH - 3)] = 1 }
+                         /^io: read fd [0-9]+ at [0-9]+ size/ { if (($4 in fd) && $6 + 0 >= 330253529) { ok = 1 } }
+                         END { exit ok ? 0 : 1 }' "$log" \
+                        || { echo "FAIL [$r]: the song package was not read from the overlay (virtual data.tpa past its original end)" >&2; exit 1; }
+                    if [ "$r" = link_season2 ]; then
+                        grep -q "season 2: yes (.*NM restored" "$log" && grep -q 'io: open "ms0:psp/savedata/ulks46190dat/data.tpa" -> virtual' "$log" \
+                            || { echo "FAIL [link_season2]: Season 2 overlay missing" >&2; grep "link charts" "$log" >&2; exit 1; }
+                    fi
+                    echo "PASS [$r]: $(grep '^link charts:' "$log" | head -n 1 | cut -c1-120); chart started from the overlay"
+                    ;;
+            esac
+            ;;
         *)
-            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart bs_boot_title bs_arcade_2b_play bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_cross)" >&2
+            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart bs_boot_title bs_arcade_2b_play bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_cross link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2)" >&2
             exit 2
             ;;
     esac

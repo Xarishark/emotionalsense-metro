@@ -1,0 +1,16 @@
+# Route: link_fx_hd (CE with the Black Square prepared: Link Charts; mode 4 RIGHTs, 3 DOWNs, diff 0020 x1, CIRCLE starts the chart)
+# Button masks: 0008=START 0010=UP 0020=RIGHT 0040=DOWN 0080=LEFT 2000=CIRCLE
+120:0008:6
+160:2000:6
+360:0020:6
+440:0008:6
+520:0020:6
+560:0020:6
+600:0020:6
+640:0020:6
+740:2000:6
+940:0040:2
+985:0040:2
+1030:0040:2
+1105:0020:2
+1180:2000:2
