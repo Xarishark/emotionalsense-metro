@@ -145,7 +145,7 @@ if [ "$#" -gt 0 ]; then
     routes="$*"
 else
     routes="boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart"
-    [ -n "$bs_data" ] && routes="$routes link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_boot_title bs_arcade_2b_play bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_cross bs_analog_intro bs_key_match bs_green_notes bs_sos_full bs_sos_full_free bs_sos_full_off"
+    [ -n "$bs_data" ] && routes="$routes link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_boot_title bs_arcade_2b_play bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_cross bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_sos_full_off"
 fi
 
 # Keep the SD.BIN produced by boot_title so subsequent routes test save reload
@@ -541,7 +541,7 @@ for r in $routes; do
             fi
             abs_data="$ce_abs"; game="$ce_game"
             ;;
-        bs_exit_dialog|bs_options_dialog|bs_audio_offset|bs_supersonic|bs_buttons_xbox|bs_buttons_cross|bs_analog_intro|bs_key_match|bs_green_notes|bs_sos_full|bs_sos_full_free|bs_sos_full_off)
+        bs_exit_dialog|bs_options_dialog|bs_audio_offset|bs_supersonic|bs_buttons_xbox|bs_buttons_cross|bs_analog_intro|bs_key_match|bs_green_notes|bs_opening_hit|bs_sos_full|bs_sos_full_free|bs_sos_full_off)
             [ -n "$bs_data" ] || { echo "error: route $r needs METRO_CHECK_BS_DATA (a prepared bs_kr directory)" >&2; exit 2; }
             ce_abs="$abs_data"; ce_game="$game"; abs_data="$bs_abs"; game="$bs_game"
             sc="$tmp/sc_$r"
@@ -616,6 +616,18 @@ for r in $routes; do
                     [ "$m0" = FFFFEC78 ] && [ "$m1" = 00000000 ] || { echo "FAIL [$r]: mid-song volume at vblank 1260: $m0 original (expected FFFFEC78), $m1 with $opt $alt (expected 0)" >&2; exit 1; }
                 fi
                 echo "PASS [$r]: original muted (BREAK $original_brk_810), with $opt $alt volume 0 and BREAK $option_brk_900${m0:+; mid-song green missed: $m0 -> $m1}${t1:+; score tick at vb 780: $t0 -> $t1}"
+                ;;
+            bs_opening_hit)
+                # R44: with green_notes=normal the opening note ("Try your ability") stays what the game made it: hit with the analog stick it plays the voice
+                # (one more SAS KeyOn than the same run without the hit) and is no BREAK. As the type-5 note it had no image and no voice.
+                export EMOTIONALSENSE_METRO_AUTOPLAY=1 PSPRECOMP_TRACE_SAS=1 EMOTIONALSENSE_METRO_PEEK='*1403D8+343F8+168'
+                opt_args="--green-notes normal"
+                run_route bs_opening_hit_voice 830 "$sc" "" bs_opening_hit
+                run_route bs_opening_hit_none 830 "$sc" "" bs_supersonic_select
+                opt_args=""; unset EMOTIONALSENSE_METRO_AUTOPLAY PSPRECOMP_TRACE_SAS EMOTIONALSENSE_METRO_PEEK
+                k1=$(grep -c '^sas: KeyOn' "$tmp/bs_opening_hit_voice.log" || true); k0=$(grep -c '^sas: KeyOn' "$tmp/bs_opening_hit_none.log" || true)
+                [ "$k1" -eq $((k0 + 1)) ] || { echo "FAIL [bs_opening_hit]: SAS KeyOn $k1 with the hit, $k0 without (expected one more: the voice)" >&2; exit 1; }
+                echo "PASS [bs_opening_hit]: with --green-notes normal the opening note's hit plays the voice (KeyOn $k0 -> $k1)"
                 ;;
             bs_key_match)
                 # R42: the first 14 taps of SuperSonic are pressed with the neighbouring column's button: the original BS-KR counts every one (100% = counts[12]),
@@ -792,7 +804,7 @@ for r in $routes; do
             esac
             ;;
         *)
-            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart bs_boot_title bs_arcade_2b_play bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_cross link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_analog_intro bs_key_match bs_green_notes bs_sos_full bs_sos_full_free bs_sos_full_off)" >&2
+            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart bs_boot_title bs_arcade_2b_play bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_cross link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_sos_full_off)" >&2
             exit 2
             ;;
     esac

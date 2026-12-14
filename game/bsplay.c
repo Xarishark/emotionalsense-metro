@@ -201,7 +201,7 @@ void METRO_WRAP(METRO_FN_EVENT_FETCH)(void) {
         static int logged;
         if (!logged++) psp_log("bsplay: opening note skipped in the event fetch vb=%llu\n", (unsigned long long)psp_display_vblanks());
         green_fix(buf);
-    } else green_fix(buf);
+    } else if (nth != 0) green_fix(buf);      /* Round 44: the opening ("Try your ability", the first note of the lane) stays type 10: as type 5 it had no image and no voice */
 }
 /* ---- the song's start mutes the BGM object itself (0x00010EAC with -5000 from 0x00057714, after Judge::Reset): the same call with 0 ---- */
 void METRO_REAL(METRO_FN_BGM_VOLUME)(void);
