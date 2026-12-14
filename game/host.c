@@ -388,10 +388,12 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv);
 int main(int argc, char **argv) { return metro_run(NULL, argc, argv); }
 static int metro_run(metro_shell_api *shell, int argc, char **argv) {
 #endif
-    static char data[1024], elf[1200], ms[1200];
+    static char data[1024], cfgdir[1024], elf[1200], ms[1200];
+    const char *cfg_arg = NULL;
     int ended_by_frames = 0, ended_by_title = 0, ended_by_switch = 0;
     metro_switch_enabled = shell ? shell->switch_enabled : 0;
     metro_skip_opening = shell ? shell->skip_opening : 0;
+    metro_shell_mode = shell != NULL;
     uint64_t title_vb = 0;
     if (shell) shell->start_s = host_monotonic_seconds();
     host_stdio_init();
@@ -432,6 +434,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
 
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--data") && i + 1 < argc)                snprintf(data, sizeof data, "%s", argv[++i]);
+        else if (!strcmp(argv[i], "--config") && i + 1 < argc)         cfg_arg = argv[++i];   /* where launcher.json lives (the launcher's root; default: --data) */
         else if (!strcmp(argv[i], "--edition") && i + 1 < argc)        edition = argv[++i];
         else if (!strcmp(argv[i], "--ms") && i + 1 < argc)             ms_arg = argv[++i];
         else if (!strcmp(argv[i], "--scale") && i + 1 < argc)          scale = atoi(argv[++i]);
@@ -464,7 +467,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
             return 0;
         }
         else if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) {
-            printf("usage: %s [--data <dir>] [--ms <dir>] [--edition %s] [--scale N] [--internal-scale N] "
+            printf("usage: %s [--data <dir>] [--ms <dir>] [--edition %s] [--config <dir>] [--scale N] [--internal-scale N] "
                    "[--renderer vulkan|software|null] [--fps N] [--frames N] [--capture file.ppm] "
                    "[--fullscreen 1|0|auto] [--speed original|respect] [--fever original|respect] "
                    "[--score original|respect] [--unlock-all on|off] "
@@ -492,6 +495,8 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
         return n < 0 || failed ? 1 : 0;
     }
 
+    snprintf(cfgdir, sizeof cfgdir, "%s", cfg_arg ? cfg_arg : data);
+
     /* Optional Respect features: default original; precedence CLI > env > launcher.json > original. */
     int hfps_mode = -1, hfps_rate = 0; /* default: auto */
     int tex_filter = 0;
@@ -507,22 +512,22 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
         metro_buttons_style = METRO_BTN_AUTO;
         metro_confirm_cross = 0;
         metro_bs_analog_skip = metro_bs_key_strict = metro_bs_green_normal = 0;
-        if (es_json_get(data, "speed", jval, (int)sizeof jval)) parse_mode_respect(jval, "launcher.json:speed", &metro_speed_respect);
-        if (es_json_get(data, "fever", jval, (int)sizeof jval)) parse_mode_respect(jval, "launcher.json:fever", &metro_fever_respect);
-        if (es_json_get(data, "score", jval, (int)sizeof jval)) parse_mode_respect(jval, "launcher.json:score", &metro_score_respect);
-        if (es_json_get(data, "unlock_all", jval, (int)sizeof jval)) parse_on_off(jval, "launcher.json:unlock_all", &metro_unlock_all);
-        if (es_json_get(data, "buttons", jval, (int)sizeof jval)) parse_button_style(jval, "launcher.json:buttons", &metro_buttons_style);
-        if (es_json_get(data, "confirm", jval, (int)sizeof jval)) parse_confirm_mode(jval, "launcher.json:confirm", &metro_confirm_cross);
-        if (es_json_get(data, "key_match", jval, (int)sizeof jval)) parse_alt(jval, "launcher.json:key_match", "strict", &metro_bs_key_strict);
-        if (es_json_get(data, "green_notes", jval, (int)sizeof jval)) parse_alt(jval, "launcher.json:green_notes", "normal", &metro_bs_green_normal);
-        if (es_json_get(data, "high_fps", jval, (int)sizeof jval) && !metro_hfps_parse(jval, &hfps_mode, &hfps_rate)) {
+        if (es_json_get(cfgdir, "speed", jval, (int)sizeof jval)) parse_mode_respect(jval, "launcher.json:speed", &metro_speed_respect);
+        if (es_json_get(cfgdir, "fever", jval, (int)sizeof jval)) parse_mode_respect(jval, "launcher.json:fever", &metro_fever_respect);
+        if (es_json_get(cfgdir, "score", jval, (int)sizeof jval)) parse_mode_respect(jval, "launcher.json:score", &metro_score_respect);
+        if (es_json_get(cfgdir, "unlock_all", jval, (int)sizeof jval)) parse_on_off(jval, "launcher.json:unlock_all", &metro_unlock_all);
+        if (es_json_get(cfgdir, "buttons", jval, (int)sizeof jval)) parse_button_style(jval, "launcher.json:buttons", &metro_buttons_style);
+        if (es_json_get(cfgdir, "confirm", jval, (int)sizeof jval)) parse_confirm_mode(jval, "launcher.json:confirm", &metro_confirm_cross);
+        if (es_json_get(cfgdir, "key_match", jval, (int)sizeof jval)) parse_alt(jval, "launcher.json:key_match", "strict", &metro_bs_key_strict);
+        if (es_json_get(cfgdir, "green_notes", jval, (int)sizeof jval)) parse_alt(jval, "launcher.json:green_notes", "normal", &metro_bs_green_normal);
+        if (es_json_get(cfgdir, "high_fps", jval, (int)sizeof jval) && !metro_hfps_parse(jval, &hfps_mode, &hfps_rate)) {
             psp_log("emotionalsense-metro: ignoring invalid launcher.json:high_fps value '%s'\n", jval);
         } else if (jval[0]) snprintf(hfps_str, sizeof hfps_str, "%s", jval);
-        if (es_json_get(data, "tex_pack", jval, (int)sizeof jval) && jval[0]) {
+        if (es_json_get(cfgdir, "tex_pack", jval, (int)sizeof jval) && jval[0]) {
             snprintf(tex_pack_val, sizeof tex_pack_val, "%s", jval);
         }
-        if (es_json_get(data, "tex_filter", jval, (int)sizeof jval)) parse_tex_filter(jval, "launcher.json:tex_filter", &tex_filter);
-        if (es_json_get(data, "audio_buf", jval, (int)sizeof jval) && jval[0]) {
+        if (es_json_get(cfgdir, "tex_filter", jval, (int)sizeof jval)) parse_tex_filter(jval, "launcher.json:tex_filter", &tex_filter);
+        if (es_json_get(cfgdir, "audio_buf", jval, (int)sizeof jval) && jval[0]) {
             snprintf(audio_buf_val, sizeof audio_buf_val, "%s", jval);
         }
         parse_mode_respect(speed_arg, "--speed", &metro_speed_respect);
@@ -546,7 +551,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
             snprintf(audio_buf_val, sizeof audio_buf_val, "%s", audio_buf_arg);
         }
         metro_audio_offset_ms = 0;
-        if (es_json_get(data, "audio_offset", jval, (int)sizeof jval) && !metro_audio_offset_parse(jval, &metro_audio_offset_ms))
+        if (es_json_get(cfgdir, "audio_offset", jval, (int)sizeof jval) && !metro_audio_offset_parse(jval, &metro_audio_offset_ms))
             psp_log("emotionalsense-metro: ignoring invalid launcher.json:audio_offset value '%s'\n", jval);
         if (audio_offset_arg && *audio_offset_arg && !metro_audio_offset_parse(audio_offset_arg, &metro_audio_offset_ms)) {
             metro_audio_offset_ms = 0;
@@ -725,7 +730,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     metro_tribute_init();
     metro_speed_init();
     metro_texqueue_init();      /* before the dialog: the options box is drawn over the notice */
-    metro_dialog_init(data);
+    metro_dialog_init(cfgdir);
     metro_dialog_seed("speed", metro_speed_respect ? "respect" : "original");
     metro_dialog_seed("fever", metro_fever_respect ? "respect" : "original");
     metro_dialog_seed("score", metro_score_respect ? "respect" : "original");
@@ -811,5 +816,5 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
 #endif
     fflush(stdout);
     if (stuck) return METRO_RUN_FAILED;
-    return metro_dialog_exit_code() ? metro_dialog_exit_code() : ended_by_switch == METRO_SWITCH_CE ? METRO_RUN_SWITCH_CE : ended_by_switch == METRO_SWITCH_BS ? METRO_RUN_SWITCH_BS : ended_by_title ? METRO_RUN_TITLE : ended_by_frames ? METRO_RUN_FRAMES : METRO_RUN_QUIT;
+    return metro_dialog_exit_code() ? metro_dialog_exit_code() : ended_by_switch == METRO_SWITCH_RESTART ? METRO_RUN_RESTART : ended_by_switch == METRO_SWITCH_CE ? METRO_RUN_SWITCH_CE : ended_by_switch == METRO_SWITCH_BS ? METRO_RUN_SWITCH_BS : ended_by_title ? METRO_RUN_TITLE : ended_by_frames ? METRO_RUN_FRAMES : METRO_RUN_QUIT;
 }

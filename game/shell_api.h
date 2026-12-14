@@ -20,6 +20,7 @@ typedef struct {
 #define METRO_RUN_TITLE   11    /* title_hold vblanks after the title appeared */
 #define METRO_RUN_SWITCH_CE 12  /* L on the title: the Clazziquai Edition */
 #define METRO_RUN_SWITCH_BS 13  /* R on the title: the Black Square */
+#define METRO_RUN_RESTART 14    /* "Restart the game" in the options: the shell runs this edition again */
 #define METRO_RUN_FAILED  -1
 
 typedef int (*metro_game_run_fn)(metro_shell_api *shell, int argc, char **argv);

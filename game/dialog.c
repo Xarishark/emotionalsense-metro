@@ -12,7 +12,7 @@
 #include "edition.h"
 #include "dialog.h"
 
-int metro_switch_enabled, metro_skip_opening;
+int metro_switch_enabled, metro_skip_opening, metro_shell_mode;
 static volatile int g_skip_done;
 int metro_skip_active(void) { return metro_skip_opening && !g_skip_done; }
 static volatile int g_switch_req;
@@ -189,7 +189,7 @@ static uint32_t dialog_filter(uint32_t btns) {
             done = 1;
             psp_log("skip: gave up at vblank %llu, no title\n", (unsigned long long)vb);
         } else if (!done && vb >= 6 && vb % 10 < 2) btns |= 0x0008u;
-        if (done && !g_skip_done && metro_switch_enabled) g_fade_in_vb = vb + 1;
+        if (done && !g_skip_done && (metro_switch_enabled || metro_shell_mode)) g_fade_in_vb = vb + 1;
         g_skip_done = done;
     }
 
@@ -224,6 +224,13 @@ static uint32_t dialog_filter(uint32_t btns) {
         return 0;
     }
     if (!atomic_load(&g_open)) {
+        if (g_fade_out_vb && g_fade_target == METRO_SWITCH_RESTART) {   /* the game sees nothing while it fades */
+            if (!g_switch_req && psp_display_vblanks() + 1 - g_fade_out_vb >= FADE_FRAMES) {
+                g_switch_req = METRO_SWITCH_RESTART;
+                psp_log("restart: asked at vblank %llu (the shell runs this edition again)\n", (unsigned long long)psp_display_vblanks());
+            }
+            return 0;
+        }
         if (hold_mask) {                      /* just closed: hide the keys still held */
             hold_mask &= (int)btns;
             btns &= ~(uint32_t)(PAD_CANCEL | PAD_CONFIRM | PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT | PAD_SELECT);
@@ -271,8 +278,13 @@ static uint32_t dialog_filter(uint32_t btns) {
     prev_dir = dir; prev_confirm = (btns & PAD_CONFIRM) != 0; prev_cancel = cancel != 0;
     if (cf && s == 0) {
         psp_log("exit: yes, closing the game%s\n", g_restart ? " to restart it (exit code 76)" : "");
-        if (g_restart) g_exit_code = METRO_EXIT_RESTART;
         atomic_store(&g_open, 0);
+        if (g_restart && metro_shell_mode) {   /* in the shell: fade out, then the shell runs this edition again in the same window */
+            g_fade_target = METRO_SWITCH_RESTART;
+            g_fade_out_vb = psp_display_vblanks() + 1;
+            return 0;
+        }
+        if (g_restart) g_exit_code = METRO_EXIT_RESTART;
         psp_window_request_close();
         return 0;
     }

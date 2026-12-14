@@ -58,6 +58,9 @@ class TestShellChoice(unittest.TestCase):
             self.assertIn("--switch", sh)
             self.assertEqual(sh[sh.index("--window") + 1], "1440x816")
             self.assertEqual(sh[sh.index("--fullscreen") + 1], "on")
+            # both read (and the in-game options write) the launcher's own launcher.json, not the edition folder's
+            self.assertEqual(sh[sh.index("--config") + 1], str(d))
+            self.assertEqual(ex[ex.index("--config") + 1], str(d))
             # the per-game arguments carry the edition and its own texture pack, never the other's
             self.assertIn("ce=--edition", sh)
             self.assertIn("bs=bs_kr", sh)

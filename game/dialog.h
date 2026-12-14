@@ -17,6 +17,8 @@ int metro_dialog_exit_code(void);
 extern int metro_switch_enabled;
 #define METRO_SWITCH_CE 1
 #define METRO_SWITCH_BS 2
+#define METRO_SWITCH_RESTART 3   /* "Restart the game" inside the shell: the shell loads this edition again (same window) */
+extern int metro_shell_mode;   /* 1: running as a library under the shell */
 int metro_switch_request(void);
 /* The shell asks for the opening to be skipped: START is pulsed until the title scene shows, with a deadline (about 15 s of vblanks). */
 extern int metro_skip_opening;

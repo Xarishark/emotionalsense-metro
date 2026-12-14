@@ -112,3 +112,19 @@ diretórios do guest, `/dev/null` do log e três threads de fatia do FFmpeg no d
   (o launcher passa 2x se a escala é "auto") e `--fullscreen auto` não lembra o último estado; só o renderer Vulkan (`auto` ou `vulkan`) abre pelo shell;
   o upscaler automático de texturas roda só para a edição escolhida no launcher.
 
+
+## "Restart the game" dentro do shell (rodada 46)
+
+- No diálogo de opções, Restart (Sim) escurece a tela (`FADE_FRAMES`, 0,25 s), o jogo devolve `METRO_RUN_RESTART` (14, `shell_api.h`; `metro_shell_mode`
+  em `dialog.c` decide entre isso e o código 76) e o shell roda **a mesma edição** de novo: mesmo processo, mesma janela. O reinício usa a abertura curta
+  (`skip_opening`, como a troca R1): o jogador já viu a abertura e o título volta em cerca de 0,8 s, com o fade de entrada. Fora do shell (executável solo,
+  Windows) o código 76 segue para o launcher.
+- **Opções novas valem.** O shell tem `--config <raiz>` (repassado ao jogo; o launcher o passa também no executável solo): é a pasta do `launcher.json`
+  que o host lê e o diálogo grava (`cfgdir` em `host.c`). No CE a pasta de dados já era a raiz; no BS (`--data <raiz>/editions/bs_kr`) o diálogo gravava
+  num arquivo da edição que o launcher não lê, então uma opção mudada no BS não voltava no reinício (nem no solo). Agora as duas edições leem o da raiz.
+  No primeiro reinício o shell deixa de repassar as 12 opções do diálogo (`--speed --fever --score --unlock-all --buttons --confirm --key-match --green-notes
+  --high-fps --tex-pack --tex-filter --audio-buf`, de `--` e de `--game-arg`) e apaga as variáveis `EMOTIONALSENSE_METRO_*` delas, porque o host dá a
+  precedência CLI > env > launcher.json. Limite: o `--tex-pack` do launcher (que aponta para uma pasta desativada se o pacote está pela metade) também
+  cai; o `tex_pack` volta como `on`/`off` do `launcher.json`.
+- O roteiro de teste (`EMOTIONALSENSE_METRO_SCRIPT`, `--script`) vale só para a primeira execução; a reiniciada é jogada à mão ou termina por `--frames`.
+- Teste: `scripts/check_shell_restart.sh` (CE e BS).

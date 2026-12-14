@@ -99,9 +99,17 @@ static void pump(void) {
     while (SDL_PeepEvents(&e, 1, SDL_GETEVENT, SDL_QUIT, SDL_QUIT) > 0) g_quit = 1;
 }
 
+/* The flags the in-game options dialog can change, with their environment variables: after "Restart the game" the launcher.json the dialog wrote
+ * is the truth, so these are no longer passed (the host's precedence is CLI > env > launcher.json). */
+static const char *const k_dlg_flag[] = { "--speed", "--fever", "--score", "--unlock-all", "--buttons", "--confirm", "--key-match", "--green-notes",
+                                          "--high-fps", "--tex-pack", "--tex-filter", "--audio-buf", NULL };
+static const char *const k_dlg_env[] = { "SPEED", "FEVER", "SCORE", "UNLOCK_ALL", "BUTTONS", "CONFIRM", "KEY_MATCH", "GREEN_NOTES",
+                                         "HIGH_FPS", "TEX_PACK", "TEX_FILTER", "AUDIO_BUF", NULL };
+static int dlg_flag(const char *a) { for (int i = 0; k_dlg_flag[i]; i++) if (!strcmp(a, k_dlg_flag[i])) return 1; return 0; }
+
 int main(int argc, char **argv) {
     const char *seq = NULL, *script = NULL, *start = NULL;
-    const char *fullscreen = "off";
+    const char *fullscreen = "off", *config = NULL;
     int hold = 120, frames = 0, ww = 960, wh = 544, want_switch = 0, auto_loops = 0, force_skip = 0, pad_style = 0;
     char *extra[64];
     int nextra = 0;
@@ -134,6 +142,7 @@ int main(int argc, char **argv) {
             for (int g = 0; g < g_ngames; g++) if (!strcmp(g_game[g].key, a) && g_game[g].narg < 24) g_game[g].arg[g_game[g].narg++] = eq + 1;
         }
         else if (!strcmp(argv[i], "--fullscreen") && i + 1 < argc) fullscreen = argv[++i];
+        else if (!strcmp(argv[i], "--config") && i + 1 < argc) config = argv[++i];   /* the launcher.json every game reads and the options dialog writes */
         else if (!strcmp(argv[i], "--seq") && i + 1 < argc) seq = argv[++i];
         else if (!strcmp(argv[i], "--start") && i + 1 < argc) start = argv[++i];
         else if (!strcmp(argv[i], "--switch")) want_switch = 1;
@@ -174,7 +183,7 @@ int main(int argc, char **argv) {
     for (char *t = strtok(seqc, ","); t && nsteps < MAX_STEPS; t = strtok(NULL, ",")) steps[nsteps++] = t;
 
     const char *env_script = getenv("EMOTIONALSENSE_METRO_SCRIPT") ? strdup(getenv("EMOTIONALSENSE_METRO_SCRIPT")) : NULL;
-    int passthru = 0, fails = 0, switches = 0, arrived_by_switch = 0;
+    int passthru = 0, fails = 0, switches = 0, arrived_by_switch = 0, restarts = 0, from_json = 0;
     double prev_stop = 0;
     const char *cur = seq ? NULL : start ? start : g_game[0].key;
     for (int n = 0; !g_quit; n++) {
@@ -190,7 +199,8 @@ int main(int argc, char **argv) {
         else {
             if (auto_loops && switches < 2 * auto_loops) snprintf(sc + strlen(sc), sizeof sc - strlen(sc), "%s@3+90:%x:6", *sc ? "," : "0:0:0,", 0x200);
         }
-        if (*sc) setenv("EMOTIONALSENSE_METRO_SCRIPT", sc, 1); else if (env_script) setenv("EMOTIONALSENSE_METRO_SCRIPT", env_script, 1); else unsetenv("EMOTIONALSENSE_METRO_SCRIPT");   /* a script the caller (a test through the launcher) set stays */
+        if (restarts) unsetenv("EMOTIONALSENSE_METRO_SCRIPT");   /* a script is for the first run: the restarted game is played by hand (or by the test's --frames) */
+        else if (*sc) setenv("EMOTIONALSENSE_METRO_SCRIPT", sc, 1); else if (env_script) setenv("EMOTIONALSENSE_METRO_SCRIPT", env_script, 1); else unsetenv("EMOTIONALSENSE_METRO_SCRIPT");   /* a script the caller (a test through the launcher) set stays */
 
         const double t0 = now_s();
         void *h = dlopen(g_game[gi].lib, RTLD_NOW | RTLD_LOCAL);
@@ -207,8 +217,9 @@ int main(int argc, char **argv) {
         av[ac++] = "--data"; av[ac++] = g_game[gi].data;
         if (g_game[gi].ms[0]) { av[ac++] = "--ms"; av[ac++] = g_game[gi].ms; }
         if (frames > 0 || auto_loops) { av[ac++] = "--frames"; av[ac++] = fr; }
-        for (int i = 0; i < g_game[gi].narg; i++) av[ac++] = g_game[gi].arg[i];
-        for (int i = 0; i < nextra; i++) av[ac++] = extra[i];
+        if (config) { av[ac++] = "--config"; av[ac++] = (char *)config; }
+        for (int i = 0; i < g_game[gi].narg; i++) { if (from_json && dlg_flag(g_game[gi].arg[i])) { i++; continue; } av[ac++] = g_game[gi].arg[i]; }
+        for (int i = 0; i < nextra; i++) { if (from_json && dlg_flag(extra[i])) { i++; continue; } av[ac++] = extra[i]; }
         av[ac] = NULL;
         metro_shell_api api = { .window = win, .title_hold = seq && frames == 0 ? hold : auto_loops && switches >= 2 * auto_loops ? 60 : 0, .switch_enabled = can_switch, .skip_opening = arrived_by_switch || auto_loops || force_skip, .pad_style = pad_style };
         const int rc = run(&api, ac, av);
@@ -219,7 +230,7 @@ int main(int argc, char **argv) {
         const int mapped = still_mapped(g_game[gi].lib);
         const int threads = count_dir("/proc/self/task"), fds = count_dir("/proc/self/fd");
         const int sw = rc == METRO_RUN_SWITCH_CE || rc == METRO_RUN_SWITCH_BS;
-        const int ok = (rc == METRO_RUN_TITLE || rc == METRO_RUN_FRAMES || sw || rc == METRO_RUN_QUIT) && mapped == 0;
+        const int ok = (rc == METRO_RUN_TITLE || rc == METRO_RUN_FRAMES || sw || rc == METRO_RUN_RESTART || rc == METRO_RUN_QUIT) && mapped == 0;
         if (rc == 75 || rc == 76) { passthru = rc; g_quit = 1; }   /* the launcher's "open the launcher" / "restart the game" */
         else if (!ok) fails++;
         printf("run %2d %-3s rc=%d | open %.0f ms, start->title %.0f ms, stop->back %.0f ms, dlclose %.0f ms | switch %.0f ms | rss %ld kB (malloc in use %zu kB, mmapped %zu kB) threads %d fds %d mapped %d video frames %llu %s\n",
@@ -233,7 +244,14 @@ int main(int argc, char **argv) {
         if (rc == METRO_RUN_QUIT) g_quit = 1;
         if (!seq) {
             arrived_by_switch = 0;
-            if (sw) {
+            if (rc == METRO_RUN_RESTART) {   /* the options asked for a restart: the same edition again, in this window, reading the launcher.json the dialog wrote */
+                if (!from_json) {
+                    from_json = 1;
+                    for (int i = 0; k_dlg_env[i]; i++) { char nm[64]; snprintf(nm, sizeof nm, "EMOTIONALSENSE_METRO_%s", k_dlg_env[i]); unsetenv(nm); }
+                }
+                arrived_by_switch = 1; prev_stop = api.stop_s; restarts++;
+                printf("shell: restart %d of %s, stop->back %.0f ms\n", restarts, cur, (t_ret - api.stop_s) * 1e3);
+            } else if (sw) {
                 const char *to = rc == METRO_RUN_SWITCH_CE ? "ce" : "bs";
                 int known = 0;
                 for (int i = 0; i < g_ngames; i++) known |= !strcmp(g_game[i].key, to);
@@ -247,6 +265,6 @@ int main(int argc, char **argv) {
     }
     SDL_DestroyWindow(win);
     SDL_Quit();
-    printf("shell: %d switch(es), %d failed run(s)\n", switches, fails);
+    printf("shell: %d switch(es), %d restart(s), %d failed run(s)\n", switches, restarts, fails);
     return passthru ? passthru : fails ? 1 : 0;
 }

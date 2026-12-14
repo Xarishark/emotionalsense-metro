@@ -285,7 +285,7 @@ def build_launch_cmd(data_dir: Path, cfg: Mapping, extra_args: Optional[list[str
     ms = metro_edition.shared_ms(d)
     scale = norm["scale"] if norm["scale"] > 0 else 2
     cmd = [str(shell_binary(d)), "--start", norm["edition"].split("_")[0], "--switch", "--window", f"{480 * scale}x{272 * scale}",
-           "--fullscreen", {"1": "on", "0": "off"}.get(norm["fullscreen"], "auto")]
+           "--config", str(d), "--fullscreen", {"1": "on", "0": "off"}.get(norm["fullscreen"], "auto")]
     for k in eds:
         s = k.split("_")[0]
         edata = metro_edition.edition_dir(d, k)
@@ -302,7 +302,8 @@ def build_run_cmd(data_dir: Path, cfg: Mapping, extra_args: Optional[list[str]] 
     edata = metro_edition.edition_dir(Path(data_dir), norm["edition"])
     exe = game_binary(Path(data_dir), norm["edition"])
     metro_edition.migrate_ms(Path(data_dir), norm["edition"], log=lambda m: print(m, file=sys.stderr))
-    cmd = [str(exe), "--data", str(edata), "--ms", str(metro_edition.shared_ms(Path(data_dir))), "--edition", norm["edition"]]
+    cmd = [str(exe), "--data", str(edata), "--ms", str(metro_edition.shared_ms(Path(data_dir))), "--edition", norm["edition"],
+           "--config", str(data_dir)]   # the dialog writes the launcher's own launcher.json, not the edition folder's
     cmd += _game_options(norm, edata)
     if extra_args:
         cmd.extend(extra_args)
