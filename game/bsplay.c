@@ -112,12 +112,16 @@ static void strict_restore(void) {
     psp_write16(g_strict_st + METRO_INPUT_OFF_PRESSED, (uint16_t)((g_strict_before & ~g_strict_own) | (after & g_strict_own)));
     g_strict_st = 0;
 }
+static void sp_unmute(uint32_t sp) {
+    if (unmute_wanted() && mem_ok(sp + METRO_SP_OFF_VOLUME, 4) && muted_start(psp_read32(sp + METRO_SP_OFF_VOLUME))) psp_write32(sp + METRO_SP_OFF_VOLUME, 0);
+}
 void METRO_REAL(METRO_FN_SP_TICK)(void);
 void METRO_WRAP(METRO_FN_SP_TICK)(void) {
     static int trace = -1;              /* EMOTIONALSENSE_METRO_TRACE_BSPLAY=1: every step with a button pressed, to the log (a test aid) */
     if (trace < 0) trace = getenv("EMOTIONALSENSE_METRO_TRACE_BSPLAY") != NULL;
     skip_poll();
     strict_restore();
+    if (metro_bs_green_normal) sp_unmute(psp_cpu.r[PSP_REG_A0]);   /* Round 44: nothing mutes the music with green_notes=normal (an unplayed opening included) */
     if (psp_cpu.frame && psp_cpu.frame->ret == METRO_RA_NOTE_STEP) {
         const uint32_t st = psp_cpu.r[PSP_REG_S0], lane = psp_cpu.r[PSP_REG_S3], note = psp_cpu.r[PSP_REG_S2];
         if (mem_ok(st + METRO_INPUT_OFF_PRESSED, 2) && mem_ok(note, 36) && lane < METRO_LANE_SLOTS) {
@@ -158,9 +162,6 @@ void METRO_WRAP(METRO_FN_JUDGE_RESET)(void) {
             metro_bs_analog_skip ? "analog opening skipped" : "green notes normal");
 }
 
-static void sp_unmute(uint32_t sp) {
-    if (unmute_wanted() && mem_ok(sp + METRO_SP_OFF_VOLUME, 4) && muted_start(psp_read32(sp + METRO_SP_OFF_VOLUME))) psp_write32(sp + METRO_SP_OFF_VOLUME, 0);
-}
 void METRO_REAL(METRO_FN_SP_INIT_VOLUME)(void);
 void METRO_WRAP(METRO_FN_SP_INIT_VOLUME)(void) {
     const uint32_t sp = psp_cpu.r[PSP_REG_A0];
@@ -206,7 +207,7 @@ void METRO_WRAP(METRO_FN_EVENT_FETCH)(void) {
 /* ---- the song's start mutes the BGM object itself (0x00010EAC with -5000 from 0x00057714, after Judge::Reset): the same call with 0 ---- */
 void METRO_REAL(METRO_FN_BGM_VOLUME)(void);
 void METRO_WRAP(METRO_FN_BGM_VOLUME)(void) {
-    if (unmute_wanted() && psp_cpu.r[PSP_REG_RA] == METRO_RA_START_MUTE && muted_start(psp_cpu.r[PSP_REG_A1])) psp_cpu.r[PSP_REG_A1] = 0;
+    if (muted_start(psp_cpu.r[PSP_REG_A1]) && (metro_bs_green_normal || (unmute_wanted() && psp_cpu.r[PSP_REG_RA] == METRO_RA_START_MUTE))) psp_cpu.r[PSP_REG_A1] = 0;
     METRO_REAL(METRO_FN_BGM_VOLUME)();
 }
 #endif

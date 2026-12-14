@@ -596,8 +596,8 @@ for r in $routes; do
                 done
                 [ "$original_vol_810" = FFFFEC78 ] && [ "$original_vol_900" = FFFFEC78 ] || { echo "FAIL [$r]: original not muted (volume $original_vol_810 / $original_vol_900, expected FFFFEC78)" >&2; exit 1; }
                 [ "$original_brk_810" = 00000001 ] || { echo "FAIL [$r]: original: the unplayed opening note should be 1 BREAK, got $original_brk_810" >&2; exit 1; }
-                # R44: green_notes leaves the opening note alone, so an unplayed opening mutes as in the original (bs_opening_hit covers the hit)
-                [ "$r" = bs_green_notes ] && want=FFFFEC78 || want=00000000
+                # R44: with green_notes=normal nothing mutes the music, an unplayed opening (a BREAK, still judged) included
+                want=00000000
                 [ "$option_vol_810" = $want ] && [ "$option_vol_900" = $want ] || { echo "FAIL [$r]: with $opt $alt the volume is $option_vol_810 / $option_vol_900 (expected $want)" >&2; exit 1; }
                 if [ "$r" = bs_analog_intro ]; then
                     [ "$option_brk_900" = 00000000 ] || { echo "FAIL [$r]: the opening note was still judged (BREAK $option_brk_900)" >&2; exit 1; }
