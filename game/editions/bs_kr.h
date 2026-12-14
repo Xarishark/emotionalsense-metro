@@ -170,12 +170,18 @@
 #define METRO_SPEEDUI_SELDIG_RECT 340, 8, 440, 36
 #define METRO_SPEEDUI_HUDDIG_KEY 0x2a4ae07ac401adeaull
 #define METRO_SPEEDUI_HUDDIG_RECT 300, 24, 900, 60
+/* the pause slider reuses the frame and digit sprites: its box at the left of the menu (CE 124,133 / BS 125,123), digits 137..173 x 140..152 (BS 138..174 x 130..142) */
+#define METRO_SPEEDUI_PAUSE_FRAME_RECT 100, 100, 220, 180
+#define METRO_SPEEDUI_PAUSE_DIG_RECT 120, 110, 200, 160
+#define METRO_SPEEDUI_PAUSE_RGB  0xA53431  /* colour of the digits in the pause slider's box */
+#define METRO_PAUSE_SLIDER_VAL   0xB4u  /* the slider widget's value (game index 0..10), at the widget's +0xB4 */
 
 /* Linker --wrap targets */
 #define METRO_FN_SPEED_DOWN            0006ECFC     /* CE 00051FE8 */
 #define METRO_FN_SPEED_UP              0006ABC8     /* CE 00052074 */
 #define METRO_FN_PANEL_SET_SPD_IDX     000688E8     /* CE 00052108 */
 #define METRO_FN_SELECT_SPEED_STEP     000CCC18     /* CE 000B18D0 */
+#define METRO_FN_PAUSE_SLIDER_UPDATE   00071C28     /* (widget): the pause slider's per-frame update; it calls the L/R step (CE 0x59864, BS 0x718A4) inside its own file */
 #define METRO_FN_JUDGE_CALC_RESULT     0006801C     /* CE 00050890 */
 #define METRO_FN_RESULT_RENDER         0007B818     /* CE 00063ED4 */
 #define METRO_FN_HUD_SET_RECORD        000796A4     /* CE 000606E8 */

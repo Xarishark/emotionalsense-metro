@@ -413,17 +413,47 @@ void METRO_WRAP(METRO_FN_SELECT_SPEED_STEP)(void) {
     psp_log("speed: selection %s -> AV %d.%d (byte %u) vb=%llu\n", down ? "L" : "R", g_v / 10, g_v % 10, (unsigned)opt_idx_from_tenths(g_v), (unsigned long long)psp_display_vblanks());
 }
 
+/* ---- Pause (MainGame): the speed slider ----
+ * 0x5927C (BS 0x71C28) is the slider widget's per-frame update: it calls the step 0x59864 (L/R while paused; the value at +0xB4 goes
+ * one game index up or down, wrapping through 0.5x) and the pause update (0x423DC) then pushes that index to the Panel. The step
+ * is called from the same file, where a --wrap does not reach, so the update is wrapped. Respect lets it run, reads the direction
+ * from the index it left, takes a 0.1 step of g_v instead, writes the valid index of the new speed back (no wrap: 1.0..7.0) and
+ * applies the target to the Panel itself, since 0.1 steps often keep the same index and the push would never come. */
+void METRO_REAL(METRO_FN_PAUSE_SLIDER_UPDATE)(void);
+void METRO_WRAP(METRO_FN_PAUSE_SLIDER_UPDATE)(void) {
+    const uint32_t w = psp_cpu.r[PSP_REG_A0];
+    const uint32_t app = psp_read32(METRO_APP_PTR);
+    const int ok = speed_active() && psp_read32(METRO_SCENE_WORD) == METRO_SCENE_MAINGAME && ram_ptr(app) && ram_ptr(w) &&
+                   psp_read32(app + METRO_MG_OFF_SP_STATE) == 2;
+    const uint32_t o = ok ? psp_read32(w + METRO_PAUSE_SLIDER_VAL) : 0;
+    METRO_REAL(METRO_FN_PAUSE_SLIDER_UPDATE)();
+    if (!ok) return;
+    const uint32_t n = psp_read32(w + METRO_PAUSE_SLIDER_VAL);
+    if (n == o || o > 10 || n > 10) return;
+    lazy_init();
+    const int up = n == (o == 10 ? 0u : o + 1u);
+    const int nv = g_v + (up ? 1 : -1);
+    g_v = nv < MIN_T ? MIN_T : nv > MAX_T ? MAX_T : nv;
+    mark_dirty();
+    psp_write32(w + METRO_PAUSE_SLIDER_VAL, opt_idx_from_tenths(g_v));
+    float tgt = 0.0f, bpm = 0.0f;
+    apply_to_panel(0, 0, &tgt, &bpm);
+    psp_log("speed: pause %s -> AV %d.%d (byte %u) tgt=%.4f vb=%llu\n", up ? "R" : "L", g_v / 10, g_v % 10, (unsigned)opt_idx_from_tenths(g_v), (double)tgt, (unsigned long long)psp_display_vblanks());
+}
+
 /* ---- The widgets the game draws with a speed of its own, redrawn by the host (Respect only) ----
  * The selection's bar ("L -[3.0x]- R": the bar strip, the box frame and the digits, three textures) and the "SPEED x 2.0" digits of
  * the play. psprecomp does not draw them (psp_render_set_hide_rules) and reports where they were this frame (psp_render_hide_seen,
  * the real geometry and alpha, so the animation is followed to the pixel); the overlay draws the host's version there: the box
  * with the tenths, the L / R pills labelled by the button style, the play's digits. Original keeps the game's own. */
-enum { HW_BAR, HW_FRAME, HW_SELDIG, HW_HUDDIG };
+enum { HW_BAR, HW_FRAME, HW_SELDIG, HW_HUDDIG, HW_PFRAME, HW_PDIG };
 static const psp_hide_rule k_hide[] = {
     { METRO_SPEEDUI_BAR_KEY,    METRO_SPEEDUI_BAR_RECT },
     { METRO_SPEEDUI_FRAME_KEY,  METRO_SPEEDUI_FRAME_RECT },
     { METRO_SPEEDUI_SELDIG_KEY, METRO_SPEEDUI_SELDIG_RECT },
     { METRO_SPEEDUI_HUDDIG_KEY, METRO_SPEEDUI_HUDDIG_RECT },
+    { METRO_SPEEDUI_FRAME_KEY,  METRO_SPEEDUI_PAUSE_FRAME_RECT },   /* the pause slider's box: the same two sprites, elsewhere */
+    { METRO_SPEEDUI_SELDIG_KEY, METRO_SPEEDUI_PAUSE_DIG_RECT },
 };
 static int g_hide_on;
 
@@ -444,7 +474,7 @@ static uint64_t box_gen(void) {
     if (!g_hide_on) return 0;
     uint64_t h = 1469598103934665603ull;
     int r[5];
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 6; i++) {
         const int n = seen(i, r);
         h = (h ^ (uint64_t)n) * 1099511628211ull;
         for (int k = 0; k < 5 && n; k++) h = (h ^ (uint64_t)(unsigned)r[k]) * 1099511628211ull;
@@ -503,14 +533,16 @@ static int box_draw(uint32_t *px, int w, int h) {
         }
         drew = 1;
     }
-    if (seen(HW_FRAME, fr)) {
+    for (int k = 0; k < 2; k++) {       /* the selection's box, then the pause slider's (digits in the edition's own colour) */
+        if (!seen(k ? HW_PFRAME : HW_FRAME, fr)) continue;
         const float a = (float)fr[4] / 255.0f;
         const int bx = fr[0] + 6, by = fr[1] + 6;
+        const int v = k ? g_v : g_v + g_fever_boost;
         fillu(px, w, h, s, bx, by, 49, 16, 0xB0B0B8, a);
         fillu(px, w, h, s, bx + 1, by + 1, 47, 14, 0x000000, a);
         char t[8];
-        snprintf(t, sizeof t, "%d.%dx", (g_v + g_fever_boost) / 10, (g_v + g_fever_boost) % 10);
-        text_c(px, w, h, s, t, 11.5f, (float)bx + 24.5f, (float)by + 12.2f, 0xEAEAEA, a);
+        snprintf(t, sizeof t, "%d.%dx", v / 10, v % 10);
+        text_c(px, w, h, s, t, 11.5f, (float)bx + 24.5f, (float)by + 12.2f, k ? METRO_SPEEDUI_PAUSE_RGB : 0xEAEAEA, a);
         drew = 1;
     }
     /* shortcut: digits only once the label has rested (x 419) for HUD_STILL vblanks; while it slides the hidden rect and the label disagree by a frame

@@ -144,8 +144,8 @@ run_route() {
 if [ "$#" -gt 0 ]; then
     routes="$*"
 else
-    routes="boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart"
-    [ -n "$bs_data" ] && routes="$routes link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_boot_title bs_arcade_2b_play bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_cross bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_sos_full_off"
+    routes="boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart"
+    [ -n "$bs_data" ] && routes="$routes link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_cross bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_sos_full_off"
 fi
 
 # Keep the SD.BIN produced by boot_title so subsequent routes test save reload
@@ -218,6 +218,20 @@ for r in $routes; do
                 exit 1
             }
             echo "PASS [arcade_2b_play]: reached Arcade 2B gameplay and pause"
+            ;;
+        speed_pause)
+            # the pause slider in Respect: R R R, L = +0.1 x3, -0.1 (the game alone moves it one index, 0.5x to 1.0x, per press)
+            sc="$tmp/sc_$r"
+            mk_scratch "$sc"
+            if [ -d "$saved_ms/PSP/SAVEDATA" ]; then
+                cp -a "$saved_ms/." "$sc/ms/"
+            elif [ -d "$abs_data/ms/PSP/SAVEDATA" ]; then
+                cp -a "$abs_data/ms/." "$sc/ms/"
+            fi
+            opt_args="--speed respect"; run_route speed_pause 1700 "$sc" ""; opt_args=""
+            LOG="$tmp/speed_pause.log"
+            grep "^speed: \(song start\|pause\)" "$LOG" | tail -n 5 | sed 's/.*AV \([0-9]*\)\.\([0-9]\).*/\1\2/' | awk 'NR>1{printf "%d ", $1-p} {p=$1}' | grep -q '^1 1 1 -1 $' || { echo "FAIL [speed_pause]: the pause slider did not step +0.1 +0.1 +0.1 -0.1 from the song's AV" >&2; grep "^speed:" "$LOG" >&2; exit 1; }
+            echo "PASS [speed_pause]: pause slider in steps of 0.1 (R R R L = +0.1 +0.1 +0.1 -0.1)"
             ;;
         season2_smoke)
             if [ ! -f "$s2_src/DATA.TPA" ]; then
@@ -541,7 +555,7 @@ for r in $routes; do
             fi
             abs_data="$ce_abs"; game="$ce_game"
             ;;
-        bs_exit_dialog|bs_options_dialog|bs_audio_offset|bs_supersonic|bs_buttons_xbox|bs_buttons_cross|bs_analog_intro|bs_key_match|bs_green_notes|bs_opening_hit|bs_sos_full|bs_sos_full_free|bs_sos_full_off)
+        bs_exit_dialog|bs_options_dialog|bs_audio_offset|bs_supersonic|bs_speed_pause|bs_buttons_xbox|bs_buttons_cross|bs_analog_intro|bs_key_match|bs_green_notes|bs_opening_hit|bs_sos_full|bs_sos_full_free|bs_sos_full_off)
             [ -n "$bs_data" ] || { echo "error: route $r needs METRO_CHECK_BS_DATA (a prepared bs_kr directory)" >&2; exit 2; }
             ce_abs="$abs_data"; ce_game="$game"; abs_data="$bs_abs"; game="$bs_game"
             sc="$tmp/sc_$r"
@@ -699,6 +713,13 @@ for r in $routes; do
                     echo "PASS [$r]: EMOTIONALSENSE_METRO_SON_OF_SUN_FULL=0 leaves the disc's lists (song byte '$song', not 48)"
                 fi
                 ;;
+            bs_speed_pause)
+                # the pause slider in Respect, as speed_pause (the BS's widget: update 0x71C28, step 0x718A4)
+                opt_args="--speed respect"; run_route bs_speed_pause 1300 "$sc" ""; opt_args=""
+                LOG="$tmp/bs_speed_pause.log"
+                grep "^speed: \(song start\|pause\)" "$LOG" | tail -n 5 | sed 's/.*AV \([0-9]*\)\.\([0-9]\).*/\1\2/' | awk 'NR>1{printf "%d ", $1-p} {p=$1}' | grep -q '^1 1 1 -1 $' || { echo "FAIL [bs_speed_pause]: the pause slider did not step +0.1 +0.1 +0.1 -0.1 from the song's AV" >&2; grep "^speed:" "$LOG" >&2; exit 1; }
+                echo "PASS [bs_speed_pause]: pause slider in steps of 0.1 (R R R L = +0.1 +0.1 +0.1 -0.1)"
+                ;;
             bs_buttons_xbox)
                 # Club Tour map and the club's music select with the Xbox symbols (R34: rules of game/editions/bs_kr_glyphs.inc); the repaint is Vulkan only
                 opt_args="--buttons xbox"; run_route bs_buttons_xbox 780 "$sc" ""; opt_args=""
@@ -806,7 +827,7 @@ for r in $routes; do
             esac
             ;;
         *)
-            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart bs_boot_title bs_arcade_2b_play bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_cross link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_sos_full_off)" >&2
+            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_cross link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_sos_full_off)" >&2
             exit 2
             ;;
     esac

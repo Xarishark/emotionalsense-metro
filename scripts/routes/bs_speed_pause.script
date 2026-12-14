@@ -1,0 +1,14 @@
+# Route: bs_speed_pause (BS-KR, --speed respect: the pause slider steps the AV by 0.1). Title -> mode list -> music select -> first song -> START (pause) -> R R R, L -> CIRCLE on Continue. Expected: AV 4.1 4.2 4.3 4.2.
+
+120:0008:6
+160:2000:6
+360:0020:6
+440:0008:6
+480:2000:6
+580:2000:6
+760:0008:6
+900:0200:4
+950:0200:4
+1000:0200:4
+1050:0100:4
+1150:2000:6
