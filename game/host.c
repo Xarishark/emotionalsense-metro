@@ -393,7 +393,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     int ended_by_frames = 0, ended_by_title = 0, ended_by_switch = 0;
     metro_switch_enabled = shell ? shell->switch_enabled : 0;
     metro_skip_opening = shell ? shell->skip_opening : 0;
-    metro_shell_mode = shell != NULL;
+    metro_shell_mode = shell != NULL && shell->window != NULL;   /* --nowindow (tools, routes): the executable's behaviour, restart leaves with 76 */
     uint64_t title_vb = 0;
     if (shell) shell->start_s = host_monotonic_seconds();
     host_stdio_init();

@@ -3,7 +3,7 @@
  *
  *   emotionalsense-metro-shell --game KEY=LIB,DATA[,MS] [--game ...] [--save KEY=FILE ...] [--switch] [--start KEY]
  *                              [--seq KEY,KEY,... [--hold N]] [--auto-switch LOOPS] [--frames N] [--script FILE]
- *                              [--window WxH] [-- extra game arguments]
+ *                              [--window WxH] [--nowindow] [-- extra game arguments]
  *
  * Without --seq it plays: START KEY first, and with --switch (needs a --save for every game, each file existing) L on a title goes to the
  * Clazziquai Edition (key ce) and R to the Black Square (key bs), the destination's opening skipped by START pulses until its title shows.
@@ -110,7 +110,7 @@ static int dlg_flag(const char *a) { for (int i = 0; k_dlg_flag[i]; i++) if (!st
 int main(int argc, char **argv) {
     const char *seq = NULL, *script = NULL, *start = NULL;
     const char *fullscreen = "off", *config = NULL;
-    int hold = 120, frames = 0, ww = 960, wh = 544, want_switch = 0, auto_loops = 0, force_skip = 0, pad_style = 0;
+    int hold = 120, frames = 0, ww = 960, wh = 544, want_switch = 0, auto_loops = 0, force_skip = 0, pad_style = 0, nowindow = 0;
     char *extra[64];
     int nextra = 0;
     for (int i = 1; i < argc; i++) {
@@ -120,11 +120,12 @@ int main(int argc, char **argv) {
             *eq = 0;
             snprintf(g_game[g_ngames].key, sizeof g_game[0].key, "%s", a);
             char *lib = eq + 1;
-            c1 = strchr(lib, ',');
+            const char sep = strchr(lib, '\x1f') ? '\x1f' : ',';   /* the launcher uses \x1f: a path may hold a comma */
+            c1 = strchr(lib, sep);
             if (!c1) { fprintf(stderr, "--game KEY=LIB,DATA[,MS]\n"); return 2; }
             *c1 = 0;
             snprintf(g_game[g_ngames].lib, sizeof g_game[0].lib, "%s", lib);
-            char *data = c1 + 1, *c2 = strchr(data, ',');
+            char *data = c1 + 1, *c2 = strchr(data, sep);
             if (c2) { *c2 = 0; snprintf(g_game[g_ngames].ms, sizeof g_game[0].ms, "%s", c2 + 1); }
             snprintf(g_game[g_ngames].data, sizeof g_game[0].data, "%s", data);
             g_ngames++;
@@ -146,6 +147,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--seq") && i + 1 < argc) seq = argv[++i];
         else if (!strcmp(argv[i], "--start") && i + 1 < argc) start = argv[++i];
         else if (!strcmp(argv[i], "--switch")) want_switch = 1;
+        else if (!strcmp(argv[i], "--nowindow")) nowindow = 1;   /* the game makes its own window, as the executable did: tools, routes, texture dump */
         else if (!strcmp(argv[i], "--skip-opening")) force_skip = 1;
         else if (!strcmp(argv[i], "--auto-switch") && i + 1 < argc) { auto_loops = atoi(argv[++i]); want_switch = 1; }
         else if (!strcmp(argv[i], "--hold") && i + 1 < argc) hold = atoi(argv[++i]);
@@ -170,11 +172,20 @@ int main(int argc, char **argv) {
     if (want_switch && g_ngames < 2) printf("shell: switching is off, one game only\n");
 
     if (getenv("MALLOC_TRACE")) mtrace();   /* with LD_PRELOAD=libc_malloc_debug.so.0: a leak hunt */
-    if (SDL_Init(SDL_INIT_VIDEO) != 0) { fprintf(stderr, "SDL_Init: %s\n", SDL_GetError()); return 1; }
-    SDL_Window *win = SDL_CreateWindow("EmotionalSense-Metro", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ww, wh,
-                                       SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_VULKAN |
-                                       (!strcmp(fullscreen, "on") || (!strcmp(fullscreen, "auto") && getenv("GAMESCOPE_WAYLAND_DISPLAY")) ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0));
-    if (!win) { fprintf(stderr, "window: %s\n", SDL_GetError()); return 1; }
+    if (!nowindow && SDL_Init(SDL_INIT_VIDEO) != 0) { fprintf(stderr, "SDL_Init: %s\n", SDL_GetError()); return 1; }
+    /* A Vulkan window only for a renderer that draws with Vulkan; software and null get an ordinary one (the game's SDL renderer shows it).
+     * If SDL cannot make a Vulkan window (no driver, the dummy video driver) an ordinary one is made, as the executable did. */
+    const char *rend = getenv("EMOTIONALSENSE_METRO_RENDERER");
+    for (int i = 0; i < nextra - 1; i++) if (!strcmp(extra[i], "--renderer")) rend = extra[i + 1];
+    const int want_vk = !(rend && (!strcmp(rend, "software") || !strcmp(rend, "null")));
+    const Uint32 wf = SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI |
+                      (!strcmp(fullscreen, "on") || (!strcmp(fullscreen, "auto") && getenv("GAMESCOPE_WAYLAND_DISPLAY")) ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+    SDL_Window *win = NULL;
+    if (!nowindow) {
+        if (want_vk) win = SDL_CreateWindow("EmotionalSense-Metro", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ww, wh, wf | SDL_WINDOW_VULKAN);
+        if (!win) win = SDL_CreateWindow("EmotionalSense-Metro", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ww, wh, wf);
+        if (!win) { fprintf(stderr, "window: %s\n", SDL_GetError()); return 1; }
+    }
     printf("shell: pid %d, baseline rss %ld kB, threads %d, fds %d\n", getpid(), rss_kb(), count_dir("/proc/self/task"), count_dir("/proc/self/fd"));
 
     char *steps[MAX_STEPS];
@@ -183,7 +194,7 @@ int main(int argc, char **argv) {
     for (char *t = strtok(seqc, ","); t && nsteps < MAX_STEPS; t = strtok(NULL, ",")) steps[nsteps++] = t;
 
     const char *env_script = getenv("EMOTIONALSENSE_METRO_SCRIPT") ? strdup(getenv("EMOTIONALSENSE_METRO_SCRIPT")) : NULL;
-    int passthru = 0, fails = 0, switches = 0, arrived_by_switch = 0, restarts = 0, from_json = 0;
+    int last_rc = 0, passthru = 0, fails = 0, switches = 0, arrived_by_switch = 0, restarts = 0, from_json = 0;
     double prev_stop = 0;
     const char *cur = seq ? NULL : start ? start : g_game[0].key;
     for (int n = 0; !g_quit; n++) {
@@ -223,6 +234,7 @@ int main(int argc, char **argv) {
         av[ac] = NULL;
         metro_shell_api api = { .window = win, .title_hold = seq && frames == 0 ? hold : auto_loops && switches >= 2 * auto_loops ? 60 : 0, .switch_enabled = can_switch, .skip_opening = arrived_by_switch || auto_loops || force_skip, .pad_style = pad_style };
         const int rc = run(&api, ac, av);
+        last_rc = rc;
         if (api.pad_style > 0) pad_style = api.pad_style;   /* the next game starts with the symbols of the pad in use */
         const double t_ret = now_s();
         if (!getenv("SHELL_NO_DLCLOSE")) dlclose(h);
@@ -263,8 +275,8 @@ int main(int argc, char **argv) {
             }
         } else prev_stop = api.stop_s;
     }
-    SDL_DestroyWindow(win);
-    SDL_Quit();
+    if (win) SDL_DestroyWindow(win);
+    if (!nowindow) SDL_Quit();
     printf("shell: %d switch(es), %d restart(s), %d failed run(s)\n", switches, restarts, fails);
-    return passthru ? passthru : fails ? 1 : 0;
+    return nowindow ? (last_rc == METRO_RUN_FRAMES || last_rc == METRO_RUN_TITLE ? 0 : last_rc) : passthru ? passthru : fails ? 1 : 0;   /* --nowindow: the game's exit code as the executable gave it (--frames reached is 0) */
 }
