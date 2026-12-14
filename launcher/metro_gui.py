@@ -47,7 +47,7 @@ OPTION_TABS = (
     ("video", ("renderer", "scale", "internal_scale", "fullscreen", "fps", "high_fps")),
     ("textures", ("tex_pack", "tex_filter", "tex_model", "texpack_auto", "texpack_build", "texpack_queue")),
     ("controls", ("buttons", "confirm")),
-    ("rules", ("speed", "fever", "score", "unlock_all")),
+    ("rules", ("speed", "fever", "score", "unlock_all", "analog_intro", "key_match", "green_notes")),
     ("audio", ("audio_buf", "audio_offset")),
     ("general", ("edition", "language", "theme", "verbose", "perf", "trace_audio", "open_data")),
 )
@@ -58,7 +58,7 @@ CHOICES = {   # launcher.json key -> the values the left/right keys go through
     "tex_pack": metro_config.TEX_PACK_VALUES, "tex_filter": metro_config.TEX_FILTER_VALUES,
     "tex_model": metro_config.TEX_MODEL_VALUES, "texpack_auto": metro_config.UNLOCK_VALUES, "buttons": metro_config.BUTTONS_VALUES,
     "confirm": metro_config.CONFIRM_VALUES, "speed": metro_config.RESPECT_VALUES, "fever": metro_config.RESPECT_VALUES,
-    "score": metro_config.RESPECT_VALUES, "unlock_all": metro_config.UNLOCK_VALUES,
+    "score": metro_config.RESPECT_VALUES, "unlock_all": metro_config.UNLOCK_VALUES, **metro_config.BS_PLAY,
     "audio_buf": metro_config.AUDIO_BUF_VALUES, "language": metro_config.LANGUAGE_VALUES,
     "theme": metro_config.THEME_VALUES, "verbose": (False, True), "perf": (False, True), "trace_audio": (False, True),
 }
@@ -346,7 +346,7 @@ class Ui:
     def options_rows(self) -> list:
         """(key, label, value text) of the current tab."""
         two = len(self.ready_editions()) > 1
-        return [(k, t("opt." + k), self.value_label(k)) for k in OPTION_TABS[self.tab][1] if k != "edition" or two]
+        return [(k, t("opt." + k), self.value_label(k)) for k in OPTION_TABS[self.tab][1] if (k != "edition" or two) and metro_edition.EDITION_ONLY.get(k, self.cfg["edition"]) == self.cfg["edition"]]
 
     def value_label(self, key: str) -> str:
         if key in ACTIONS:

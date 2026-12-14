@@ -28,6 +28,8 @@ FULLSCREEN_VALUES = ("auto", "1", "0")
 RESPECT_VALUES = ("original", "respect")
 RESPECT_KEYS = ("speed", "fever", "score")
 UNLOCK_VALUES = ("on", "off")
+# Black Square play options: key -> (CLI/env/launcher.json name suffix is the key; values: original first, then the alternative)
+BS_PLAY = {"analog_intro": ("original", "skip"), "key_match": ("original", "strict"), "green_notes": ("original", "normal")}
 BUTTONS_VALUES = ("auto", "playstation", "xbox", "steamdeck", "nintendo", "keyboard")
 CONFIRM_VALUES = ("original", "cross")
 HIGH_FPS_VALUES = ("auto", "off", "on", "75", "90", "120", "144", "240")
@@ -86,6 +88,9 @@ CONFIG_DEFAULTS: dict = {
     "fever": "original",      # original | respect (Auto Fever, no lane speed-up)
     "score": "original",      # original | respect (1,000,000-point score)
     "unlock_all": "on",       # on | off (unlock all songs/modes/items; preserves SD.BIN records)
+    "analog_intro": "original",  # original | skip (Black Square: no analog "Try your ability" opening)
+    "key_match": "original",     # original (a wrong key counts the note) | strict (BREAK, as in BS-JP) (Black Square)
+    "green_notes": "original",   # original | normal (green notes are ordinary and never mute the music) (Black Square)
     "buttons": "auto",        # auto | playstation | xbox | steamdeck | nintendo | keyboard
     "confirm": "original",    # original (Circle) | cross (Cross confirms outside song)
     "high_fps": "auto",       # auto | off | on | 75 | 90 | 120 | 144 | ...
@@ -158,6 +163,9 @@ def validate_config(raw: Mapping) -> dict:
             cfg["unlock_all"] = "on"
         elif v in ("off", "0", "false"):
             cfg["unlock_all"] = "off"
+    for bkey, bvals in BS_PLAY.items():
+        if bkey in raw and str(raw[bkey]) in bvals:
+            cfg[bkey] = str(raw[bkey])
     if "buttons" in raw and str(raw["buttons"]) in BUTTONS_VALUES:
         cfg["buttons"] = str(raw["buttons"])
     if "confirm" in raw and str(raw["confirm"]) in CONFIRM_VALUES:
@@ -320,6 +328,9 @@ def _game_options(norm: Mapping, edata: Optional[Path]) -> list[str]:
             cmd += [f"--{rkey}", norm[rkey]]
     if norm["unlock_all"] != "on":
         cmd += ["--unlock-all", norm["unlock_all"]]
+    for bkey in BS_PLAY:
+        if norm[bkey] != "original" and norm["edition"] == metro_edition.EDITION_ONLY[bkey]:
+            cmd += ["--" + bkey.replace("_", "-"), norm[bkey]]
     if norm["buttons"] != "auto":
         cmd += ["--buttons", norm["buttons"]]
     if norm["confirm"] != "original":
@@ -348,6 +359,9 @@ def build_run_env(cfg: Mapping, base: Optional[Mapping[str, str]] = None) -> dic
             env[f"EMOTIONALSENSE_METRO_{rkey.upper()}"] = norm[rkey]
     if norm["unlock_all"] != "on":
         env["EMOTIONALSENSE_METRO_UNLOCK_ALL"] = norm["unlock_all"]
+    for bkey in BS_PLAY:
+        if norm[bkey] != "original" and norm["edition"] == metro_edition.EDITION_ONLY[bkey]:
+            env[f"EMOTIONALSENSE_METRO_{bkey.upper()}"] = norm[bkey]
     if norm["buttons"] != "auto":
         env["EMOTIONALSENSE_METRO_BUTTONS"] = norm["buttons"]
     if norm["confirm"] != "original":

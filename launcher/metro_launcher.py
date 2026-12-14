@@ -215,6 +215,12 @@ def build_parser() -> argparse.ArgumentParser:
                    help="Respect 1,000,000-point score (Club Tour stays original)")
     p.add_argument("--unlock-all", choices=metro_config.UNLOCK_VALUES, default=None,
                    help="Unlock all songs, modes and items without overwriting records (default: on)")
+    p.add_argument("--analog-intro", choices=metro_config.BS_PLAY["analog_intro"], default=None,
+                   help="Black Square: skip the analog opening of every song (default: original)")
+    p.add_argument("--key-match", choices=metro_config.BS_PLAY["key_match"], default=None,
+                   help="Black Square: strict judgement, a wrong key at a note's time is a BREAK (default: original)")
+    p.add_argument("--green-notes", choices=metro_config.BS_PLAY["green_notes"], default=None,
+                   help="Black Square: green notes become ordinary notes and never mute the music (default: original)")
     p.add_argument("--buttons", choices=metro_config.BUTTONS_VALUES, default=None,
                    help="Button glyph style in menus (default: auto = the controller used last; Vulkan renderer only)")
     p.add_argument("--confirm", choices=metro_config.CONFIRM_VALUES, default=None,
@@ -258,7 +264,7 @@ def _apply_cli_overrides(cfg: dict, args: argparse.Namespace) -> dict:
     if args.edition is not None:
         merged["edition"] = args.edition
     for key in ("renderer", "scale", "internal_scale", "fullscreen", "fps", "verbose", "perf", "trace_audio",
-                *metro_config.RESPECT_KEYS, "unlock_all", "buttons", "confirm", "high_fps",
+                *metro_config.RESPECT_KEYS, "unlock_all", *metro_config.BS_PLAY, "buttons", "confirm", "high_fps",
                 "tex_pack", "tex_filter", "tex_model", "texpack_auto", "audio_buf", "audio_offset", "theme", "language"):
         val = getattr(args, key)
         if val is not None:
