@@ -1,0 +1,13 @@
+# Route: bs_buttons_footer (BS-KR, existing SD.BIN -> title -> mode list -> FREE PLAY -> Freestyle 4B select, scene 12; the footer there is a texture of its own
+# (0x7c7bf6a9c73e5e82), not the Club one). Same keys as bs_sos_full_free up to the select screen. Button masks: 0008=START, 0020=RIGHT, 2000=CIRCLE
+120:0008:6
+160:2000:6
+360:0020:6
+440:0008:6
+470:0020:4
+490:0020:4
+510:0020:4
+530:0020:4
+550:0020:4
+590:2000:6
+760:2000:6

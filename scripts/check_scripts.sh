@@ -160,7 +160,7 @@ if [ "$#" -gt 0 ]; then
     routes="$*"
 else
     routes="boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart"
-    [ -n "$bs_data" ] && routes="$routes link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_cross bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_sos_full_off"
+    [ -n "$bs_data" ] && routes="$routes link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_sos_full_off"
 fi
 
 # Keep the SD.BIN produced by boot_title so subsequent routes test save reload
@@ -570,7 +570,7 @@ for r in $routes; do
             fi
             abs_data="$ce_abs"; game="$ce_game"
             ;;
-        bs_exit_dialog|bs_options_dialog|bs_audio_offset|bs_supersonic|bs_speed_pause|bs_buttons_xbox|bs_buttons_cross|bs_analog_intro|bs_key_match|bs_green_notes|bs_opening_hit|bs_sos_full|bs_sos_full_free|bs_sos_full_off)
+        bs_exit_dialog|bs_options_dialog|bs_audio_offset|bs_supersonic|bs_speed_pause|bs_buttons_xbox|bs_buttons_footer|bs_buttons_cross|bs_analog_intro|bs_key_match|bs_green_notes|bs_opening_hit|bs_sos_full|bs_sos_full_free|bs_sos_full_off)
             [ -n "$bs_data" ] || { echo "error: route $r needs METRO_CHECK_BS_DATA (a prepared bs_kr directory)" >&2; exit 2; }
             ce_abs="$abs_data"; ce_game="$game"; abs_data="$bs_abs"; game="$bs_game"
             sc="$tmp/sc_$r"
@@ -748,6 +748,35 @@ for r in $routes; do
                     echo "PASS [bs_buttons_xbox]: hook ok (glyph repaint is checked only with METRO_RENDERER=vulkan)"
                 fi
                 ;;
+            bs_buttons_footer)
+                # R51: the Freestyle select footer (scene 12) is its own texture (0x7c7bf6a9c73e5e82); a frame with --buttons steamdeck must differ from the
+                # PlayStation one over the footer (bottom right fifth), and the log must name that texture in a glyph repaint. Vulkan only (the repaint is there).
+                if [ "$renderer" != vulkan ]; then echo "PASS [bs_buttons_footer]: skipped (the glyph repaint is checked only with METRO_RENDERER=vulkan)"; abs_data="$ce_abs"; game="$ce_game"; continue; fi
+                for st in playstation steamdeck; do
+                    export EMOTIONALSENSE_METRO_SHOT=860 EMOTIONALSENSE_METRO_SHOT_DIR="$tmp/footer_$st"; mkdir -p "$tmp/footer_$st"
+                    opt_args="--buttons $st"; run_route bs_buttons_footer_$st 870 "$sc" "" bs_buttons_footer; opt_args=""
+                done
+                unset EMOTIONALSENSE_METRO_SHOT EMOTIONALSENSE_METRO_SHOT_DIR
+                grep -q "glyph repaint: n=.* key=7c7bf6a9c73e5e82" "$tmp/bs_buttons_footer_steamdeck.log" || { echo "FAIL [bs_buttons_footer]: the footer texture was not repainted" >&2; grep "glyph repaint" "$tmp/bs_buttons_footer_steamdeck.log" >&2; exit 1; }
+                python3 -I - "$tmp/footer_playstation/frame_860.ppm" "$tmp/footer_steamdeck/frame_860.ppm" <<'PY' || { echo "FAIL [bs_buttons_footer]: the footer looks the same with steamdeck and playstation" >&2; exit 1; }
+import sys
+def rd(f):
+    d = open(f, 'rb').read(); i = 0; t = []
+    for _ in range(4):
+        while d[i:i+1].isspace(): i += 1
+        j = i
+        while not d[j:j+1].isspace(): j += 1
+        t.append(d[i:j]); i = j
+    return int(t[1]), int(t[2]), d[i+1:]
+w, h, a = rd(sys.argv[1]); w2, h2, b = rd(sys.argv[2])
+assert (w, h) == (w2, h2)
+y0, x0 = h * 7 // 8, w // 2
+n = sum(1 for y in range(y0, h) for x in range(x0, w) if sum(abs(a[(y*w+x)*3+c] - b[(y*w+x)*3+c]) for c in range(3)) > 60)
+print("footer pixels that changed:", n)
+sys.exit(0 if n > (w // 2) * (h // 8) // 40 else 1)
+PY
+                echo "PASS [bs_buttons_footer]: the Freestyle select footer is repainted (steamdeck differs from playstation)"
+                ;;
             bs_buttons_cross)
                 # --confirm cross: the swap is on in the menus (the route confirms with CROSS and still reaches the song), off while the song plays, on in the pause
                 opt_args="--buttons xbox --confirm cross"; run_route bs_buttons_cross 1800 "$sc" ""; opt_args=""
@@ -842,7 +871,7 @@ for r in $routes; do
             esac
             ;;
         *)
-            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_cross link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_sos_full_off)" >&2
+            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_sos_full_off)" >&2
             exit 2
             ;;
     esac
