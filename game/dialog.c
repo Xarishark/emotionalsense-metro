@@ -16,6 +16,10 @@ int metro_switch_enabled, metro_skip_opening;
 static volatile int g_skip_done;
 int metro_skip_active(void) { return metro_skip_opening && !g_skip_done; }
 static volatile int g_switch_req;
+/* the switch fades: the title goes to black before the game is unloaded, the next title comes up from black */
+#define FADE_FRAMES 15u                          /* 0.25 s each way */
+static volatile uint64_t g_fade_out_vb, g_fade_in_vb;   /* vblank + 1 the fade started; 0 = none */
+static volatile int g_fade_target;
 int metro_switch_request(void) { return g_switch_req; }
 
 #if METRO_HAS_DIALOG
@@ -163,6 +167,13 @@ static void open_dialog(int restart) {
     psp_log("exit: %s opened\n", restart ? "restart confirmation" : "confirmation");
 }
 
+static float fade_alpha(void) {
+    const uint64_t vb = psp_display_vblanks() + 1;
+    if (g_fade_out_vb) { const float a = (float)(vb - g_fade_out_vb) / FADE_FRAMES; return a > 1.0f ? 1.0f : a; }
+    if (g_fade_in_vb && vb - g_fade_in_vb < FADE_FRAMES) return 1.0f - (float)(vb - g_fade_in_vb) / FADE_FRAMES;
+    return 0.0f;
+}
+
 /* Called by psprecomp for every read of the pad; returns what the game sees. */
 static uint32_t dialog_filter(uint32_t btns) {
     static int title_reads, prev_cancel, prev_dir, prev_confirm, prev_select, prev_lr, hold_mask;
@@ -180,6 +191,7 @@ static uint32_t dialog_filter(uint32_t btns) {
             done = 1;
             psp_log("skip: gave up at vblank %llu, no title\n", (unsigned long long)vb);
         } else if (!done && vb >= 6 && vb % 10 < 2) btns |= 0x0008u;
+        if (done && !g_skip_done && metro_switch_enabled) g_fade_in_vb = vb + 1;
         g_skip_done = done;
     }
 
@@ -227,8 +239,13 @@ static uint32_t dialog_filter(uint32_t btns) {
         if (metro_switch_enabled && title && title_reads >= ARM_FRAMES) {   /* R on the title: the other game, both ways (the shell loads it) */
             static int prev_sw;
             const int r = (btns & PAD_RT) != 0;
-            if (r && !prev_sw) g_switch_req = !strncmp(METRO_EDITION_KEY, "ce", 2) ? METRO_SWITCH_BS : METRO_SWITCH_CE;
+            if (r && !prev_sw && !g_fade_out_vb) {
+                g_fade_target = !strncmp(METRO_EDITION_KEY, "ce", 2) ? METRO_SWITCH_BS : METRO_SWITCH_CE;
+                g_fade_out_vb = psp_display_vblanks() + 1;
+            }
             prev_sw = r;
+            if (g_fade_out_vb && !g_switch_req && psp_display_vblanks() + 1 - g_fade_out_vb >= FADE_FRAMES) g_switch_req = g_fade_target;
+            if (g_fade_out_vb) btns = 0;   /* fading to the other game: this one sees no buttons */
             if (g_switch_req) psp_log("switch: %s asked at vblank %llu\n", g_switch_req == METRO_SWITCH_CE ? "ce" : "bs", (unsigned long long)psp_display_vblanks());
             btns &= ~(uint32_t)PAD_RT;
         }
@@ -523,7 +540,7 @@ static void draw_switch_hint(uint32_t *px, int w, int h) {
     }
 }
 
-static int dialog_overlay(uint32_t *px, int w, int h) {
+static int dialog_draw(uint32_t *px, int w, int h) {
     if (metro_skip_active()) { memset(px, 0, (size_t)w * (size_t)h * 4u); return 1; }   /* the opening is never seen: black until the title */
     if (atomic_load(&g_opt_open)) { draw_options(px, w, h); return 1; }
     if (atomic_load(&g_open)) { draw_yesno(px, w, h); return 1; }
@@ -531,9 +548,27 @@ static int dialog_overlay(uint32_t *px, int w, int h) {
     return 0;
 }
 
+static int dialog_overlay(uint32_t *px, int w, int h) {
+    const int drew = dialog_draw(px, w, h);
+    const float a = metro_skip_active() ? 0.0f : fade_alpha();
+    if (a <= 0.0f) return drew;
+    const uint32_t k = (uint32_t)((1.0f - a) * 256.0f);
+    for (size_t i = 0, n = (size_t)w * (size_t)h; i < n; i++) {   /* the whole frame darkened, text included */
+        const uint32_t p = px[i];
+        px[i] = 0xFF000000u | (((p & 0xFF00FFu) * k >> 8) & 0xFF00FFu) | (((p & 0x00FF00u) * k >> 8) & 0x00FF00u);
+    }
+    return 1;
+}
+
 /* a number that changes with everything the drawing reads (psp_window_set_overlay_gen); 0 while there is nothing to draw */
 static uint64_t mix(uint64_t h, uint64_t v) { return (h ^ v) * 1099511628211ull; }
+static uint64_t dialog_gen_base(void);
 static uint64_t dialog_gen(void) {
+    const float a = metro_skip_active() ? 0.0f : fade_alpha();
+    const uint64_t g = dialog_gen_base();
+    return a > 0.0f ? mix(g ? g : 0xFADEull, (uint64_t)(a * 255.0f)) | 1u : g;
+}
+static uint64_t dialog_gen_base(void) {
     if (metro_skip_active()) return 0x5C1F5C1Full;
     const int opt = atomic_load(&g_opt_open), open = atomic_load(&g_open), title = atomic_load(&g_on_title);
     if (!opt && !open && !title) return 0;
