@@ -218,10 +218,6 @@ def save_config(data_dir: Path, cfg: Mapping) -> Path:
     return path
 
 
-def game_binary(data_dir: Path, edition: str = metro_edition.DEFAULT) -> Path:
-    return metro_edition.edition_dir(Path(data_dir), edition) / "game" / GAME_BIN
-
-
 def ready_editions(data_dir: Path) -> list[str]:
     """Keys of the editions whose game binary is built, in table order."""
     return [k for k, e in metro_edition.EDITIONS.items() if e.supported and game_binary(Path(data_dir), k).is_file()]
@@ -245,7 +241,14 @@ def settle_edition(data_dir: Path, cfg: Mapping) -> dict:
     return out
 
 
-SHELL_BIN = "emotionalsense-metro-shell"
+SHELL_BIN = metro_env.SHELL_BIN
+SEP = metro_env.SEP
+game_cmd = metro_env.game_cmd
+
+
+def on_shell(platform: str = sys.platform) -> bool:
+    """Linux runs every game through the shell (the game is only a library); Windows (and the rest) keep the executable."""
+    return platform.startswith("linux")
 
 
 def shell_binary(data_dir: Path) -> Path:
@@ -253,8 +256,15 @@ def shell_binary(data_dir: Path) -> Path:
 
 
 def game_lib(data_dir: Path, edition: str) -> Path:
-    """The edition's game as a shared library (what the shell loads), next to its executable."""
+    """The edition's game as a shared library (what the shell loads), next to where the executable would be."""
     return metro_edition.edition_dir(Path(data_dir), edition) / "game" / f"libmetro_game_{edition}.so"
+
+
+def game_binary(data_dir: Path, edition: str = metro_edition.DEFAULT) -> Path:
+    """What preparing an edition leaves: the library on Linux, the executable elsewhere."""
+    if on_shell():
+        return game_lib(data_dir, edition)
+    return metro_edition.edition_dir(Path(data_dir), edition) / "game" / GAME_BIN
 
 
 def edition_save(data_dir: Path, edition: str) -> Path:
@@ -262,20 +272,16 @@ def edition_save(data_dir: Path, edition: str) -> Path:
 
 
 def shell_editions(data_dir: Path, cfg: Mapping, platform: str = sys.platform) -> list[str]:
-    """The editions the shell opens, or [] when the plain executable is the way: Linux, the shell built, at least two editions with
-    their library AND a save (the L/R switch needs both), the Vulkan window the shell makes (any other renderer is the executable's)
-    and no comma in a path (the shell's --game syntax)."""
+    """The editions the shell opens: every ready one with its library (one is enough; the L/R switch needs two and both saves, which the
+    shell checks itself). [] off Linux, where the executable is the way."""
     d = Path(data_dir)
-    if not platform.startswith("linux") or not shell_binary(d).is_file() or cfg.get("renderer", "auto") not in ("auto", "vulkan"):
+    if not on_shell(platform):
         return []
-    eds = [k for k in ready_editions(d) if game_lib(d, k).is_file() and edition_save(d, k).is_file() and k.split("_")[0] in ("ce", "bs")]
-    if len(eds) < 2 or any("," in str(p) for p in (d, *(game_lib(d, k) for k in eds))):
-        return []
-    return eds if cfg.get("edition") in eds else []
+    return [k for k in ready_editions(d) if game_lib(d, k).is_file() and k.split("_")[0] in ("ce", "bs")]
 
 
 def build_launch_cmd(data_dir: Path, cfg: Mapping, extra_args: Optional[list[str]] = None) -> list[str]:
-    """What "Play" runs: the shell with every ready edition (L/R on a title switches) or, if shell_editions() says no, the plain game."""
+    """What "Play" runs: the shell with every ready edition (Linux) or the plain game (Windows)."""
     norm = validate_config(cfg)
     eds = shell_editions(data_dir, norm)
     if not eds:
@@ -284,12 +290,13 @@ def build_launch_cmd(data_dir: Path, cfg: Mapping, extra_args: Optional[list[str
     metro_edition.migrate_ms(d, norm["edition"], log=lambda m: print(m, file=sys.stderr))
     ms = metro_edition.shared_ms(d)
     scale = norm["scale"] if norm["scale"] > 0 else 2
-    cmd = [str(shell_binary(d)), "--start", norm["edition"].split("_")[0], "--switch", "--window", f"{480 * scale}x{272 * scale}",
+    start = norm["edition"] if norm["edition"] in eds else eds[0]
+    cmd = [str(shell_binary(d)), "--start", start.split("_")[0], "--switch", "--window", f"{480 * scale}x{272 * scale}",
            "--config", str(d), "--fullscreen", {"1": "on", "0": "off"}.get(norm["fullscreen"], "auto")]
     for k in eds:
         s = k.split("_")[0]
         edata = metro_edition.edition_dir(d, k)
-        cmd += ["--game", f"{s}={game_lib(d, k)},{edata},{ms}", "--save", f"{s}={edition_save(d, k)}", "--game-arg", f"{s}=--edition",
+        cmd += ["--game", f"{s}={game_lib(d, k)}{SEP}{edata}{SEP}{ms}", "--save", f"{s}={edition_save(d, k)}", "--game-arg", f"{s}=--edition",
                 "--game-arg", f"{s}={k}"]
         if norm["tex_pack"] != "off" and "tex_pack" not in metro_edition.unavailable(k):
             cmd += ["--game-arg", f"{s}=--tex-pack", "--game-arg", f"{s}={metro_texpack.pack_arg(edata, norm['tex_pack'], norm['tex_model'])}"]

@@ -446,53 +446,41 @@ class Pipeline:
         self.log(f"{len(new_names)} files generated in {self.gen}, {changed} changed")
 
     def step_compile(self) -> None:
+        """One build per edition. Linux: the game as a library (the shell loads it) plus the shell, the one way to play there; elsewhere
+        the executable."""
         gen = ["-G", "Ninja"] if shutil.which("ninja") else []
+        shell = metro_config.on_shell()
+        t0 = time.monotonic()
         self.run_cmd(
             [
                 "cmake", "-S", REPO, "-B", self.game_build, *gen,
                 "-DCMAKE_BUILD_TYPE=Release",
                 f"-DMETRO_GEN_DIR={self.gen}",
                 f"-DMETRO_EDITION={self.o.edition}",
+                f"-DMETRO_SHELL_LIB={'ON' if shell else 'OFF'}",
             ],
             quiet=True,
         )
         self.run_cmd(
-            ["cmake", "--build", self.game_build, "--target", "emotionalsense-metro", "-j", str(self.o.jobs)],
+            ["cmake", "--build", self.game_build, "--target", "emotionalsense-metro", *(["emotionalsense-metro-shell"] if shell else []),
+             "-j", str(self.o.jobs)],
             quiet=True,
         )
-        built = self.game_build / "game" / metro_config.GAME_BIN
+        built = self.game_build / "game" / (f"libmetro_game_{self.o.edition}.so" if shell else metro_config.GAME_BIN)
         if not built.is_file():
             raise PipelineError(f"Expected game binary not found at {built}")
-        self.game_exe.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(built, self.game_exe)
+        outs = [(built, self.game_exe)]
+        if shell:
+            outs.append((self.game_build / "shell" / metro_config.SHELL_BIN, metro_config.shell_binary(Path(self.o.data_dir))))
+        for src, dst in outs:
+            if not src.is_file():
+                raise PipelineError(f"Expected build output not found at {src}")
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            tmp = dst.with_name(dst.name + ".new")
+            shutil.copy2(src, tmp)
+            os.replace(tmp, dst)      # a shell that is running keeps its old file
         self._write_prepared()
-        self.log(f"executable: {self.game_exe} ({self.game_exe.stat().st_size >> 20} MiB)")
-        self._build_shell()
-
-    def _build_shell(self) -> None:
-        """Linux: the same game as a library plus the shell that opens CE and BS in one window (L/R on the title). A second build
-        directory (the library is position-independent); a failure here costs only the shell, the executable above is done."""
-        if not sys.platform.startswith("linux"):
-            return
-        d = Path(self.o.data_dir)
-        build = self.edata / "build_shell"
-        t0 = time.monotonic()
-        try:
-            self.run_cmd(["cmake", "-S", REPO, "-B", build, *(["-G", "Ninja"] if shutil.which("ninja") else []),
-                          "-DCMAKE_BUILD_TYPE=Release", f"-DMETRO_GEN_DIR={self.gen}", f"-DMETRO_EDITION={self.o.edition}",
-                          "-DMETRO_SHELL_LIB=ON"], quiet=True)
-            self.run_cmd(["cmake", "--build", build, "--target", "emotionalsense-metro", "emotionalsense-metro-shell", "-j", str(self.o.jobs)],
-                         quiet=True)
-            for src, dst in ((build / "game" / f"libmetro_game_{self.o.edition}.so", metro_config.game_lib(d, self.o.edition)),
-                             (build / "shell" / metro_config.SHELL_BIN, metro_config.shell_binary(d))):
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                tmp = dst.with_name(dst.name + ".new")
-                shutil.copy2(src, tmp)
-                os.replace(tmp, dst)      # a shell that is running keeps its old file
-        except (PipelineError, OSError) as e:
-            self.log(f"shell: not built ({e}); the game still runs by itself, only the CE/BS switch is missing")
-            return
-        self.log(f"shell: library and shell built in {time.monotonic() - t0:.0f} s")
+        self.log(f"{'library' if shell else 'executable'}: {self.game_exe} ({self.game_exe.stat().st_size >> 20} MiB) built in {time.monotonic() - t0:.0f} s")
 
     def _write_prepared(self) -> None:
         st = self.o.iso.stat() if self.o.iso.exists() else None

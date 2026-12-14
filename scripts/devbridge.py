@@ -31,7 +31,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 PROFILE = Path(os.environ.get("DEVBRIDGE_PROFILE", "~/.config/emotionalsense-metro/devbridge.json")).expanduser()
 CACHE = Path(os.environ.get("DEVBRIDGE_CACHE", "~/.cache/metro-study/remote")).expanduser()
-BIN = "emotionalsense-metro"
+BIN = "emotionalsense-metro-shell"   # what runs on the device; the game is libmetro_game_<edition>.so beside it
 SHORTCUT_NAME = "EmotionalSense-Metro (dev)"
 SNIPER_IMAGE = "registry.gitlab.steamos.cloud/steamrt/sniper/sdk"
 DATA_DIRS = ("disc", "module", "ms")
@@ -43,7 +43,9 @@ eval "set -- $(cat "$d/next-run.args" 2>/dev/null)"
 rm -f "$d/run.exit" "$d/run.end" "$d/data/logs/perf.log"
 date +%s > "$d/run.start"
 echo $$ > "$d/run.pid"
-"$d/bin/emotionalsense-metro" --data "$d/data" "$@" > "$d/game.out" 2>&1 &
+lib=$(ls "$d"/bin/libmetro_game_*.so | head -1)
+ed=${lib##*libmetro_game_}; ed=${ed%.so}
+"$d/bin/emotionalsense-metro-shell" --start g --game "g=$lib$(printf '\037')$d/data" --game-arg "g=--edition" --game-arg "g=$ed" --fullscreen auto -- "$@" > "$d/game.out" 2>&1 &
 c=$!
 trap 'kill $c 2>/dev/null' TERM INT
 wait $c
@@ -148,7 +150,7 @@ def required_glibc(binary: Path):
 def sniper_cmd(runtime: str, gen: Path, build: Path, edition: str, tree: Path = REPO):
     """Container command that builds the game against the Steam Runtime sniper SDK."""
     inner = (f"cmake -S /src -B /build -G Ninja -DCMAKE_BUILD_TYPE=Release -DMETRO_GEN_DIR=/gen "
-             f"-DMETRO_EDITION={edition} && cmake --build /build --target {BIN} -j")
+             f"-DMETRO_EDITION={edition} -DMETRO_SHELL_LIB=ON && cmake --build /build --target emotionalsense-metro {BIN} -j")
     return [runtime, "run", "--rm", "-v", f"{tree}:/src:ro", "-v", f"{gen}:/gen:ro", "-v", f"{build}:/build",
             SNIPER_IMAGE, "sh", "-c", inner]
 
@@ -259,15 +261,15 @@ def cmd_push(a):
     prof = load_profile()
     b = bridge_from(prof)
     data = Path(a.data).expanduser().resolve()
-    game = Path(a.game).expanduser() if a.game else data / "game" / BIN
+    edition = os.environ.get("METRO_EDITION", "ce_kr")
+    game = Path(a.game).expanduser() if a.game else data / "game" / f"libmetro_game_{edition}.so"   # the shell is in ../shell/ beside it
     if a.build == "sniper":
         rt = shutil.which("podman") or shutil.which("docker")
         if not rt:
             raise SystemExit("--build sniper needs podman or docker (install one, e.g. `sudo pacman -S podman`)")
         bd = Path("~/.cache/metro-study/devbridge-build").expanduser(); bd.mkdir(parents=True, exist_ok=True)
-        edition = os.environ.get("METRO_EDITION", "ce_kr")
         subprocess.run(sniper_cmd(Path(rt).name, data / "gen", bd, edition), check=True)
-        game = bd / "game" / BIN
+        game = bd / "game" / f"libmetro_game_{edition}.so"
     if not game.is_file():
         raise SystemExit(f"game binary not found: {game}")
     need, have = required_glibc(game), parse_glibc(prof.get("glibc") or "")
@@ -275,7 +277,12 @@ def cmd_push(a):
         raise SystemExit(f"the binary needs glibc {need[0]}.{need[1]} but the device has {have[0]}.{have[1]}.\n"
                          "Build against the Steam Runtime instead: push --build sniper (needs podman or docker).")
     install_runner(b)
-    b.rs([game], f"{b.remote}/bin/{BIN}", True)
+    shell = game.parent.parent / "shell" / BIN
+    if not shell.is_file():
+        raise SystemExit(f"shell not found: {shell}")
+    b.sh(f"rm -f {b.q('bin')}/libmetro_game_*.so")
+    b.rs([game], f"{b.remote}/bin/{game.name}", True)
+    b.rs([shell], f"{b.remote}/bin/{BIN}", True)
     disc = (data / "disc").resolve()
     for d in DATA_DIRS:
         src = data / d

@@ -43,7 +43,11 @@ case "$abs_data" in
         ;;
 esac
 
-game="${METRO_GAME:-$abs_data/game/emotionalsense-metro}"
+# Linux plays through the shell, so the prepared game is a library (libmetro_game_<edition>.so, run by `shell --nowindow`: the game opens its own
+# window, as the executable did); an executable (Windows, an old build) still works.
+shell="${METRO_SHELL:-$abs_data/shell/emotionalsense-metro-shell}"
+pick_game() { for f in "$1/game/emotionalsense-metro" "$1/game/libmetro_game_$2.so"; do [ -x "$f" ] && { echo "$f"; return; }; done; echo "$1/game/emotionalsense-metro"; }
+game="${METRO_GAME:-$(pick_game "$abs_data" ce_kr)}"
 renderer="${METRO_RENDERER:-null}"
 s2_src="${METRO_SEASON2_DIR:-$root/psp-files/save_data/ce-season2/ULKS46190DAT(CE Season2)}"
 
@@ -66,7 +70,7 @@ if [ -n "$bs_data" ]; then
             exit 2
             ;;
     esac
-    bs_game="${METRO_BS_GAME:-$bs_abs/game/emotionalsense-metro}"
+    bs_game="${METRO_BS_GAME:-$(pick_game "$bs_abs" bs_kr)}"
     if [ ! -x "$bs_game" ] || [ ! -d "$bs_abs/disc" ] || [ ! -f "$bs_abs/module/eboot.elf" ]; then
         echo "error: incomplete bs_kr data or binary in $bs_abs" >&2
         exit 1
@@ -74,6 +78,17 @@ if [ -n "$bs_data" ]; then
 fi
 
 tmp=$(mktemp -d)
+# a library becomes a one-line launcher script, so `env VAR=... "$game" --data ...` below reads the same as it did with the executable
+wrap() {
+    case "$1" in
+        *.so) w="$tmp/run_$(basename "$1" .so)"
+              printf '#!/bin/sh\nexec "%s" --nowindow --game "g=%s\037%s" --start g -- "$@"\n' "$shell" "$1" "$(dirname "$(dirname "$1")")" > "$w"
+              chmod +x "$w"; echo "$w" ;;
+        *) echo "$1" ;;
+    esac
+}
+game=$(wrap "$game")
+[ -z "${bs_game:-}" ] || bs_game=$(wrap "$bs_game")
 trap 'rm -rf "$tmp"' EXIT INT TERM
 
 mk_scratch() {

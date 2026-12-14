@@ -5,7 +5,7 @@ biblioteca de cada edição (`libmetro_game_<edição>.so`). A biblioteca é o j
 `metro_game_run(api, argc, argv)` roda o jogo e **devolve** ao terminar (`game/shell_api.h`). Descarregar a biblioteca
 (`dlclose`) zera o "console" daquele jogo: todo o estado estático (guest, GE, renderer, áudio, opções do host) some junto.
 
-Não muda nada para quem não usa: o executável de sempre (`emotionalsense-metro`) e o P3 seguem iguais.
+No Linux o shell é o **único** caminho (Rodada 47): o launcher compila só a biblioteca e o shell (uma compilação por edição) e "Jogar" abre o shell. No Windows o executável de sempre (`emotionalsense-metro`) segue; o P3 também.
 
 ## Como compilar e rodar
 
@@ -128,3 +128,18 @@ diretórios do guest, `/dev/null` do log e três threads de fatia do FFmpeg no d
   cai; o `tex_pack` volta como `on`/`off` do `launcher.json`.
 - O roteiro de teste (`EMOTIONALSENSE_METRO_SCRIPT`, `--script`) vale só para a primeira execução; a reiniciada é jogada à mão ou termina por `--frames`.
 - Teste: `scripts/check_shell_restart.sh` (CE e BS).
+
+## Linux: só a biblioteca (rodada 47)
+
+- **Uma compilação.** `step_compile` (`launcher/metro_pipeline.py`) roda `cmake -DMETRO_SHELL_LIB=ON` e compila `emotionalsense-metro` (a biblioteca) e `emotionalsense-metro-shell`
+  numa pasta só (`<edata>/build`); o executável do jogo não existe mais no Linux. Medido (CE, `-j16`, do zero): antes executável 35 s + biblioteca e shell 67 s = **102 s**; agora **47 s**
+  (BS 34 s). Windows igual (executável).
+- **Um jogo só.** O shell abre com um jogo (sem troca; o `[R1]` não aparece, o `switch_enabled` é 0) e também sem save ainda (primeiro boot: o jogo cria o `SD.BIN`; a troca fica ligada
+  só se, ao abrir, os dois saves existem). O shell escolhe a edição inicial; o launcher passa a escolhida, ou a primeira pronta.
+- **Renderers.** O shell lê `--renderer` (depois de `--`) ou `EMOTIONALSENSE_METRO_RENDERER`: `software` e `null` abrem janela comum (sem `SDL_WINDOW_VULKAN`) e o `psprecomp` usa o renderer SDL na
+  janela adotada (o mesmo ramo de quando o Vulkan falha); os demais (`auto`, `vulkan`) pedem uma janela Vulkan e, se o SDL não conseguir (sem driver, `SDL_VIDEODRIVER=dummy`), o shell
+  cria uma comum. Medido com janela real: `software` e `vulkan` com CE sem save, BS e os dois com `auto`, todos terminaram em `--frames` (rc 10).
+- **`--nowindow`.** Equivale ao executável: o shell não abre janela nem inicia o SDL, carrega uma biblioteca, e o jogo abre a própria janela (e o dispositivo Vulkan); o código de saída
+  do shell é o do jogo. É o que `metro_config.game_cmd` usa para o despejo de texturas do launcher, `--compress-textures` e `scripts/check_scripts.sh` (rotas `null`/`software`/`vulkan`).
+- **`--game KEY=LIB<US>DATA[<US>MS]`:** o separador é `\x1f` se aparecer em LIB (o launcher sempre o usa), senão a vírgula de antes.
+- **Devbridge** (Steam Deck): `push` leva `bin/libmetro_game_<ed>.so` e `bin/emotionalsense-metro-shell`; o `run-dev.sh` abre o shell com `--fullscreen auto` e as opções depois de `--`.

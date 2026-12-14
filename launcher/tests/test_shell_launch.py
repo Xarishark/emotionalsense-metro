@@ -1,4 +1,4 @@
-"""R39: "Play" opens the shell when both editions are ready (libraries and saves), else the plain game; same options either way."""
+"""R47: on Linux "Play" always opens the shell (the game is only a library), with one edition or two, saves or not; Windows keeps the executable."""
 import sys
 import tempfile
 import unittest
@@ -36,11 +36,10 @@ class TestShellChoice(unittest.TestCase):
     def test_both_ready_uses_the_shell(self):
         self.assertEqual(self.pick(), ["ce_kr", "bs_kr"])
 
-    def test_one_edition_one_save_no_shell_other_renderer_or_win32_use_the_executable(self):
-        self.assertEqual(self.pick(editions=("bs_kr",)), [])
-        self.assertEqual(self.pick(saves=("bs_kr",)), [])
-        self.assertEqual(self.pick(shell=False), [])
-        self.assertEqual(self.pick({"renderer": "software"}), [])
+    def test_one_edition_no_save_or_other_renderer_still_use_the_shell_win32_the_executable(self):
+        self.assertEqual(self.pick(editions=("bs_kr",)), ["bs_kr"])
+        self.assertEqual(self.pick(saves=()), ["ce_kr", "bs_kr"])
+        self.assertEqual(self.pick({"renderer": "software"}), ["ce_kr", "bs_kr"])
         with tempfile.TemporaryDirectory() as td:
             stage(Path(td))
             self.assertEqual(metro_config.shell_editions(Path(td), {"edition": "ce_kr"}, platform="win32"), [])
@@ -74,12 +73,25 @@ class TestShellChoice(unittest.TestCase):
             for opt in ("--data", "--ms", "--edition", "--tex-pack"):
                 self.assertNotIn(opt, shared)
 
-    def test_falls_back_to_the_plain_command(self):
+    def test_one_edition_is_one_game_in_the_shell_and_a_comma_in_a_path_is_fine(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td) / "a,b"
+            stage(d, editions=("ce_kr",), saves=())
+            cmd = metro_config.build_launch_cmd(d, {"edition": "bs_kr"})
+            self.assertEqual(cmd[0], str(metro_config.shell_binary(d)))
+            self.assertEqual(cmd[cmd.index("--start") + 1], "ce")       # the default is not ready: the one that is
+            self.assertEqual(sum(a == "--game" for a in cmd), 1)
+            lib, data, ms = cmd[cmd.index("--game") + 1].split("=", 1)[1].split(metro_config.SEP)
+            self.assertEqual((lib, data), (str(metro_config.game_lib(d, "ce_kr")), str(d)))
+
+    def test_game_cmd_runs_a_library_through_the_shell_without_its_window(self):
         with tempfile.TemporaryDirectory() as td:
             d = Path(td)
-            stage(d, editions=("ce_kr",), saves=("ce_kr",))
-            cmd = metro_config.build_launch_cmd(d, {"edition": "ce_kr"})
-            self.assertEqual(cmd[0], str(metro_config.game_binary(d, "ce_kr")))
+            stage(d, editions=("bs_kr",))
+            cmd = metro_config.game_cmd(metro_config.game_lib(d, "bs_kr"), ["--frames", "9"])
+            self.assertEqual(cmd[:2], [str(metro_config.shell_binary(d)), "--nowindow"])
+            self.assertEqual(cmd[-3:], ["--", "--frames", "9"])
+            self.assertEqual(metro_config.game_cmd(Path("/x/game/emotionalsense-metro"), ["-a"]), ["/x/game/emotionalsense-metro", "-a"])
 
     def test_save_path_is_the_shared_memory_stick(self):
         d = Path("/d")

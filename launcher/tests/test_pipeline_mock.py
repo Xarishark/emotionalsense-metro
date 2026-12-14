@@ -65,7 +65,11 @@ class TestPipelineMocked(unittest.TestCase):
                         (out_dir / "metro_register.c").write_text("void psp_recomp_register(void){}\n")
                         return "2 files generated."
                     elif s[0] == "cmake" and "--build" in s:
-                        built = pipe.game_build / "game" / metro_config.GAME_BIN
+                        built = pipe.game_build / "game" / (f"libmetro_game_{pipe.o.edition}.so" if metro_config.on_shell() else metro_config.GAME_BIN)
+                        if metro_config.on_shell():
+                            sh = pipe.game_build / "shell" / metro_config.SHELL_BIN
+                            sh.parent.mkdir(parents=True, exist_ok=True)
+                            sh.write_bytes(b"sh")
                         built.parent.mkdir(parents=True, exist_ok=True)
                         built.write_bytes(b"\x7fELFmockbin")
                         built.chmod(0o755)
