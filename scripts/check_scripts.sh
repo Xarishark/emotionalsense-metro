@@ -581,8 +581,9 @@ for r in $routes; do
                 # R42: ScorePlayer volume (MainGame + 0x2E7B8 + 0x257C) and the BREAK count (+ 0x343F8 + 0x168) of SuperSonic's first seconds, original then
                 # with the option: the original starts muted (-5000) and the unplayed opening note is a BREAK at vblank ~786; with the option the music is not muted
                 # (and for the analog opening the note is gone: no BREAK, the Judge's copy is skipped). The look of the lane is in docs/bs-play-options.md.
+                unset m0 m1 t0 t1
                 if [ "$r" = bs_analog_intro ]; then opt=--analog-intro; alt=skip; else opt=--green-notes; alt=normal; fi
-                export EMOTIONALSENSE_METRO_PEEK='*1403D8+2E7B8+257C,*1403D8+343F8+168'
+                export EMOTIONALSENSE_METRO_PEEK='*1403D8+2E7B8+257C,*1403D8+343F8+168,*1403D8+2E7B8+256C'
                 run_route ${r}_original 900 "$sc" "" bs_supersonic_select
                 opt_args="$opt $alt"; run_route ${r}_option 900 "$sc" "" bs_supersonic_select; opt_args=""
                 unset EMOTIONALSENSE_METRO_PEEK
@@ -599,8 +600,22 @@ for r in $routes; do
                 if [ "$r" = bs_analog_intro ]; then
                     [ "$option_brk_900" = 00000000 ] || { echo "FAIL [$r]: the opening note was still judged (BREAK $option_brk_900)" >&2; exit 1; }
                     grep -q '^bsplay: opening note skipped' "$tmp/${r}_option.log" || { echo "FAIL [$r]: the opening was not skipped (no log line)" >&2; exit 1; }
+                    # the opening's silence: the BGM output and the score clock jump together (R42): the score tick at vblank 780 is ~1250 ticks (2.5 s) ahead
+                    grep -q '^bsplay: BGM arrived at' "$tmp/${r}_option.log" || { echo "FAIL [$r]: no skip of the opening's silence (no 'BGM arrived' line)" >&2; exit 1; }
+                    t0=$(grep '^peek: vb=780 ' "$tmp/${r}_original.log" | grep -o '2E7B8+256C=[0-9A-F]*' | cut -d= -f2)
+                    t1=$(grep '^peek: vb=780 ' "$tmp/${r}_option.log" | grep -o '2E7B8+256C=[0-9A-F]*' | cut -d= -f2)
+                    [ $((0x$t1 - 0x$t0)) -ge 1200 ] || { echo "FAIL [$r]: score tick at vblank 780: $t0 original, $t1 skipped (expected >= 1200 ahead)" >&2; exit 1; }
+                else
+                    # the greens in the middle of the song (R42): with the opening skipped, the first missed green mutes; with normal it does not
+                    export EMOTIONALSENSE_METRO_PEEK='*1403D8+2E7B8+257C'
+                    opt_args="--analog-intro skip"; run_route ${r}_mid_original 1300 "$sc" "" bs_supersonic_select
+                    opt_args="--analog-intro skip $opt $alt"; run_route ${r}_mid_option 1300 "$sc" "" bs_supersonic_select; opt_args=""
+                    unset EMOTIONALSENSE_METRO_PEEK
+                    m0=$(grep '^peek: vb=1260 ' "$tmp/${r}_mid_original.log" | grep -o '257C=[0-9A-F]*' | cut -d= -f2)
+                    m1=$(grep '^peek: vb=1260 ' "$tmp/${r}_mid_option.log" | grep -o '257C=[0-9A-F]*' | cut -d= -f2)
+                    [ "$m0" = FFFFEC78 ] && [ "$m1" = 00000000 ] || { echo "FAIL [$r]: mid-song volume at vblank 1260: $m0 original (expected FFFFEC78), $m1 with $opt $alt (expected 0)" >&2; exit 1; }
                 fi
-                echo "PASS [$r]: original muted (BREAK $original_brk_810), with $opt $alt volume 0 and BREAK $option_brk_900"
+                echo "PASS [$r]: original muted (BREAK $original_brk_810), with $opt $alt volume 0 and BREAK $option_brk_900${m0:+; mid-song green missed: $m0 -> $m1}${t1:+; score tick at vb 780: $t0 -> $t1}"
                 ;;
             bs_key_match)
                 # R42: the first 14 taps of SuperSonic are pressed with the neighbouring column's button: the original BS-KR counts every one (100% = counts[12]),
