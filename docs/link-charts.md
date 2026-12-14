@@ -25,6 +25,11 @@ Para cada música da lista do CE e cada modo `3k 4k 5k 6k 4kfx` (**não** `6kfx`
 - chart do Link Disc que o CE não tem: **acrescentado** ao pacote da música (`song/<m>/<m>.tpk`), no slot dele;
 - chart que o CE tem e é **diferente** (hoje só o `4k_nm` de `flea`, uma correção): o do Link Disc (BS) vale;
 - o resto fica como está, incluindo o NM original do CE.
+**Níveis:** a lista do Link Disc escreve o chart que acrescentou ou corrigiu como `100 + nível` (o NM corrigido de `flea` é 104 onde o CE tem 4). O CE
+não conhece esse +100 e desenhava os 4 bits baixos (109 virava "13", 112 virava "?", o NM de `flea` virava 8): na mistura, as colunas
+`*_nm/_hd/_mx` e `dplevel` com valor >= 100 perdem os 100 (109 vira 9). Sem tabela no código: só essa conta.
+**Arte:** o CE escolhe a arte do disco em `system/disc.tpk` (`system/disc/<música>_<dif>.gim`) e cai no "random" quando falta; o pacote só tinha NM e HD.
+Os `.gim` de `system/disc/` (e os jackets `song/<m>/<m>_<dif>_<1|2>.gim`) que o `linkdata` traz (arquivo 61 e 09..56) e o CE não tem entram nos pacotes, como os charts.
 A lista de músicas (`common_script.tpk`) ganha, linha a linha pelo nome da música, as colunas do Link Disc (níveis HD/MX, `dptypekey`,
 `dplevel`, "abertura inicial"), menos as `6kfx_*` (ficam 0). O `data.tpa` e a lista são **arquivos virtuais** do `iofilemgr`:
 a tabela corrigida e os pacotes novos são servidos na leitura (pedaços do arquivo original mais pedaços em memória); nada de

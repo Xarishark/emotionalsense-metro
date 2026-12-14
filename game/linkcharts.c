@@ -111,7 +111,8 @@ static const lk_rec *link_find(uint32_t h) {
 
 static int load_link_charts(const char *dir) {
     size_t cap = 0;
-    for (int i = 9; i <= 56; i++) {
+    for (int i = 9; i <= 61; i++) {
+        if (i > 56 && i != 61) continue;   /* 09..56: one CE song each; 61: the disc art of every song and difficulty */
         char p[1400]; size_t n;
         snprintf(p, sizeof p, "%s/linkdata%02d.tpk", dir, i);
         uint8_t *b = slurp(p, &n);
@@ -119,7 +120,7 @@ static int load_link_charts(const char *dir) {
         lk_tpk t;
         if (lk_tpk_parse(b, n, aes_crypt, &g_cx, &t) == 0) {
             for (size_t k = 0; k < t.n; k++) {
-                if (t.rec[k].size < 4 || memcmp(t.rec[k].data, "PTFF", 4)) continue;
+                if (t.rec[k].size < 4 || (memcmp(t.rec[k].data, "PTFF", 4) && memcmp(t.rec[k].data, "MIG.", 4))) continue;   /* charts and gim pictures */
                 if (g_nlink == cap) {
                     cap = cap ? cap * 2 : 512;
                     g_link = realloc(g_link, cap * sizeof *g_link);
@@ -179,7 +180,16 @@ static uint8_t *merge_list(const uint8_t *ce, size_t cl, const uint8_t *lk, size
                     int changed = 0;
                     for (int i = 0; i < nf; i++) {
                         const char *v = f[i];
-                        if (i > 1 && strncmp(hf[i], "6kfx_", 5)) { changed |= strcmp(v, lf[m][i]) != 0; v = lf[m][i]; }
+                        char lv[16];
+                        if (i > 1 && strncmp(hf[i], "6kfx_", 5)) {
+                            v = lf[m][i];
+                            /* The Link Disc writes a chart it added or corrected as 100 + level (flea's corrected NM is 104 where the CE has 4). The CE
+                             * would draw the low bits of 109 as 13; the level itself is the part under 100. */
+                            size_t hl = strlen(hf[i]);
+                            int is_lv = (hl > 3 && (!strcmp(hf[i] + hl - 3, "_nm") || !strcmp(hf[i] + hl - 3, "_hd") || !strcmp(hf[i] + hl - 3, "_mx"))) || !strcmp(hf[i], "dplevel");
+                            if (is_lv && atoi(v) >= 100) { snprintf(lv, sizeof lv, "%d", atoi(v) - 100); v = lv; }
+                            changed |= strcmp(f[i], v) != 0;
+                        }
                         size_t k = strlen(v);
                         if (i) out[o++] = ',';
                         memcpy(out + o, v, k); o += k;
@@ -232,8 +242,9 @@ static uint8_t *pkg_data(FILE *f, const pkg *p, int i) {
 
 static const char *const k_modes[] = { "3k", "4k", "5k", "6k", "4kfx" };   /* no 6kfx: the CE has no 6B FX */
 static const char *const k_difs[] = { "nm", "hd", "mx", "dp" };
+static const char *const k_pdifs[] = { "nm", "hd", "mx", "rd", "dp" };   /* names of the difficulties in picture files */
 
-typedef struct { int added, replaced, restored, songs, s2_songs; } stats;
+typedef struct { int added, replaced, restored, songs, s2_songs, art; } stats;
 
 /* Is `cur` (a chart in the NM slot) the Link Disc's HD/MX/DP chart of the same song and mode? */
 static int displaced(const char *song, const char *mode, int e, const uint8_t *cur, uint32_t len) {
@@ -271,7 +282,7 @@ static void build_song(bctx *c, const char *song) {
         int di = find_entry(c->tabd, c->countd, ph);
         if (di >= 0) pkg_walk(c->fd, rd32(c->tabd + 16 * di + 8), rd32(c->tabd + 16 * di + 4), &pd);
     }
-    want w[48]; int nw = 0, restored = 0;
+    want w[64]; int nw = 0, restored = 0;
     for (size_t m = 0; m < sizeof k_modes / sizeof *k_modes; m++)
         for (size_t d = 0; d < sizeof k_difs / sizeof *k_difs; d++)
             for (int e = 0; e < 2; e++) {
@@ -295,6 +306,14 @@ static void build_song(bctx *c, const char *song) {
                 }
                 free(cur);
             }
+    /* the song's jackets for the difficulties the CE has none of (song/<m>/<m>_<dif>_<1|2>.gim): added, never replaced */
+    for (size_t d = 0; d < sizeof k_pdifs / sizeof *k_pdifs; d++)
+        for (int n = 1; n <= 2; n++) {
+            snprintf(path, sizeof path, "song/%s/%s_%s_%d.gim", song, song, k_pdifs[d], n);
+            uint32_t h = lk_djb2(path);
+            const lk_rec *lk = link_find(h);
+            if (lk && pkg_find(&pb, h) < 0 && nw < 64) { w[nw++] = (want){ lk->data, lk->size, -1, h }; c->st.art++; }
+        }
     if (!nw) { free(pb.r); free(pd.r); return; }
     c->st.restored += restored; c->st.songs++; c->st.s2_songs += restored > 0;
     uint64_t total = 0;
@@ -365,6 +384,47 @@ static int key_ok(const uint8_t *tab, uint16_t count, uint64_t fsize) {
     return 1;
 }
 
+/* system/disc.tpk holds the disc picture of every song and difficulty (system/disc/<song>_<dif>.gim); the CE has NM and HD only and falls back to the
+ * "random" picture for the rest. The ones the Link Disc carries are added. */
+static void add_disc_art(bctx *c, char names[][64], int nsong) {
+    uint32_t ph = lk_djb2("system/disc.tpk");
+    int ei = find_entry(c->tab, c->count, ph);
+    if (ei < 0) return;
+    uint32_t size = rd32(c->tab + 16 * ei + 4);
+    uint8_t *buf = malloc(size ? size : 1);
+    lk_tpk t;
+    lk_rec *all = NULL;
+    if (!buf || !read_at(c->fb, rd32(c->tab + 16 * ei + 8), buf, size) || lk_tpk_parse(buf, size, aes_crypt, &g_cx, &t)) { free(buf); return; }
+    all = malloc((t.n + (size_t)nsong * 4 + 1) * sizeof *all);
+    size_t n = t.n;
+    if (all) {
+        memcpy(all, t.rec, t.n * sizeof *all);
+        for (int i = 0; i < nsong; i++)
+            for (size_t d = 0; d < 4; d++) {
+                char path[300];
+                snprintf(path, sizeof path, "system/disc/%s_%s.gim", names[i], k_pdifs[d]);
+                uint32_t h = lk_djb2(path);
+                const lk_rec *lk = link_find(h);
+                int have = 0;
+                for (size_t k = 0; k < t.n; k++) if (t.rec[k].hash == h) have = 1;
+                if (lk && !have) all[n++] = *lk;
+            }
+    }
+    if (all && n > t.n) {
+        size_t nl;
+        uint8_t *img = lk_tpk_build(t.hdr, all, n, aes_crypt, &g_cx, &nl);
+        if (img) {
+            uint64_t start = c->v->size;
+            add_mem(c->v, img, nl);
+            wr32(c->tab + 16 * ei + 4, (uint32_t)nl);
+            wr32(c->tab + 16 * ei + 8, (uint32_t)start);
+            c->cursor = c->v->size;
+            c->st.art += (int)(n - t.n);
+        }
+    }
+    free(all); lk_tpk_free(&t); free(buf);
+}
+
 /* One virtual data.tpa over `base` (the disc's file, or Season 2's with `disc` the disc's); 0 on success. */
 static int make_tpa(vfile *v, const char *base, const char *disc, char names[][64], int nsong, stats *st, const char **why) {
     FILE *fb = fopen(base, "rb"), *fd = strcmp(base, disc) ? fopen(disc, "rb") : fb;
@@ -396,6 +456,7 @@ static int make_tpa(vfile *v, const char *base, const char *disc, char names[][6
     {
         bctx c = { v, fb, fd, tabb + 12, tabd, cnt, cntd, bsize, { 0 } };
         for (int i = 0; i < nsong; i++) build_song(&c, names[i]);
+        add_disc_art(&c, names, nsong);
         wr32(tabb + 8, (uint32_t)(c.cursor - 12));
         *st = c.st;
     }
@@ -462,8 +523,8 @@ void metro_link_charts_init(const char *data) {
     add_mem(&g_vcsv, newcsv, nl);
     vf_csv = (psp_io_vfile){ g_vcsv.size, vread, &g_vcsv };
     psp_io_add_virtual(DISC_CSV, &vf_csv);
-    psp_log("link charts: %d songs, +%d charts, %d replaced, %d list rows updated; season 2: %s (%d songs, +%d, %d replaced, %d NM restored in %d songs), %.0f ms\n",
-            st.songs, st.added, st.replaced, rows, season2 ? "yes" : "no", st2.songs, st2.added, st2.replaced, st2.restored, st2.s2_songs,
+    psp_log("link charts: %d songs, +%d charts, %d replaced, +%d pictures, %d list rows updated; season 2: %s (%d songs, +%d, %d replaced, %d NM restored in %d songs), %.0f ms\n",
+            st.songs, st.added, st.replaced, st.art, rows, season2 ? "yes" : "no", st2.songs, st2.added, st2.replaced, st2.restored, st2.s2_songs,
             (double)(clock() - t0) * 1000.0 / CLOCKS_PER_SEC);
     free(lkb); free(csvb); lk_tpk_free(&lt); lk_tpk_free(&ct);
     return;
