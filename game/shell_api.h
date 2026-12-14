@@ -11,6 +11,7 @@ typedef struct {
     int   switch_enabled;   /* 1: L/R on the title ask for the other game (needs both editions and both saves) */
     unsigned long long video_frames;   /* out: movie frames drawn during the run (the opening, if it was not skipped) */
     double stop_s;          /* out: ... when the game decided to end (the shutdown starts) */
+    int   pad_style;        /* in/out: the automatic button style + 1 (0 unknown), kept across games: each library starts without a pad seen */
 } metro_shell_api;
 
 /* What metro_game_run returns (besides the launcher codes METRO_EXIT_* of dialog.h, passed through). */

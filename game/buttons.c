@@ -57,18 +57,18 @@ static int pad_kind(void) {
     return kind;
 }
 
-static int g_auto_style = METRO_BTN_PLAYSTATION;   /* what `auto` resolved to last */
+int metro_buttons_auto = METRO_BTN_PLAYSTATION;   /* what `auto` resolved to last */
 
 int metro_buttons_effective_style(void) {
     if (metro_buttons_style != METRO_BTN_AUTO) return metro_buttons_style;
     switch (pad_kind()) {            /* 1 Xbox, 2 PlayStation, 3 Switch, 4 Steam Deck */
-    case 1: g_auto_style = METRO_BTN_XBOX; break;
-    case 2: g_auto_style = METRO_BTN_PLAYSTATION; break;
-    case 3: g_auto_style = METRO_BTN_NINTENDO; break;
-    case 4: g_auto_style = METRO_BTN_STEAMDECK; break;
+    case 1: metro_buttons_auto = METRO_BTN_XBOX; break;
+    case 2: metro_buttons_auto = METRO_BTN_PLAYSTATION; break;
+    case 3: metro_buttons_auto = METRO_BTN_NINTENDO; break;
+    case 4: metro_buttons_auto = METRO_BTN_STEAMDECK; break;
     default: break;                  /* keyboard only, or no pad yet: keep the current one */
     }
-    return g_auto_style;
+    return metro_buttons_auto;
 }
 
 int metro_buttons_swap_now(void) {

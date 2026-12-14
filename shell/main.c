@@ -102,7 +102,7 @@ static void pump(void) {
 int main(int argc, char **argv) {
     const char *seq = NULL, *script = NULL, *start = NULL;
     const char *fullscreen = "off";
-    int hold = 120, frames = 0, ww = 960, wh = 544, want_switch = 0, auto_loops = 0, force_skip = 0;
+    int hold = 120, frames = 0, ww = 960, wh = 544, want_switch = 0, auto_loops = 0, force_skip = 0, pad_style = 0;
     char *extra[64];
     int nextra = 0;
     for (int i = 1; i < argc; i++) {
@@ -210,8 +210,9 @@ int main(int argc, char **argv) {
         for (int i = 0; i < g_game[gi].narg; i++) av[ac++] = g_game[gi].arg[i];
         for (int i = 0; i < nextra; i++) av[ac++] = extra[i];
         av[ac] = NULL;
-        metro_shell_api api = { .window = win, .title_hold = seq && frames == 0 ? hold : auto_loops && switches >= 2 * auto_loops ? 60 : 0, .switch_enabled = can_switch, .skip_opening = arrived_by_switch || auto_loops || force_skip };
+        metro_shell_api api = { .window = win, .title_hold = seq && frames == 0 ? hold : auto_loops && switches >= 2 * auto_loops ? 60 : 0, .switch_enabled = can_switch, .skip_opening = arrived_by_switch || auto_loops || force_skip, .pad_style = pad_style };
         const int rc = run(&api, ac, av);
+        if (api.pad_style > 0) pad_style = api.pad_style;   /* the next game starts with the symbols of the pad in use */
         const double t_ret = now_s();
         if (!getenv("SHELL_NO_DLCLOSE")) dlclose(h);
         const double t_close = now_s();

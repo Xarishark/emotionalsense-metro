@@ -92,6 +92,7 @@ diretórios do guest, `/dev/null` do log e três threads de fatia do FFmpeg no d
 - Com a troca ligada o título mostra `[R1] Black Square` no canto inferior direito (CE) ou `[R1] Clazziquai Edition` no canto superior direito
   (BS); o símbolo segue `--buttons` (R1, RB, R); branco com sombra no BS, escuro com halo no CE.
 - **Transição (2026-12-14):** ao apertar R1 o título escurece até o preto em 15 vblanks (0,25 s, `FADE_FRAMES` em `game/dialog.c`), o jogo não recebe botões nesse tempo e só então pede a troca; o jogo seguinte fica preto até o título (como antes) e clareia em 15 vblanks. Só imagem: o psprecomp não tem volume geral, então o som do título corta na troca. Medido com `EMOTIONALSENSE_SHOT_OVERLAY=1`: brilho médio 0 -> ~165 no título do CE e ~45 -> 0 no do BS.
+- **Botões automáticos na troca (2026-12-14):** cada biblioteca começa sem controle visto (`psp_window_pad_kind` = 0), então o estilo `auto` voltava a PlayStation até o primeiro botão. O jogo devolve ao shell o estilo resolvido (`metro_shell_api.pad_style`) e o próximo começa com ele (log `buttons: auto starts as ...`).
 - **R1 troca nos dois sentidos** (2026-12-14, pedido do usuário; antes L levava ao CE e R ao BS). L fica com o jogo.
 - No título do CE a versão fica no canto inferior esquerdo, acima de "Press [SELECT] for options".
 - `--auto-switch 5` final: troca inteira 821 / 829 / 849 ms (mín/média/máx), desligar 42-62 ms, jogo novo até o título 756-793 ms.

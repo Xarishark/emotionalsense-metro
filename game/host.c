@@ -719,6 +719,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     psp_out("module: 0x%08X..0x%08X, entry 0x%08X, gp 0x%08X, %d ctors\n",
             m.base, m.mem_end, m.entry, m.gp, m.nctors);
 
+    if (shell && shell->pad_style > 0) { metro_buttons_auto = shell->pad_style - 1; psp_log("buttons: auto starts as %s (from the previous game)\n", metro_buttons_style_name(metro_buttons_auto)); }
     metro_buttons_init();
     metro_texfix_init();
     metro_tribute_init();
@@ -801,6 +802,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     }
     /* Library mode: give everything back, so the shell can unload this game and load another in the same process. */
     shell->stop_s = host_monotonic_seconds();
+    shell->pad_style = metro_buttons_auto + 1;
     shell->video_frames = metro_mpeg_frames;
     const int stuck = psp_runtime_shutdown();
     metro_hle_shutdown();
