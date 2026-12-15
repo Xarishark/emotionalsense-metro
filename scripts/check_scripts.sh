@@ -775,6 +775,27 @@ n = sum(1 for y in range(y0, h) for x in range(x0, w) if sum(abs(a[(y*w+x)*3+c] 
 print("footer pixels that changed:", n)
 sys.exit(0 if n > (w // 2) * (h // 8) // 40 else 1)
 PY
+                # R51: the View pill must not carry a flat streak (a row of equal grey across it: the row blend picked up the bright rim); 1x frame, pill at x 241..270, y 256..266
+                python3 -I - "$tmp/footer_steamdeck/frame_860.ppm" <<'PY' || { echo "FAIL [bs_buttons_footer]: a flat streak crosses the View pill" >&2; exit 1; }
+import sys
+d = open(sys.argv[1], 'rb').read(); i = 0; t = []
+for _ in range(4):
+    while d[i:i+1].isspace(): i += 1
+    j = i
+    while not d[j:j+1].isspace(): j += 1
+    t.append(d[i:j]); i = j
+w, p = int(t[1]), d[i+1:]
+bad = 0
+for y in range(256, 267):
+    l = [sum(p[(y*w+x)*3:(y*w+x)*3+3]) // 3 for x in range(241, 271)]
+    run = best = 1
+    for a, b in zip(l, l[1:]):
+        run = run + 1 if abs(a - b) <= 2 and 45 <= a <= 100 else 1
+        best = max(best, run)
+    bad += best >= 8
+print("flat streak rows over the pill:", bad)
+sys.exit(1 if bad else 0)
+PY
                 echo "PASS [bs_buttons_footer]: the Freestyle select footer is repainted (steamdeck differs from playstation)"
                 ;;
             bs_buttons_cross)
