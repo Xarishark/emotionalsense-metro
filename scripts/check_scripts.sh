@@ -160,7 +160,7 @@ if [ "$#" -gt 0 ]; then
     routes="$*"
 else
     routes="boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart"
-    [ -n "$bs_data" ] && routes="$routes link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_sos_full_off"
+    [ -n "$bs_data" ] && routes="$routes link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_sos_full_off bs_bga_end"
 fi
 
 # Keep the SD.BIN produced by boot_title so subsequent routes test save reload
@@ -570,7 +570,7 @@ for r in $routes; do
             fi
             abs_data="$ce_abs"; game="$ce_game"
             ;;
-        bs_exit_dialog|bs_options_dialog|bs_audio_offset|bs_supersonic|bs_speed_pause|bs_buttons_xbox|bs_buttons_footer|bs_buttons_cross|bs_analog_intro|bs_key_match|bs_green_notes|bs_opening_hit|bs_sos_full|bs_sos_full_free|bs_sos_full_off)
+        bs_exit_dialog|bs_options_dialog|bs_audio_offset|bs_supersonic|bs_speed_pause|bs_buttons_xbox|bs_buttons_footer|bs_buttons_cross|bs_analog_intro|bs_key_match|bs_green_notes|bs_opening_hit|bs_sos_full|bs_sos_full_free|bs_sos_full_off|bs_bga_end)
             [ -n "$bs_data" ] || { echo "error: route $r needs METRO_CHECK_BS_DATA (a prepared bs_kr directory)" >&2; exit 2; }
             ce_abs="$abs_data"; ce_game="$game"; abs_data="$bs_abs"; game="$bs_game"
             sc="$tmp/sc_$r"
@@ -701,6 +701,33 @@ for r in $routes; do
                 sc_line=$(grep '^score: respect result ' "$log" | tail -n 1)
                 [ -n "$sc_line" ] || { echo "FAIL [bs_supersonic]: no Respect result score" >&2; exit 1; }
                 echo "PASS [bs_supersonic]: whole SuperSonic: tribute fade, held end, text, Result; $sc_line"
+                ;;
+            bs_bga_end)
+                # R50: after the background video ends the main loop must stay paced (sceCtrlReadBufferPositive waits for the vblank sample, as on the
+                # firmware): ~1 read per vblank. Before the fix Judge::Update ran ~600x per vblank and the hold ticks exploded the combo. Plays the
+                # SON OF SUN full version (the BGA ends ~108 s into the song, the notes go on to 185 s) with hits generated from the running chart, the
+                # life held at 150 by POKE (test aid, BS-KR MainGame+0x34554/+0x320B4) and looks at the main guest thread's reads per 30 vblanks.
+                export EMOTIONALSENSE_METRO_SON_OF_SUN_FULL=1
+                export EMOTIONALSENSE_METRO_MEMDUMP="80036A8:38000:1550:$tmp/bs_bga.bin"
+                run_route bs_bga_end_dump 1560 "$sc" "" bs_sos_full_free
+                unset EMOTIONALSENSE_METRO_MEMDUMP
+                [ -s "$tmp/bs_bga.bin" ] || { echo "FAIL [bs_bga_end]: no MainGame dump" >&2; exit 1; }
+                svb=$(sed -n 's/^scene: vb=\([0-9]*\) [0-9]* -> 25 (app 0x080036A8)$/\1/p' "$tmp/bs_bga_end_dump.log" | head -n 1)
+                [ -n "$svb" ] || { echo "FAIL [bs_bga_end]: the song did not start" >&2; exit 1; }
+                python3 "$routes_dir/gen_bs_hits.py" "$tmp/bs_bga.bin" "$svb" "$routes_dir/bs_sos_full_free.script" > "$tmp/bs_bga_hits.script"
+                export EMOTIONALSENSE_METRO_TRACE_MPEG=1 EMOTIONALSENSE_METRO_HLE_THREAD=262144 EMOTIONALSENSE_METRO_PEEK='*1403D8+3453C'
+                export EMOTIONALSENSE_METRO_POKE="8037BFC:43160000:1600:*;803575C:43160000:1600:*"
+                run_route bs_bga_end 9300 "$sc" "" "$tmp/bs_bga_hits.script"
+                unset EMOTIONALSENSE_METRO_SON_OF_SUN_FULL EMOTIONALSENSE_METRO_TRACE_MPEG EMOTIONALSENSE_METRO_HLE_THREAD EMOTIONALSENSE_METRO_PEEK EMOTIONALSENSE_METRO_POKE
+                log="$tmp/bs_bga_end.log"
+                last=$(grep '^mpegrate\[' "$log" | grep -v 'avcau=0 ' | tail -n 1 | sed 's/^mpegrate\[\([0-9]*\)\].*/\1/')
+                [ -n "$last" ] && [ "$last" -gt 3000 ] || { echo "FAIL [bs_bga_end]: no background video decoded (last avcau at '$last')" >&2; exit 1; }
+                [ "$last" -lt 8800 ] || { echo "FAIL [bs_bga_end]: the video did not end before vblank 8800 (last $last)" >&2; exit 1; }
+                bad=$(grep '^hlethread: vb=' "$log" | awk -v v="$last" '{split($2,a,"="); if (a[2] >= v + 90 && a[2] <= 9200) { n = 0; for (i = 3; i <= NF; i++) if ($i ~ /^sceCtrlReadBufferPositive@40000=/) { split($i,b,"="); n = b[2] } if (n < 15 || n > 60) print a[2] ":" n } }' | head -n 3)
+                [ -z "$bad" ] || { echo "FAIL [bs_bga_end]: the main thread is not paced after the video end (vblank:reads per 30) $bad" >&2; exit 1; }
+                mx=$(grep '^peek: vb=' "$log" | awk -v v="$last" '{split($2,a,"="); if (a[2] >= v) { c = strtonum("0x" substr($3, index($3, "=") + 1)); if (c > m) m = c } } END { print m + 0 }')
+                [ "$mx" -lt 400 ] || { echo "FAIL [bs_bga_end]: combo $mx after the video end (the hold ticks ran away)" >&2; exit 1; }
+                echo "PASS [bs_bga_end]: video ends at vblank $last, the main thread keeps 15..60 pad reads per 30 vblanks and the combo peaks at $mx (< 400)"
                 ;;
             bs_sos_full|bs_sos_full_free|bs_sos_full_off)
                 # Son of Sun (full version) in the Arcade (R43): 4B FX Stage I, 5 DOWNs reach the original, one more the full version (its own title,
@@ -892,7 +919,7 @@ PY
             esac
             ;;
         *)
-            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_sos_full_off)" >&2
+            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_sos_full_off bs_bga_end)" >&2
             exit 2
             ;;
     esac

@@ -228,8 +228,24 @@ static void count_fn_log(uint64_t vb) {
     psp_log("\n");
 }
 
+/* EMOTIONALSENSE_METRO_HLE_THREAD=<uid dec>: the firmware calls of that guest thread by name, per 30 vblanks (study aid, R50). */
+static unsigned g_hle_uid; static struct { const char *n; unsigned u, c; } g_hle_tab[160];
+static void hle_thread_hook(uint32_t nid, const char *name) {
+    (void)nid;
+    unsigned u = psp_threadman_current_uid();
+    if (!name || (g_hle_uid != 1 && u != g_hle_uid)) return; /* uid 1 = every thread */
+    for (int i = 0; i < 160; i++) { if (g_hle_tab[i].n == name && g_hle_tab[i].u == u) { g_hle_tab[i].c++; return; } if (!g_hle_tab[i].n) { g_hle_tab[i].n = name; g_hle_tab[i].u = u; g_hle_tab[i].c = 1; return; } }
+}
+static void hle_thread_log(uint64_t vb) {
+    if (!g_hle_uid || vb % 30) return;
+    psp_log("hlethread: vb=%llu", (unsigned long long)vb);
+    for (int i = 0; i < 160 && g_hle_tab[i].n; i++) { if (g_hle_tab[i].c) psp_log(" %s@%x=%u", g_hle_tab[i].n, g_hle_tab[i].u, g_hle_tab[i].c); g_hle_tab[i].c = 0; }
+    psp_log("\n");
+}
+
 static void trace_peek_tick(uint64_t vb) {
     count_fn_log(vb);
+    hle_thread_log(vb);
     /* EMOTIONALSENSE_METRO_POKE="<hex addr>:<hex u32>:<vblank>": writes that word once at that vblank (to test an option without the menu; several specs separated by ";"). */
     static const char *poke = (const char *)-1;
     if (poke == (const char *)-1) poke = getenv("EMOTIONALSENSE_METRO_POKE");
@@ -687,6 +703,10 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
         const char *wr = getenv("EMOTIONALSENSE_METRO_WATCH_R");
         if (wr && *wr) psp_mem_watch_read((uint32_t)strtoul(wr, NULL, 0));
         count_fn_init();
+#ifdef METRO_CTRL_READ_BLOCKS
+        { const char *cb = getenv("EMOTIONALSENSE_METRO_CTRL_BLOCK"); psp_ctrl_read_blocks(!(cb && *cb == '0')); }
+#endif
+        { const char *ht = getenv("EMOTIONALSENSE_METRO_HLE_THREAD"); if (ht && *ht) { g_hle_uid = (unsigned)atoi(ht); psp_hle_trace_hook = hle_thread_hook; } }
     }
 
     if (internal_scale < 0) internal_scale = 0;

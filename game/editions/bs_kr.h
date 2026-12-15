@@ -6,6 +6,7 @@
 #pragma once
 
 #define METRO_EDITION_KEY          "bs_kr"
+#define METRO_CTRL_READ_BLOCKS     1   /* R50: the BS main loop is paced by sceCtrlReadBufferPositive once the BGA has ended */
 #define METRO_DISC_ID              "ULKS46189"
 #define METRO_DISC_TITLE           "DJMAX Portable Black Square"
 
