@@ -1,0 +1,282 @@
+/* EmotionalSense-Metro shell (round 36 prototype, Linux): one window for the whole session, each game a library that is loaded, run and
+ * unloaded. The shell makes the SDL window (Vulkan-capable); a game borrows it (game/shell_api.h) and gives it back.
+ *
+ *   emotionalsense-metro-shell --game KEY=LIB,DATA[,MS] [--game ...] [--save KEY=FILE ...] [--switch] [--start KEY]
+ *                              [--seq KEY,KEY,... [--hold N]] [--auto-switch LOOPS] [--frames N] [--script FILE]
+ *                              [--window WxH] [--nowindow] [-- extra game arguments]
+ *
+ * Without --seq it plays: START KEY first, and with --switch (needs a --save for every game, each file existing) L on a title goes to the
+ * Clazziquai Edition (key ce) and R to the Black Square (key bs), the destination's opening skipped by START pulses until its title shows.
+ * --seq runs the games one after the other, each ended --hold vblanks after its title (a test of load/unload cycles).
+ * --auto-switch LOOPS is the test of the switch: it presses R (the switch button in both games) by script and counts LOOPS round trips.
+ * Per run it prints what the process looks like (rss, threads, fds) and how long each phase took. */
+#include "shell_api.h"
+
+#include <SDL.h>
+#include <dlfcn.h>
+#include <malloc.h>
+#include <mcheck.h>
+#include <dirent.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <unistd.h>
+
+#define MAX_GAMES 4
+#define MAX_STEPS 64
+static struct { char key[32], lib[1024], data[1024], ms[1024], save[1024], *arg[24]; int narg; } g_game[MAX_GAMES];
+static int g_ngames;
+
+static double now_s(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec + ts.tv_nsec / 1e9;
+}
+
+static long rss_kb(void) {
+    long pages = 0, res = 0;
+    FILE *f = fopen("/proc/self/statm", "r");
+    if (f) { if (fscanf(f, "%ld %ld", &pages, &res) != 2) res = 0; fclose(f); }
+    return res * (sysconf(_SC_PAGESIZE) / 1024);
+}
+
+static int count_dir(const char *path) {
+    int n = 0;
+    DIR *d = opendir(path);
+    if (!d) return -1;
+    for (struct dirent *e; (e = readdir(d));) if (e->d_name[0] != '.') n++;
+    closedir(d);
+    return n - 1 < 0 ? 0 : n;   /* the fd of this very listing is one of them */
+}
+
+/* What the threads of this process are called (the leaks of a cycle show up here). */
+static void list_threads(void) {
+    DIR *d = opendir("/proc/self/task");
+    if (!d) return;
+    for (struct dirent *e; (e = readdir(d));) {
+        char p[64], nm[64] = "?";
+        if (e->d_name[0] == '.') continue;
+        snprintf(p, sizeof p, "/proc/self/task/%s/comm", e->d_name);
+        FILE *f = fopen(p, "r");
+        if (f) { if (fgets(nm, sizeof nm, f)) nm[strcspn(nm, "\n")] = 0; fclose(f); }
+        printf("  task %s %s\n", e->d_name, nm);
+    }
+    closedir(d);
+}
+
+static void list_fds(void) {
+    DIR *d = opendir("/proc/self/fd");
+    if (!d) return;
+    for (struct dirent *e; (e = readdir(d));) {
+        char p[64], t[256];
+        if (e->d_name[0] == '.') continue;
+        snprintf(p, sizeof p, "/proc/self/fd/%s", e->d_name);
+        ssize_t n = readlink(p, t, sizeof t - 1);
+        t[n > 0 ? n : 0] = 0;
+        printf("  fd %s %s\n", e->d_name, t);
+    }
+    closedir(d);
+}
+
+/* Is the file still mapped in this process (the proof dlclose really unloaded it)? */
+static int still_mapped(const char *lib) {
+    char real[1100], ln[2048];
+    if (!realpath(lib, real)) return -1;
+    int n = 0;
+    FILE *f = fopen("/proc/self/maps", "r");
+    if (!f) return -1;
+    while (fgets(ln, sizeof ln, f)) if (strstr(ln, real)) n++;
+    fclose(f);
+    return n;
+}
+
+/* SDL_Delay with the events pumped, so the window answers between games. Returns 1 if the user closed it. */
+static int g_quit;
+static void pump(void) {
+    SDL_Event e;
+    SDL_PumpEvents();
+    while (SDL_PeepEvents(&e, 1, SDL_GETEVENT, SDL_QUIT, SDL_QUIT) > 0) g_quit = 1;
+}
+
+/* The flags the in-game options dialog can change, with their environment variables: after "Restart the game" the launcher.json the dialog wrote
+ * is the truth, so these are no longer passed (the host's precedence is CLI > env > launcher.json). */
+static const char *const k_dlg_flag[] = { "--speed", "--fever", "--score", "--unlock-all", "--buttons", "--confirm", "--key-match", "--green-notes",
+                                          "--high-fps", "--tex-pack", "--tex-filter", "--audio-buf", NULL };
+static const char *const k_dlg_env[] = { "SPEED", "FEVER", "SCORE", "UNLOCK_ALL", "BUTTONS", "CONFIRM", "KEY_MATCH", "GREEN_NOTES",
+                                         "HIGH_FPS", "TEX_PACK", "TEX_FILTER", "AUDIO_BUF", NULL };
+static int dlg_flag(const char *a) { for (int i = 0; k_dlg_flag[i]; i++) if (!strcmp(a, k_dlg_flag[i])) return 1; return 0; }
+
+int main(int argc, char **argv) {
+    const char *seq = NULL, *script = NULL, *start = NULL;
+    const char *fullscreen = "off", *config = NULL;
+    int hold = 120, frames = 0, ww = 960, wh = 544, want_switch = 0, auto_loops = 0, force_skip = 0, pad_style = 0, nowindow = 0;
+    char *extra[64];
+    int nextra = 0;
+    for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--game") && i + 1 < argc && g_ngames < MAX_GAMES) {
+            char *a = argv[++i], *eq = strchr(a, '='), *c1;
+            if (!eq) { fprintf(stderr, "--game KEY=LIB,DATA[,MS]\n"); return 2; }
+            *eq = 0;
+            snprintf(g_game[g_ngames].key, sizeof g_game[0].key, "%s", a);
+            char *lib = eq + 1;
+            const char sep = strchr(lib, '\x1f') ? '\x1f' : ',';   /* the launcher uses \x1f: a path may hold a comma */
+            c1 = strchr(lib, sep);
+            if (!c1) { fprintf(stderr, "--game KEY=LIB,DATA[,MS]\n"); return 2; }
+            *c1 = 0;
+            snprintf(g_game[g_ngames].lib, sizeof g_game[0].lib, "%s", lib);
+            char *data = c1 + 1, *c2 = strchr(data, sep);
+            if (c2) { *c2 = 0; snprintf(g_game[g_ngames].ms, sizeof g_game[0].ms, "%s", c2 + 1); }
+            snprintf(g_game[g_ngames].data, sizeof g_game[0].data, "%s", data);
+            g_ngames++;
+        }
+        else if (!strcmp(argv[i], "--save") && i + 1 < argc) {
+            char *a = argv[++i], *eq = strchr(a, '=');
+            if (!eq) { fprintf(stderr, "--save KEY=FILE\n"); return 2; }
+            *eq = 0;
+            for (int g = 0; g < g_ngames; g++) if (!strcmp(g_game[g].key, a)) snprintf(g_game[g].save, sizeof g_game[0].save, "%s", eq + 1);
+        }
+        else if (!strcmp(argv[i], "--game-arg") && i + 1 < argc) {   /* KEY=ARG: one more argument for that game only (its texture pack, edition) */
+            char *a = argv[++i], *eq = strchr(a, '=');
+            if (!eq) { fprintf(stderr, "--game-arg KEY=ARG\n"); return 2; }
+            *eq = 0;
+            for (int g = 0; g < g_ngames; g++) if (!strcmp(g_game[g].key, a) && g_game[g].narg < 24) g_game[g].arg[g_game[g].narg++] = eq + 1;
+        }
+        else if (!strcmp(argv[i], "--fullscreen") && i + 1 < argc) fullscreen = argv[++i];
+        else if (!strcmp(argv[i], "--config") && i + 1 < argc) config = argv[++i];   /* the launcher.json every game reads and the options dialog writes */
+        else if (!strcmp(argv[i], "--seq") && i + 1 < argc) seq = argv[++i];
+        else if (!strcmp(argv[i], "--start") && i + 1 < argc) start = argv[++i];
+        else if (!strcmp(argv[i], "--switch")) want_switch = 1;
+        else if (!strcmp(argv[i], "--nowindow")) nowindow = 1;   /* the game makes its own window, as the executable did: tools, routes, texture dump */
+        else if (!strcmp(argv[i], "--skip-opening")) force_skip = 1;
+        else if (!strcmp(argv[i], "--auto-switch") && i + 1 < argc) { auto_loops = atoi(argv[++i]); want_switch = 1; }
+        else if (!strcmp(argv[i], "--hold") && i + 1 < argc) hold = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--frames") && i + 1 < argc) frames = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--script") && i + 1 < argc) script = argv[++i];
+        else if (!strcmp(argv[i], "--window") && i + 1 < argc) sscanf(argv[++i], "%dx%d", &ww, &wh);
+        else if (!strcmp(argv[i], "--")) { while (++i < argc && nextra < 62) extra[nextra++] = argv[i]; }
+    }
+    if (!g_ngames || (!seq && !start && !auto_loops)) {
+        fprintf(stderr, "usage: %s --game KEY=LIB,DATA[,MS] ... (--seq KEY,KEY,... | --start KEY [--switch] | --auto-switch LOOPS) [--save KEY=FILE ...] [--hold N] [--frames N] [--script FILE]\n", argv[0]);
+        return 2;
+    }
+
+    /* The switch needs both games and every save in place: a player with one save never leaves that game by accident. */
+    int can_switch = want_switch && g_ngames >= 2;
+    for (int g = 0; want_switch && g < g_ngames; g++) {
+        if (!g_game[g].save[0] || access(g_game[g].save, R_OK) != 0) {
+            can_switch = 0;
+            printf("shell: switching is off, no save for %s (%s)\n", g_game[g].key, g_game[g].save[0] ? g_game[g].save : "not given");
+        }
+    }
+    if (want_switch && g_ngames < 2) printf("shell: switching is off, one game only\n");
+
+    if (getenv("MALLOC_TRACE")) mtrace();   /* with LD_PRELOAD=libc_malloc_debug.so.0: a leak hunt */
+    if (!nowindow && SDL_Init(SDL_INIT_VIDEO) != 0) { fprintf(stderr, "SDL_Init: %s\n", SDL_GetError()); return 1; }
+    /* A Vulkan window only for a renderer that draws with Vulkan; software and null get an ordinary one (the game's SDL renderer shows it).
+     * If SDL cannot make a Vulkan window (no driver, the dummy video driver) an ordinary one is made, as the executable did. */
+    const char *rend = getenv("EMOTIONALSENSE_METRO_RENDERER");
+    for (int i = 0; i < nextra - 1; i++) if (!strcmp(extra[i], "--renderer")) rend = extra[i + 1];
+    const int want_vk = !(rend && (!strcmp(rend, "software") || !strcmp(rend, "null")));
+    const Uint32 wf = SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI |
+                      (!strcmp(fullscreen, "on") || (!strcmp(fullscreen, "auto") && getenv("GAMESCOPE_WAYLAND_DISPLAY")) ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+    SDL_Window *win = NULL;
+    if (!nowindow) {
+        if (want_vk) win = SDL_CreateWindow("EmotionalSense-Metro", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ww, wh, wf | SDL_WINDOW_VULKAN);
+        if (!win) win = SDL_CreateWindow("EmotionalSense-Metro", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ww, wh, wf);
+        if (!win) { fprintf(stderr, "window: %s\n", SDL_GetError()); return 1; }
+    }
+    printf("shell: pid %d, baseline rss %ld kB, threads %d, fds %d\n", getpid(), rss_kb(), count_dir("/proc/self/task"), count_dir("/proc/self/fd"));
+
+    char *steps[MAX_STEPS];
+    int nsteps = 0;
+    char *seqc = strdup(seq ? seq : "");
+    for (char *t = strtok(seqc, ","); t && nsteps < MAX_STEPS; t = strtok(NULL, ",")) steps[nsteps++] = t;
+
+    const char *env_script = getenv("EMOTIONALSENSE_METRO_SCRIPT") ? strdup(getenv("EMOTIONALSENSE_METRO_SCRIPT")) : NULL;
+    int last_rc = 0, passthru = 0, fails = 0, switches = 0, arrived_by_switch = 0, restarts = 0, from_json = 0;
+    double prev_stop = 0;
+    const char *cur = seq ? NULL : start ? start : g_game[0].key;
+    for (int n = 0; !g_quit; n++) {
+        if (seq) { if (n >= nsteps) break; cur = steps[n]; }
+        int gi = -1;
+        for (int i = 0; i < g_ngames; i++) if (!strcmp(g_game[i].key, cur)) gi = i;
+        if (gi < 0) { fprintf(stderr, "unknown game %s\n", cur); return 2; }
+        pump();
+
+        /* what the game is told to press: the user's script, the START that skips the opening of a game reached by a switch, the test's R */
+        char sc[1200] = "";
+        if (script) snprintf(sc, sizeof sc, "@%s", script);
+        else {
+            if (auto_loops && switches < 2 * auto_loops) snprintf(sc + strlen(sc), sizeof sc - strlen(sc), "%s@3+90:%x:6", *sc ? "," : "0:0:0,", 0x200);
+        }
+        if (restarts) unsetenv("EMOTIONALSENSE_METRO_SCRIPT");   /* a script is for the first run: the restarted game is played by hand (or by the test's --frames) */
+        else if (*sc) setenv("EMOTIONALSENSE_METRO_SCRIPT", sc, 1); else if (env_script) setenv("EMOTIONALSENSE_METRO_SCRIPT", env_script, 1); else unsetenv("EMOTIONALSENSE_METRO_SCRIPT");   /* a script the caller (a test through the launcher) set stays */
+
+        const double t0 = now_s();
+        void *h = dlopen(g_game[gi].lib, RTLD_NOW | RTLD_LOCAL);
+        if (!h) { fprintf(stderr, "dlopen: %s\n", dlerror()); return 1; }
+        metro_game_run_fn run = (metro_game_run_fn)dlsym(h, "metro_game_run");
+        if (!run) { fprintf(stderr, "dlsym: %s\n", dlerror()); return 1; }
+        const double t_open = now_s();
+
+        char fr[16];
+        snprintf(fr, sizeof fr, "%d", auto_loops && !frames ? 900 : frames);
+        char *av[80];
+        int ac = 0;
+        av[ac++] = "metro";
+        av[ac++] = "--data"; av[ac++] = g_game[gi].data;
+        if (g_game[gi].ms[0]) { av[ac++] = "--ms"; av[ac++] = g_game[gi].ms; }
+        if (frames > 0 || auto_loops) { av[ac++] = "--frames"; av[ac++] = fr; }
+        if (config) { av[ac++] = "--config"; av[ac++] = (char *)config; }
+        for (int i = 0; i < g_game[gi].narg; i++) { if (from_json && dlg_flag(g_game[gi].arg[i])) { i++; continue; } av[ac++] = g_game[gi].arg[i]; }
+        for (int i = 0; i < nextra; i++) { if (from_json && dlg_flag(extra[i])) { i++; continue; } av[ac++] = extra[i]; }
+        av[ac] = NULL;
+        metro_shell_api api = { .window = win, .title_hold = seq && frames == 0 ? hold : auto_loops && switches >= 2 * auto_loops ? 60 : 0, .switch_enabled = can_switch, .skip_opening = arrived_by_switch || auto_loops || force_skip, .pad_style = pad_style };
+        const int rc = run(&api, ac, av);
+        last_rc = rc;
+        if (api.pad_style > 0) pad_style = api.pad_style;   /* the next game starts with the symbols of the pad in use */
+        const double t_ret = now_s();
+        if (!getenv("SHELL_NO_DLCLOSE")) dlclose(h);
+        const double t_close = now_s();
+        const int mapped = still_mapped(g_game[gi].lib);
+        const int threads = count_dir("/proc/self/task"), fds = count_dir("/proc/self/fd");
+        const int sw = rc == METRO_RUN_SWITCH_CE || rc == METRO_RUN_SWITCH_BS;
+        const int ok = (rc == METRO_RUN_TITLE || rc == METRO_RUN_FRAMES || sw || rc == METRO_RUN_RESTART || rc == METRO_RUN_QUIT) && mapped == 0;
+        if (rc == 75 || rc == 76) { passthru = rc; g_quit = 1; }   /* the launcher's "open the launcher" / "restart the game" */
+        else if (!ok) fails++;
+        printf("run %2d %-3s rc=%d | open %.0f ms, start->title %.0f ms, stop->back %.0f ms, dlclose %.0f ms | switch %.0f ms | rss %ld kB (malloc in use %zu kB, mmapped %zu kB) threads %d fds %d mapped %d video frames %llu %s\n",
+               n + 1, cur, rc, (t_open - t0) * 1e3, api.title_s ? (api.title_s - api.start_s) * 1e3 : -1.0,
+               (t_ret - api.stop_s) * 1e3, (t_close - t_ret) * 1e3,
+               (arrived_by_switch || (seq && n > 0)) && api.title_s && prev_stop > 0 ? (api.title_s - prev_stop) * 1e3 : -1.0,
+               rss_kb(), mallinfo2().uordblks / 1024, mallinfo2().hblkhd / 1024, threads, fds, mapped, api.video_frames, ok ? "ok" : "FAIL");
+        if (getenv("SHELL_LIST_THREADS")) list_threads();
+        if (getenv("SHELL_LIST_FDS")) list_fds();
+        fflush(stdout);
+        if (rc == METRO_RUN_QUIT) g_quit = 1;
+        if (!seq) {
+            arrived_by_switch = 0;
+            if (rc == METRO_RUN_RESTART) {   /* the options asked for a restart: the same edition again, in this window, reading the launcher.json the dialog wrote */
+                if (!from_json) {
+                    from_json = 1;
+                    for (int i = 0; k_dlg_env[i]; i++) { char nm[64]; snprintf(nm, sizeof nm, "EMOTIONALSENSE_METRO_%s", k_dlg_env[i]); unsetenv(nm); }
+                }
+                arrived_by_switch = 1; prev_stop = api.stop_s; restarts++;
+                printf("shell: restart %d of %s, stop->back %.0f ms\n", restarts, cur, (t_ret - api.stop_s) * 1e3);
+            } else if (sw) {
+                const char *to = rc == METRO_RUN_SWITCH_CE ? "ce" : "bs";
+                int known = 0;
+                for (int i = 0; i < g_ngames; i++) known |= !strcmp(g_game[i].key, to);
+                if (!known) g_quit = 1;
+                else { cur = to; arrived_by_switch = 1; prev_stop = api.stop_s; switches++; }
+            } else {
+                g_quit = 1;
+                if (auto_loops && switches < 2 * auto_loops) printf("shell: no switch happened in run %d (rc %d)\n", n + 1, rc);
+            }
+        } else prev_stop = api.stop_s;
+    }
+    if (win) SDL_DestroyWindow(win);
+    if (!nowindow) SDL_Quit();
+    printf("shell: %d switch(es), %d restart(s), %d failed run(s)\n", switches, restarts, fails);
+    return nowindow ? (last_rc == METRO_RUN_FRAMES || last_rc == METRO_RUN_TITLE ? 0 : last_rc) : passthru ? passthru : fails ? 1 : 0;   /* --nowindow: the game's exit code as the executable gave it (--frames reached is 0) */
+}

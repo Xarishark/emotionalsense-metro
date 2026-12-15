@@ -1,0 +1,14 @@
+# Route: link_5b_mx (CE with the Black Square prepared: Link Charts; mode 2 RIGHTs, 3 DOWNs, diff 0080 x1, CIRCLE starts the chart)
+# Button masks: 0008=START 0010=UP 0020=RIGHT 0040=DOWN 0080=LEFT 2000=CIRCLE
+120:0008:6
+160:2000:6
+360:0020:6
+440:0008:6
+520:0020:6
+560:0020:6
+660:2000:6
+860:0040:2
+905:0040:2
+950:0040:2
+1025:0080:2
+1100:2000:2

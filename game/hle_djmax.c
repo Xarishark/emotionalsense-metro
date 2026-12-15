@@ -14,6 +14,7 @@
 #include <psprecomp/render.h>
 #include "edition.h"
 #include "at3_dec.h"
+#include "dialog.h"
 #include "avc_dec.h"
 #include "mfont.h"
 
@@ -1003,6 +1004,7 @@ static int      g_afr_valid;
 static uint8_t *g_au_buf; static size_t g_au_len, g_au_cap;
 static int      g_au_valid;
 
+unsigned long long metro_mpeg_frames;   /* video frames converted for the screen (the shell reports how many of the opening were shown) */
 static avc_dec *g_avc;
 static pthread_mutex_t g_avc_m = PTHREAD_MUTEX_INITIALIZER;
 static at3_dec *g_mpeg_at3;
@@ -1480,6 +1482,7 @@ static void hle_MpegAvcCsc(void) {
         pthread_mutex_unlock(&g_avc_m);
         psp_threadman_host_work_end(tok);
         psp_mem_note_write(dest, stride * (uint32_t)h * 4u);
+        metro_mpeg_frames++;
     }
     if (av_trace()) {
         static int c;
@@ -1497,11 +1500,22 @@ static void hle_MpegAtracDecode(void) {
         if (!g_mpeg_at3) g_mpeg_at3 = at3_open(1, 2, 44100, (int)AT3_BLOCK, NULL, 0);
         n = at3_decode(g_mpeg_at3, g_afr + AT3_AU_HDR, (int)AT3_BLOCK, dst, 2048);
         g_afr_valid = 0;
+        if (metro_skip_active()) memset(dst, 0, 2048 * 2 * sizeof(int16_t));
     }
     if (dst && n < 2048) memset(dst + (size_t)n * 2, 0, (size_t)(2048 - n) * 4);
     if (dst) psp_mem_note_write(out_buf, 8192);
     if (init_flg) psp_write32(init_flg, 1u);
     psp_ret(SCE_KERNEL_ERROR_OK);
+}
+
+/* Library mode: close the decoders the module left open (FFmpeg keeps worker threads per codec context). */
+void metro_hle_shutdown(void) {
+    if (g_avc) { avc_close(g_avc); g_avc = NULL; }
+    if (g_mpeg_at3) { at3_close(g_mpeg_at3); g_mpeg_at3 = NULL; }
+    for (int i = 0; i < MAX_ATRAC_IDS; i++) if (g_atrac[i].used) atrac_free(&g_atrac[i]);
+    free(g_vid.d); free(g_aud.d);
+    memset(&g_vid, 0, sizeof g_vid); memset(&g_aud, 0, sizeof g_aud);
+    free(g_au_buf); g_au_buf = NULL;
 }
 
 void metro_hle_register(void) {

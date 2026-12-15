@@ -85,6 +85,8 @@ no pre-generated masks.
   | Game | Auto fever (`fever`) | Original, Respect | yes |
   | Game | Score (`score`) | Original, Respect | yes |
   | Game | Unlock everything (`unlock_all`) | On, Off | restart |
+  | Game (Black Square only) | Wrong key on a note (`key_match`) | Counts (original), Strict (BREAK) | live |
+  | Game (Black Square only) | Green notes (`green_notes`) | Original, Normal | live |
   | Controls | Button symbols (`buttons`) | PlayStation, Xbox, Nintendo, Keyboard | restart |
   | Controls | Confirm button (`confirm`) | Circle (original), Cross | restart |
   | Video and audio | High frame rate (`high_fps`) | Auto, Off, On, 75, 90, 120, 144, 240 Hz | restart |
@@ -94,11 +96,20 @@ no pre-generated masks.
 
   Not in the dialog: `audio_offset` (a number, the launcher keeps it as one and the host reads it from the command line), the
   keyboard map (the Metro launcher has none), a custom texture pack path, the renderer and window options (launcher only).
+- **Closing with changes that need a restart (2026-12-14):** if a restart-only option differs from what the game started with and
+  something can restart it (the shell, or a launcher that waits), SELECT/back/Esc asks "Restart to apply the changes?" with
+  RESTART and CANCEL (the default). RESTART restarts as the row below does; CANCEL writes the old values back to launcher.json and
+  closes; back on the box returns to the options. Routes: `scripts/check_shell_restart.sh ce:b bs:b ce:undo bs:undo`.
 - **Restart the game / Open the launcher** end every tab, only when a launcher started the game (`EMOTIONALSENSE_LAUNCHER_BACK=1`,
   which `metro_config.build_run_env` sets). Restart asks "Restart the game?" (Yes/No) and exits with code **76**; the launcher
   starts it again with `launcher.json` read afresh, so every option applies. Open the launcher exits with **75**: the GTK launcher
   shows its window again (and takes the options from `launcher.json`, otherwise its next Play would save the old ones over them);
   the command line launcher ends. Any other code is passed on.
+  **In the shell** (one window, `docs/shell.md`) Restart does not exit: the screen fades out, the game returns `METRO_RUN_RESTART` (14) and the
+  shell runs the same edition again in the same process and window. The launcher's old command line and `EMOTIONALSENSE_METRO_*`
+  values for the options of this dialog are dropped for the restarted game (the dialog's `launcher.json` is the truth), and both
+  editions read and write the launcher's root `launcher.json` (`--config <root>`, the host's `cfgdir`), not the edition folder's.
+  Outside the shell (plain executable, Windows) nothing changes: code 76 for the launcher.
 - **On the title**, bottom left: "Press [SELECT] for options" (the symbol follows `--buttons`: the pill with the word, the View
   button for Xbox, the minus for Nintendo), bottom right: the version. Both are drawn dark with a white halo: the game's title
   is a light picture.
@@ -118,6 +129,9 @@ whole answer 0 (the window then calls the overlay every frame).
 - `scripts/routes/options_dialog.script`: SELECT, four changes in three tabs, close, quit; `check_scripts.sh` then reads
   `launcher.json` in the scratch copy and requires the four values.
 - `scripts/routes/options_restart.script` (with `EMOTIONALSENSE_LAUNCHER_BACK=1`): "Restart the game" exits with 76.
+- `scripts/check_shell_restart.sh` (`scripts/routes/shell_restart.script`, CE and BS, a small real Vulkan window for about 20 s): through the shell,
+  changes Button symbols, Texture filter and Audio buffer, restarts, and requires one process, one window, run 1 with code 14, run 2 with the
+  new values in its `options:` line and the root `launcher.json` updated.
 - `EMOTIONALSENSE_SHOT_OVERLAY=1` makes the captures carry the overlay.
 - Launcher: `launcher/tests/test_config_cli.py` (`TestRunGame`).
 

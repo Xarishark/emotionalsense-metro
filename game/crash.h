@@ -9,5 +9,6 @@
 void es_crash_init(const char *data);
 void es_crash_tick(void);
 void es_crash_flush(void);
+void es_crash_shutdown(void);   /* shell: undo es_crash_init before the game library is unloaded */
 
 #endif

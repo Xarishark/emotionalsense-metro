@@ -28,6 +28,8 @@ int metro_buttons_swap_now(void);
 /* The style in use now: the option, or for METRO_BTN_AUTO the family of the last controller used (PlayStation until one is seen;
  * only the keyboard keeps the current one). Never METRO_BTN_AUTO. */
 int metro_buttons_effective_style(void);
+/* What `auto` resolved to last; the shell carries it to the next game so a switch keeps the controller's symbols. */
+extern int metro_buttons_auto;
 
 /* String name of a button style ("auto", "playstation", "xbox", "steamdeck", "nintendo", "keyboard"). */
 const char *metro_buttons_style_name(int style);

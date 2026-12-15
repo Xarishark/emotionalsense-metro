@@ -101,14 +101,15 @@ class TestEditions(unittest.TestCase):
             ui = ui_in(td, edition="bs_kr")
             self.assertEqual(ui.cfg["edition"], "bs_kr")                           # a ready choice is kept
             rows = [r for r, _ in ui.play_items()]
-            self.assertIn("game", rows)
+            self.assertNotIn("game", rows)                                      # Play is the game picker too
             host = Host()
-            ui.sel["play"] = rows.index("game")
+            ui.sel["play"] = rows.index("play")
             ui.key("right", host)
             self.assertEqual(ui.cfg["edition"], "ce_kr")
             self.assertEqual(metro_config.load_config(d)["edition"], "ce_kr")
             ui.key("left", host)
             self.assertEqual(ui.cfg["edition"], "bs_kr")
+            self.assertEqual(host.calls, [])                                    # left/right only pick
             general = [n for n, _ in metro_gui.OPTION_TABS].index("general")
             ui.tab = general
             self.assertEqual(ui.options_rows()[0][0], "edition")                   # the General tab has the key with two games
@@ -146,6 +147,14 @@ class TestEditions(unittest.TestCase):
 
     def test_black_square_has_every_option(self):
         self.assertEqual(metro_edition.unavailable("bs_kr"), frozenset())              # round 34: nothing is compiled out of the BS now
+
+    def test_black_square_play_options_are_listed_only_for_the_black_square(self):
+        names = ("key_match", "green_notes")
+        for ed, shown in (("bs_kr", True), ("ce_kr", False)):
+            with tempfile.TemporaryDirectory() as td:
+                ui = ui_in(td, edition=ed)
+                ui.tab = [n for n, _ in metro_gui.OPTION_TABS].index("rules")
+                self.assertEqual(all(k in [r[0] for r in ui.options_rows()] for k in names), shown, ed)
 
     def test_options_an_edition_lacks_are_disabled_with_a_hint(self):
         lacking = {"bs_kr": frozenset({"tex_pack", "tex_model", "texpack_auto", "texpack_build", "texpack_queue", "buttons"})}

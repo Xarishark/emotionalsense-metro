@@ -14,7 +14,10 @@
  */
 
 #include "edition.h"
+#include "linkcharts.h"
+#include "sosfull.h"
 #include "av_offset.h"
+#include "bsplay.h"
 #include "buttons.h"
 #include "texfix.h"
 #include "crash.h"
@@ -22,6 +25,7 @@
 #include "fever.h"
 #include "hfps.h"
 #include "host_compat.h"
+#include "shell_api.h"
 #include "opt_json.h"
 #include "score.h"
 #include "speed.h"
@@ -52,6 +56,7 @@
 
 void psp_recomp_register(void);   /* in generated metro_register.c */
 void metro_hle_register(void);    /* in game/hle_djmax.c */
+void metro_hle_shutdown(void);    /* in game/hle_djmax.c, library mode */
 
 #define MODULE_SPAN 0x03000000u
 
@@ -68,8 +73,7 @@ static int is_file(const char *p) {
 
 /* Bridge EMOTIONALSENSE_METRO_* env vars to the EMOTIONALSENSE_* names that
  * psprecomp reads internally, keeping the psprecomp submodule untouched. */
-static void bridge_psprecomp_env(void) {
-    static const struct { const char *metro; const char *psp; } map[] = {
+static const struct { const char *metro; const char *psp; } g_bridge_map[] = {
         { "EMOTIONALSENSE_METRO_LOG",         "EMOTIONALSENSE_LOG"         },
         { "EMOTIONALSENSE_METRO_SHOT",        "EMOTIONALSENSE_SHOT"        },
         { "EMOTIONALSENSE_METRO_SHOT_EVERY",  "EMOTIONALSENSE_SHOT_EVERY"  },
@@ -88,11 +92,22 @@ static void bridge_psprecomp_env(void) {
         { "EMOTIONALSENSE_METRO_TRACE_SAVE",  "EMOTIONALSENSE_TRACE_SAVE"  },
         { "EMOTIONALSENSE_METRO_DEBUG_FB",    "EMOTIONALSENSE_DEBUG_FB"    },
     };
-    for (size_t i = 0; i < sizeof map / sizeof *map; i++) {
-        const char *v = getenv(map[i].metro);
-        if (v && *v) host_setenv_if_unset(map[i].psp, v);
+static void bridge_psprecomp_env(void) {
+    for (size_t i = 0; i < sizeof g_bridge_map / sizeof *g_bridge_map; i++) {
+        const char *v = getenv(g_bridge_map[i].metro);
+        if (v && *v) host_setenv_if_unset(g_bridge_map[i].psp, v);
     }
 }
+
+/* host_setenv_if_unset keeps what it set for the life of the process: a shell that loads another game next must start clean. */
+#ifdef METRO_SHELL_LIB
+static void host_unsetenv_bridged(void) {
+    static const char *const own[] = { "EMOTIONALSENSE_AUDIO_BUF_MS", "EMOTIONALSENSE_TEX_DUMP", "EMOTIONALSENSE_TEX_PACK",
+        "EMOTIONALSENSE_PACK_MIPS", "EMOTIONALSENSE_TEX_QUEUE", "EMOTIONALSENSE_VK_PRESENT", "EMOTIONALSENSE_METRO_CRASH" };
+    for (size_t i = 0; i < sizeof g_bridge_map / sizeof *g_bridge_map; i++) unsetenv(g_bridge_map[i].psp);
+    for (size_t i = 0; i < sizeof own / sizeof *own; i++) unsetenv(own[i]);
+}
+#endif
 
 /* ---- Renderer report (<data>/logs/renderer.log) ---- */
 
@@ -199,7 +214,7 @@ static void trace_peek_tick(uint64_t vb) {
     if (poke == (const char *)-1) poke = getenv("EMOTIONALSENSE_METRO_POKE");
     unsigned long pa, pv, pb;
     for (const char *q = poke; q && *q; q = strchr(q, ';') ? strchr(q, ';') + 1 : NULL) /* several, separated by ';' */
-        if (sscanf(q, "%lx:%lx:%lu", &pa, &pv, &pb) == 3 && vb == pb && psp_mem_ptr((uint32_t)pa, 4)) psp_write32((uint32_t)pa, (uint32_t)pv);
+        if (sscanf(q, "%lx:%lx:%lu", &pa, &pv, &pb) == 3 && (vb == pb || (vb > pb && strstr(q, ":*") && strstr(q, ":*") < (strchr(q, ';') ? strchr(q, ';') : q + strlen(q)))) && psp_mem_ptr((uint32_t)pa, 4)) psp_write32((uint32_t)pa, (uint32_t)pv);
     /* EMOTIONALSENSE_METRO_MEMDUMP="<hex addr>:<hex len>:<vblank>:<file>": writes that guest range to the file once, at that vblank. */
     static const char *dump = (const char *)-1;
     if (dump == (const char *)-1) dump = getenv("EMOTIONALSENSE_METRO_MEMDUMP");
@@ -323,6 +338,15 @@ static int parse_button_style(const char *v, const char *opt_name, int *out) {
     return 0;
 }
 
+/* Black Square play options: "original" (0) or the one alternative (1). */
+static int parse_alt(const char *v, const char *opt_name, const char *alt, int *out) {
+    if (!v || !*v) return 0;
+    if (!strcmp(v, "original")) { *out = 0; return 1; }
+    if (!strcmp(v, alt))        { *out = 1; return 1; }
+    psp_log("emotionalsense-metro: ignoring invalid %s value '%s' (expected original|%s)\n", opt_name, v, alt);
+    return 0;
+}
+
 static int parse_confirm_mode(const char *v, const char *opt_name, int *out) {
     if (!v || !*v) return 0;
     if (!strcmp(v, "original")) { *out = 0; return 1; }
@@ -357,8 +381,21 @@ static int keep_png_skip(uint64_t key) {
     return psp_render_glyph_key(key);
 }
 
-int main(int argc, char **argv) {
-    static char data[1024], elf[1200], ms[1200];
+#ifdef METRO_SHELL_LIB
+int metro_game_run(metro_shell_api *shell, int argc, char **argv) {
+#else
+static int metro_run(metro_shell_api *shell, int argc, char **argv);
+int main(int argc, char **argv) { return metro_run(NULL, argc, argv); }
+static int metro_run(metro_shell_api *shell, int argc, char **argv) {
+#endif
+    static char data[1024], cfgdir[1024], elf[1200], ms[1200];
+    const char *cfg_arg = NULL;
+    int ended_by_frames = 0, ended_by_title = 0, ended_by_switch = 0;
+    metro_switch_enabled = shell ? shell->switch_enabled : 0;
+    metro_skip_opening = shell ? shell->skip_opening : 0;
+    metro_shell_mode = shell != NULL && shell->window != NULL;   /* --nowindow (tools, routes): the executable's behaviour, restart leaves with 76 */
+    uint64_t title_vb = 0;
+    if (shell) shell->start_s = host_monotonic_seconds();
     host_stdio_init();
     bridge_psprecomp_env();
     setvbuf(stdout, NULL, _IOLBF, 0);
@@ -373,6 +410,9 @@ int main(int argc, char **argv) {
     const char *unlock_arg = getenv("EMOTIONALSENSE_METRO_UNLOCK_ALL");
     const char *buttons_arg = getenv("EMOTIONALSENSE_METRO_BUTTONS");
     const char *confirm_arg = getenv("EMOTIONALSENSE_METRO_CONFIRM");
+    const char *analog_arg = getenv("EMOTIONALSENSE_METRO_ANALOG_INTRO");
+    const char *keymatch_arg = getenv("EMOTIONALSENSE_METRO_KEY_MATCH");
+    const char *green_arg = getenv("EMOTIONALSENSE_METRO_GREEN_NOTES");
     const char *hfps_arg = getenv("EMOTIONALSENSE_METRO_HIGH_FPS");
     const char *tex_pack_arg = getenv("EMOTIONALSENSE_METRO_TEX_PACK");
     const char *tex_dump_arg = getenv("EMOTIONALSENSE_METRO_TEX_DUMP");
@@ -394,6 +434,7 @@ int main(int argc, char **argv) {
 
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--data") && i + 1 < argc)                snprintf(data, sizeof data, "%s", argv[++i]);
+        else if (!strcmp(argv[i], "--config") && i + 1 < argc)         cfg_arg = argv[++i];   /* where launcher.json lives (the launcher's root; default: --data) */
         else if (!strcmp(argv[i], "--edition") && i + 1 < argc)        edition = argv[++i];
         else if (!strcmp(argv[i], "--ms") && i + 1 < argc)             ms_arg = argv[++i];
         else if (!strcmp(argv[i], "--scale") && i + 1 < argc)          scale = atoi(argv[++i]);
@@ -409,6 +450,9 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--unlock-all") && i + 1 < argc)     unlock_arg = argv[++i];
         else if (!strcmp(argv[i], "--buttons") && i + 1 < argc)        buttons_arg = argv[++i];
         else if (!strcmp(argv[i], "--confirm") && i + 1 < argc)        confirm_arg = argv[++i];
+        else if (!strcmp(argv[i], "--analog-intro") && i + 1 < argc)   analog_arg = argv[++i];
+        else if (!strcmp(argv[i], "--key-match") && i + 1 < argc)      keymatch_arg = argv[++i];
+        else if (!strcmp(argv[i], "--green-notes") && i + 1 < argc)    green_arg = argv[++i];
         else if (!strcmp(argv[i], "--high-fps") && i + 1 < argc)       hfps_arg = argv[++i];
         else if (!strcmp(argv[i], "--tex-pack") && i + 1 < argc)       tex_pack_arg = argv[++i];
         else if (!strcmp(argv[i], "--tex-dump") && i + 1 < argc)       tex_dump_arg = argv[++i];
@@ -423,11 +467,12 @@ int main(int argc, char **argv) {
             return 0;
         }
         else if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) {
-            printf("usage: %s [--data <dir>] [--ms <dir>] [--edition %s] [--scale N] [--internal-scale N] "
+            printf("usage: %s [--data <dir>] [--ms <dir>] [--edition %s] [--config <dir>] [--scale N] [--internal-scale N] "
                    "[--renderer vulkan|software|null] [--fps N] [--frames N] [--capture file.ppm] "
                    "[--fullscreen 1|0|auto] [--speed original|respect] [--fever original|respect] "
                    "[--score original|respect] [--unlock-all on|off] "
                    "[--buttons auto|playstation|xbox|steamdeck|nintendo|keyboard] [--confirm original|cross] "
+                   "[--analog-intro original|skip] [--key-match original|strict] [--green-notes original|normal] (Black Square) "
                    "[--high-fps auto|off|on|75|90|120|144|...] "
                    "[--tex-pack off|on|dir] [--tex-dump dir] [--tex-filter off|lanczos] [--compress-textures <dir>] "
                    "[--audio-buf auto|low|normal|high|ms] [--audio-offset -200..200] [--verbose] [--version]\n",
@@ -450,6 +495,8 @@ int main(int argc, char **argv) {
         return n < 0 || failed ? 1 : 0;
     }
 
+    snprintf(cfgdir, sizeof cfgdir, "%s", cfg_arg ? cfg_arg : data);
+
     /* Optional Respect features: default original; precedence CLI > env > launcher.json > original. */
     int hfps_mode = -1, hfps_rate = 0; /* default: auto */
     int tex_filter = 0;
@@ -464,20 +511,23 @@ int main(int argc, char **argv) {
         metro_unlock_all = 1;
         metro_buttons_style = METRO_BTN_AUTO;
         metro_confirm_cross = 0;
-        if (es_json_get(data, "speed", jval, (int)sizeof jval)) parse_mode_respect(jval, "launcher.json:speed", &metro_speed_respect);
-        if (es_json_get(data, "fever", jval, (int)sizeof jval)) parse_mode_respect(jval, "launcher.json:fever", &metro_fever_respect);
-        if (es_json_get(data, "score", jval, (int)sizeof jval)) parse_mode_respect(jval, "launcher.json:score", &metro_score_respect);
-        if (es_json_get(data, "unlock_all", jval, (int)sizeof jval)) parse_on_off(jval, "launcher.json:unlock_all", &metro_unlock_all);
-        if (es_json_get(data, "buttons", jval, (int)sizeof jval)) parse_button_style(jval, "launcher.json:buttons", &metro_buttons_style);
-        if (es_json_get(data, "confirm", jval, (int)sizeof jval)) parse_confirm_mode(jval, "launcher.json:confirm", &metro_confirm_cross);
-        if (es_json_get(data, "high_fps", jval, (int)sizeof jval) && !metro_hfps_parse(jval, &hfps_mode, &hfps_rate)) {
+        metro_bs_analog_skip = metro_bs_key_strict = metro_bs_green_normal = 0;
+        if (es_json_get(cfgdir, "speed", jval, (int)sizeof jval)) parse_mode_respect(jval, "launcher.json:speed", &metro_speed_respect);
+        if (es_json_get(cfgdir, "fever", jval, (int)sizeof jval)) parse_mode_respect(jval, "launcher.json:fever", &metro_fever_respect);
+        if (es_json_get(cfgdir, "score", jval, (int)sizeof jval)) parse_mode_respect(jval, "launcher.json:score", &metro_score_respect);
+        if (es_json_get(cfgdir, "unlock_all", jval, (int)sizeof jval)) parse_on_off(jval, "launcher.json:unlock_all", &metro_unlock_all);
+        if (es_json_get(cfgdir, "buttons", jval, (int)sizeof jval)) parse_button_style(jval, "launcher.json:buttons", &metro_buttons_style);
+        if (es_json_get(cfgdir, "confirm", jval, (int)sizeof jval)) parse_confirm_mode(jval, "launcher.json:confirm", &metro_confirm_cross);
+        if (es_json_get(cfgdir, "key_match", jval, (int)sizeof jval)) parse_alt(jval, "launcher.json:key_match", "strict", &metro_bs_key_strict);
+        if (es_json_get(cfgdir, "green_notes", jval, (int)sizeof jval)) parse_alt(jval, "launcher.json:green_notes", "normal", &metro_bs_green_normal);
+        if (es_json_get(cfgdir, "high_fps", jval, (int)sizeof jval) && !metro_hfps_parse(jval, &hfps_mode, &hfps_rate)) {
             psp_log("emotionalsense-metro: ignoring invalid launcher.json:high_fps value '%s'\n", jval);
         } else if (jval[0]) snprintf(hfps_str, sizeof hfps_str, "%s", jval);
-        if (es_json_get(data, "tex_pack", jval, (int)sizeof jval) && jval[0]) {
+        if (es_json_get(cfgdir, "tex_pack", jval, (int)sizeof jval) && jval[0]) {
             snprintf(tex_pack_val, sizeof tex_pack_val, "%s", jval);
         }
-        if (es_json_get(data, "tex_filter", jval, (int)sizeof jval)) parse_tex_filter(jval, "launcher.json:tex_filter", &tex_filter);
-        if (es_json_get(data, "audio_buf", jval, (int)sizeof jval) && jval[0]) {
+        if (es_json_get(cfgdir, "tex_filter", jval, (int)sizeof jval)) parse_tex_filter(jval, "launcher.json:tex_filter", &tex_filter);
+        if (es_json_get(cfgdir, "audio_buf", jval, (int)sizeof jval) && jval[0]) {
             snprintf(audio_buf_val, sizeof audio_buf_val, "%s", jval);
         }
         parse_mode_respect(speed_arg, "--speed", &metro_speed_respect);
@@ -486,6 +536,10 @@ int main(int argc, char **argv) {
         parse_on_off(unlock_arg, "--unlock-all", &metro_unlock_all);
         parse_button_style(buttons_arg, "--buttons", &metro_buttons_style);
         parse_confirm_mode(confirm_arg, "--confirm", &metro_confirm_cross);
+        /* shortcut: the analog-opening skip is hidden until stable (Round 44): only the CLI/env test aid, never launcher.json or the dialog */
+        parse_alt(analog_arg, "--analog-intro", "skip", &metro_bs_analog_skip);
+        parse_alt(keymatch_arg, "--key-match", "strict", &metro_bs_key_strict);
+        parse_alt(green_arg, "--green-notes", "normal", &metro_bs_green_normal);
         if (hfps_arg && *hfps_arg && !metro_hfps_parse(hfps_arg, &hfps_mode, &hfps_rate)) {
             psp_log("emotionalsense-metro: ignoring invalid --high-fps value '%s'\n", hfps_arg);
         } else if (hfps_arg && *hfps_arg) snprintf(hfps_str, sizeof hfps_str, "%s", hfps_arg);
@@ -497,7 +551,7 @@ int main(int argc, char **argv) {
             snprintf(audio_buf_val, sizeof audio_buf_val, "%s", audio_buf_arg);
         }
         metro_audio_offset_ms = 0;
-        if (es_json_get(data, "audio_offset", jval, (int)sizeof jval) && !metro_audio_offset_parse(jval, &metro_audio_offset_ms))
+        if (es_json_get(cfgdir, "audio_offset", jval, (int)sizeof jval) && !metro_audio_offset_parse(jval, &metro_audio_offset_ms))
             psp_log("emotionalsense-metro: ignoring invalid launcher.json:audio_offset value '%s'\n", jval);
         if (audio_offset_arg && *audio_offset_arg && !metro_audio_offset_parse(audio_offset_arg, &metro_audio_offset_ms)) {
             metro_audio_offset_ms = 0;
@@ -587,6 +641,8 @@ int main(int argc, char **argv) {
     psp_io_set_root(io_root);
     if (strcmp(io_root, data)) psp_io_set_disc_root(data);
     psp_recomp_register();
+    metro_link_charts_init(data);
+    metro_sos_full_init();
 #ifdef METRO_SCENE_WORD
     psp_set_scene_source_ptr(0, 0, METRO_SCENE_WORD);
 #ifdef METRO_SCENE_MAINGAME
@@ -622,6 +678,7 @@ int main(int argc, char **argv) {
             fs = (!strcmp(fullscreen, "0") || !strcmp(fullscreen, "window")) ? 0 : 1;
         psp_window_set_start_mode(fs);
     }
+    if (shell && shell->window) psp_window_adopt(shell->window);
     if (psp_window_start("EmotionalSense-Metro", scale) != 0) {
         psp_fatal("could not open a window\n");
         return 1;
@@ -651,7 +708,7 @@ int main(int argc, char **argv) {
     }
 
     psp_out("render: %s, internal scale %d\n", psp_render_current()->name, psp_render_scale);
-    psp_out("options: speed=%s fever=%s score=%s unlock_all=%s buttons=%s confirm=%s high_fps=%s tex_pack=%s tex_filter=%s audio_buf=%s audio_offset=%d\n",
+    psp_out("options: speed=%s fever=%s score=%s unlock_all=%s buttons=%s confirm=%s high_fps=%s tex_pack=%s tex_filter=%s audio_buf=%s audio_offset=%d analog_intro=%s key_match=%s green_notes=%s\n",
             metro_speed_respect ? "respect" : "original",
             metro_fever_respect ? "respect" : "original",
             metro_score_respect ? "respect" : "original",
@@ -661,22 +718,27 @@ int main(int argc, char **argv) {
             psp_render_high_fps > 0 ? "on" : "off",
             (!strcmp(tex_pack_val, "off") || !strcmp(tex_pack_val, "0")) ? "off" : tex_pack_val,
             psp_render_tex_upscale ? "lanczos" : "off",
-            audio_buf_val, metro_audio_offset_ms);
+            audio_buf_val, metro_audio_offset_ms,
+            metro_bs_analog_skip ? "skip" : "original", metro_bs_key_strict ? "strict" : "original",
+            metro_bs_green_normal ? "normal" : "original");
     psp_out("module: 0x%08X..0x%08X, entry 0x%08X, gp 0x%08X, %d ctors\n",
             m.base, m.mem_end, m.entry, m.gp, m.nctors);
 
+    if (shell && shell->pad_style > 0) { metro_buttons_auto = shell->pad_style - 1; psp_log("buttons: auto starts as %s (from the previous game)\n", metro_buttons_style_name(metro_buttons_auto)); }
     metro_buttons_init();
     metro_texfix_init();
     metro_tribute_init();
     metro_speed_init();
     metro_texqueue_init();      /* before the dialog: the options box is drawn over the notice */
-    metro_dialog_init(data);
+    metro_dialog_init(cfgdir);
     metro_dialog_seed("speed", metro_speed_respect ? "respect" : "original");
     metro_dialog_seed("fever", metro_fever_respect ? "respect" : "original");
     metro_dialog_seed("score", metro_score_respect ? "respect" : "original");
     metro_dialog_seed("unlock_all", metro_unlock_all ? "on" : "off");
     metro_dialog_seed("buttons", metro_buttons_style_name(metro_buttons_style));
     metro_dialog_seed("confirm", metro_confirm_cross ? "cross" : "original");
+    metro_dialog_seed("key_match", metro_bs_key_strict ? "strict" : "original");
+    metro_dialog_seed("green_notes", metro_bs_green_normal ? "normal" : "original");
     metro_dialog_seed("high_fps", hfps_str);
     metro_dialog_seed("tex_pack", (!strcmp(tex_pack_val, "off") || !strcmp(tex_pack_val, "0")) ? "off" : "on");
     metro_dialog_seed("tex_filter", psp_render_tex_upscale ? "lanczos" : "off");
@@ -695,12 +757,18 @@ int main(int argc, char **argv) {
             metro_fever_tick();
             metro_score_tick();
             metro_unlock_tick();
+            metro_sos_full_tick();
             metro_buttons_tick();
             metro_tribute_tick();
             metro_texqueue_tick();
             trace_respect_tick(vb_now);
             trace_scene_tick(vb_now);
             trace_peek_tick(vb_now);
+            if (metro_switch_request()) { ended_by_switch = metro_switch_request(); break; }
+            if (shell) {
+                if (!title_vb && psp_read32(METRO_SCENE_WORD) == METRO_SCENE_TITLE) { title_vb = vb_now; shell->title_s = host_monotonic_seconds(); }
+                if (shell->title_hold > 0 && title_vb && vb_now >= title_vb + (uint64_t)shell->title_hold) { ended_by_title = 1; break; }
+            }
         }
         if (max_frames > 0 && vb_now >= (uint64_t)max_frames) {
             if (capture_path) {
@@ -711,6 +779,7 @@ int main(int argc, char **argv) {
                         (unsigned long long)psp_render_pixels(),
                         capture_path, rc);
             }
+            ended_by_frames = 1;
             break;
         }
     }
@@ -730,6 +799,22 @@ int main(int argc, char **argv) {
     psp_ge_dump_stats(psp_log_stream());
     psp_hle_dump_counts(psp_log_stream(), 60);
     es_crash_flush();
-    host_exit_now(metro_dialog_exit_code());
-    return 0;
+    if (shell) es_crash_shutdown();
+    if (!shell) {
+        host_exit_now(metro_dialog_exit_code());
+        return 0;
+    }
+    /* Library mode: give everything back, so the shell can unload this game and load another in the same process. */
+    shell->stop_s = host_monotonic_seconds();
+    shell->pad_style = metro_buttons_auto + 1;
+    shell->video_frames = metro_mpeg_frames;
+    const int stuck = psp_runtime_shutdown();
+    metro_hle_shutdown();
+    if (stuck) psp_out("emotionalsense-metro: %d guest thread(s) would not end\n", stuck);
+#ifdef METRO_SHELL_LIB
+    host_unsetenv_bridged();
+#endif
+    fflush(stdout);
+    if (stuck) return METRO_RUN_FAILED;
+    return metro_dialog_exit_code() ? metro_dialog_exit_code() : ended_by_switch == METRO_SWITCH_RESTART ? METRO_RUN_RESTART : ended_by_switch == METRO_SWITCH_CE ? METRO_RUN_SWITCH_CE : ended_by_switch == METRO_SWITCH_BS ? METRO_RUN_SWITCH_BS : ended_by_title ? METRO_RUN_TITLE : ended_by_frames ? METRO_RUN_FRAMES : METRO_RUN_QUIT;
 }

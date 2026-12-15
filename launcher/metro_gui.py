@@ -47,7 +47,7 @@ OPTION_TABS = (
     ("video", ("renderer", "scale", "internal_scale", "fullscreen", "fps", "high_fps")),
     ("textures", ("tex_pack", "tex_filter", "tex_model", "texpack_auto", "texpack_build", "texpack_queue")),
     ("controls", ("buttons", "confirm")),
-    ("rules", ("speed", "fever", "score", "unlock_all")),
+    ("rules", ("speed", "fever", "score", "unlock_all", "key_match", "green_notes")),
     ("audio", ("audio_buf", "audio_offset")),
     ("general", ("edition", "language", "theme", "verbose", "perf", "trace_audio", "open_data")),
 )
@@ -58,7 +58,7 @@ CHOICES = {   # launcher.json key -> the values the left/right keys go through
     "tex_pack": metro_config.TEX_PACK_VALUES, "tex_filter": metro_config.TEX_FILTER_VALUES,
     "tex_model": metro_config.TEX_MODEL_VALUES, "texpack_auto": metro_config.UNLOCK_VALUES, "buttons": metro_config.BUTTONS_VALUES,
     "confirm": metro_config.CONFIRM_VALUES, "speed": metro_config.RESPECT_VALUES, "fever": metro_config.RESPECT_VALUES,
-    "score": metro_config.RESPECT_VALUES, "unlock_all": metro_config.UNLOCK_VALUES,
+    "score": metro_config.RESPECT_VALUES, "unlock_all": metro_config.UNLOCK_VALUES, **metro_config.BS_PLAY,
     "audio_buf": metro_config.AUDIO_BUF_VALUES, "language": metro_config.LANGUAGE_VALUES,
     "theme": metro_config.THEME_VALUES, "verbose": (False, True), "perf": (False, True), "trace_audio": (False, True),
 }
@@ -322,9 +322,8 @@ class Ui:
 
     def play_items(self) -> list:
         """(id, label) of the PLAY rows."""
-        rows = [("play", t("main.play"))] if self.game_ready() else []
-        if len(self.ready_editions()) > 1:
-            rows.append(("game", t("main.game_pick", name=metro_edition.short_name(self.cfg["edition"]))))
+        two = len(self.ready_editions()) > 1   # one row: OK plays, left/right picks the game
+        rows = [("play", t("main.play_pick", name=metro_edition.short_name(self.cfg["edition"])) if two else t("main.play"))] if self.game_ready() else []
         return rows + [("options", t("main.options")), ("open_data", t("main.open_data")), ("other_disc", t("main.other_disc")), ("quit", t("main.quit"))]
 
     def theme_label(self, choice: str) -> str:
@@ -346,7 +345,7 @@ class Ui:
     def options_rows(self) -> list:
         """(key, label, value text) of the current tab."""
         two = len(self.ready_editions()) > 1
-        return [(k, t("opt." + k), self.value_label(k)) for k in OPTION_TABS[self.tab][1] if k != "edition" or two]
+        return [(k, t("opt." + k), self.value_label(k)) for k in OPTION_TABS[self.tab][1] if (k != "edition" or two) and metro_edition.EDITION_ONLY.get(k, self.cfg["edition"]) == self.cfg["edition"]]
 
     def value_label(self, key: str) -> str:
         if key in ACTIONS:
@@ -532,13 +531,11 @@ class Ui:
             cur = rows[self.sel[s]]
             if k in ("up", "down"):
                 self.sel[s] = (self.sel[s] + (1 if k == "down" else -1)) % len(rows)
-            elif k in ("left", "right") and cur == "game":
+            elif k in ("left", "right") and cur == "play":
                 self.set_edition(-1 if k == "left" else 1)
             elif k == "ok":
                 self.message = ""
-                if cur == "game":
-                    self.set_edition(1)
-                elif cur == "play":
+                if cur == "play":
                     host.launch()
                 elif cur == "options":
                     self.sel["options"] = 0
@@ -792,9 +789,12 @@ class App:
             ui.message = t("main.game_missing")
             return
         ui.cfg = metro_config.load_ready(ui.data)
-        cmd = metro_config.build_run_cmd(ui.data, ui.cfg)
+        cmd = metro_config.build_launch_cmd(ui.data, ui.cfg)
         self.edata = metro_edition.edition_dir(ui.data, ui.cfg["edition"])
-        self.crashes_before, self.game_started = set(metro_launcher.crash_reports(self.edata)), time.time()
+        # through the shell a crash lands in the folder of whichever edition was running: watch every ready one
+        self.edatas = [metro_edition.edition_dir(ui.data, k) for k in (metro_config.shell_editions(ui.data, ui.cfg) or [ui.cfg["edition"]])]
+        self.crashes_before = {e: set(metro_launcher.crash_reports(e)) for e in self.edatas}
+        self.game_started = time.time()
         ui.auto = metro_texpack.start_auto(self.edata, ui.game_exe(), ui.cfg)
         ui.running = subprocess.Popen(cmd, env=metro_config.build_run_env(ui.cfg))
         ui.message = ""
@@ -856,7 +856,8 @@ class App:
             self.pad.rearm()
             self.bring_back()
             self.root.update()
-            metro_launcher.report_dialogs(self.edata, code, self.crashes_before, self.game_started)
+            for e in self.edatas:
+                metro_launcher.report_dialogs(e, code, self.crashes_before[e], self.game_started)
         if not self._anim:
             self.redraw()
         working = ui.screen == "loading" or (ui.screen == "texpack" and ui.tp_state == "working")

@@ -22,6 +22,8 @@ Estatísticas de áudio (`item1`, 1.450 vblanks):
 
 Observação visual (Rodada 3 → corrigida na Rodada 5): na Rodada 3, as bordas externas da moldura dourada da pista 2B exibiam faixas magenta puro (`#FF00FF`) porque os comandos de **Color Test** do GE (`0x27` `GE_CTE`, `0xD8` `GE_CTST`, `0xD9` `GE_CREF`, `0xDA` `GE_CMSK`) ainda não eram decodificados pelo `psprecomp`. Na Rodada 5, o Color Test GE foi implementado nos rasterizadores software e Vulkan (`psprecomp`), removendo completamente as faixas magenta (864 → 0 pixels `#FF00FF` no quadro 920 da pista 2B, tanto em Vulkan quanto em software) e deixando o BGA visível de forma limpa.
 
+Voltou acima de 1x (Rodada 48): o Color Test descarta o texel `#FF00FF`, mas o filtro bilinear (o do jogo no BS; forçado acima de 1x em toda textura da memória principal no CE, porque `tex_bilinear` compara `>= PSP_VRAM_BASE` e pega também `0x08...`) mistura o magenta com o ouro ao lado, e a mistura passa no teste: uma franja de 1 pixel na borda dos trilhos (CE 639, BS 530 pixels a 4x). Corrigido no shader (`sample_keyed`: amostra cujo texel mais próximo é a chave continua sendo a chave; as outras filtram só os taps que não são a chave) e no ampliador Lanczos (`psp_tex_upscale` preenche a chave antes e a devolve inteira depois); `scripts/check_purple.sh` conta os pixels roxos da faixa a 4x.
+
 ---
 
 ## 2. Save (`SD.BIN`) e anti-cópia UMD (`0x000DAE30`)

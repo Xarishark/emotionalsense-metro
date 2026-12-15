@@ -28,6 +28,8 @@ FULLSCREEN_VALUES = ("auto", "1", "0")
 RESPECT_VALUES = ("original", "respect")
 RESPECT_KEYS = ("speed", "fever", "score")
 UNLOCK_VALUES = ("on", "off")
+# Black Square play options: key -> (CLI/env/launcher.json name suffix is the key; values: original first, then the alternative)
+BS_PLAY = {"key_match": ("original", "strict"), "green_notes": ("original", "normal")}
 BUTTONS_VALUES = ("auto", "playstation", "xbox", "steamdeck", "nintendo", "keyboard")
 CONFIRM_VALUES = ("original", "cross")
 HIGH_FPS_VALUES = ("auto", "off", "on", "75", "90", "120", "144", "240")
@@ -86,6 +88,8 @@ CONFIG_DEFAULTS: dict = {
     "fever": "original",      # original | respect (Auto Fever, no lane speed-up)
     "score": "original",      # original | respect (1,000,000-point score)
     "unlock_all": "on",       # on | off (unlock all songs/modes/items; preserves SD.BIN records)
+    "key_match": "original",     # original (a wrong key counts the note) | strict (BREAK, as in BS-JP) (Black Square)
+    "green_notes": "original",   # original | normal (green notes are ordinary and never mute the music) (Black Square)
     "buttons": "auto",        # auto | playstation | xbox | steamdeck | nintendo | keyboard
     "confirm": "original",    # original (Circle) | cross (Cross confirms outside song)
     "high_fps": "auto",       # auto | off | on | 75 | 90 | 120 | 144 | ...
@@ -158,6 +162,9 @@ def validate_config(raw: Mapping) -> dict:
             cfg["unlock_all"] = "on"
         elif v in ("off", "0", "false"):
             cfg["unlock_all"] = "off"
+    for bkey, bvals in BS_PLAY.items():
+        if bkey in raw and str(raw[bkey]) in bvals:
+            cfg[bkey] = str(raw[bkey])
     if "buttons" in raw and str(raw["buttons"]) in BUTTONS_VALUES:
         cfg["buttons"] = str(raw["buttons"])
     if "confirm" in raw and str(raw["confirm"]) in CONFIRM_VALUES:
@@ -211,10 +218,6 @@ def save_config(data_dir: Path, cfg: Mapping) -> Path:
     return path
 
 
-def game_binary(data_dir: Path, edition: str = metro_edition.DEFAULT) -> Path:
-    return metro_edition.edition_dir(Path(data_dir), edition) / "game" / GAME_BIN
-
-
 def ready_editions(data_dir: Path) -> list[str]:
     """Keys of the editions whose game binary is built, in table order."""
     return [k for k, e in metro_edition.EDITIONS.items() if e.supported and game_binary(Path(data_dir), k).is_file()]
@@ -238,13 +241,85 @@ def settle_edition(data_dir: Path, cfg: Mapping) -> dict:
     return out
 
 
+SHELL_BIN = metro_env.SHELL_BIN
+SEP = metro_env.SEP
+game_cmd = metro_env.game_cmd
+
+
+def on_shell(platform: str = sys.platform) -> bool:
+    """Linux runs every game through the shell (the game is only a library); Windows (and the rest) keep the executable."""
+    return platform.startswith("linux")
+
+
+def shell_binary(data_dir: Path) -> Path:
+    return Path(data_dir) / "shell" / SHELL_BIN
+
+
+def game_lib(data_dir: Path, edition: str) -> Path:
+    """The edition's game as a shared library (what the shell loads), next to where the executable would be."""
+    return metro_edition.edition_dir(Path(data_dir), edition) / "game" / f"libmetro_game_{edition}.so"
+
+
+def game_binary(data_dir: Path, edition: str = metro_edition.DEFAULT) -> Path:
+    """What preparing an edition leaves: the library on Linux, the executable elsewhere."""
+    if on_shell():
+        return game_lib(data_dir, edition)
+    return metro_edition.edition_dir(Path(data_dir), edition) / "game" / GAME_BIN
+
+
+def edition_save(data_dir: Path, edition: str) -> Path:
+    return metro_edition.shared_ms(Path(data_dir)) / "PSP" / "SAVEDATA" / metro_edition.EDITIONS[edition].disc_id / "SD.BIN"
+
+
+def shell_editions(data_dir: Path, cfg: Mapping, platform: str = sys.platform) -> list[str]:
+    """The editions the shell opens: every ready one with its library (one is enough; the L/R switch needs two and both saves, which the
+    shell checks itself). [] off Linux, where the executable is the way."""
+    d = Path(data_dir)
+    if not on_shell(platform):
+        return []
+    return [k for k in ready_editions(d) if game_lib(d, k).is_file() and k.split("_")[0] in ("ce", "bs")]
+
+
+def build_launch_cmd(data_dir: Path, cfg: Mapping, extra_args: Optional[list[str]] = None) -> list[str]:
+    """What "Play" runs: the shell with every ready edition (Linux) or the plain game (Windows)."""
+    norm = validate_config(cfg)
+    eds = shell_editions(data_dir, norm)
+    if not eds:
+        return build_run_cmd(data_dir, norm, extra_args)
+    d = Path(data_dir)
+    metro_edition.migrate_ms(d, norm["edition"], log=lambda m: print(m, file=sys.stderr))
+    ms = metro_edition.shared_ms(d)
+    scale = norm["scale"] if norm["scale"] > 0 else 2
+    start = norm["edition"] if norm["edition"] in eds else eds[0]
+    cmd = [str(shell_binary(d)), "--start", start.split("_")[0], "--switch", "--window", f"{480 * scale}x{272 * scale}",
+           "--config", str(d), "--fullscreen", {"1": "on", "0": "off"}.get(norm["fullscreen"], "auto")]
+    for k in eds:
+        s = k.split("_")[0]
+        edata = metro_edition.edition_dir(d, k)
+        cmd += ["--game", f"{s}={game_lib(d, k)}{SEP}{edata}{SEP}{ms}", "--save", f"{s}={edition_save(d, k)}", "--game-arg", f"{s}=--edition",
+                "--game-arg", f"{s}={k}"]
+        if norm["tex_pack"] != "off" and "tex_pack" not in metro_edition.unavailable(k):
+            cmd += ["--game-arg", f"{s}=--tex-pack", "--game-arg", f"{s}={metro_texpack.pack_arg(edata, norm['tex_pack'], norm['tex_model'])}"]
+    return cmd + ["--"] + _game_options(norm, None) + list(extra_args or [])
+
+
 def build_run_cmd(data_dir: Path, cfg: Mapping, extra_args: Optional[list[str]] = None) -> list[str]:
     """The game command line. It first moves an old per-edition Memory Stick into the shared one (never overwriting)."""
     norm = validate_config(cfg)
     edata = metro_edition.edition_dir(Path(data_dir), norm["edition"])
     exe = game_binary(Path(data_dir), norm["edition"])
     metro_edition.migrate_ms(Path(data_dir), norm["edition"], log=lambda m: print(m, file=sys.stderr))
-    cmd = [str(exe), "--data", str(edata), "--ms", str(metro_edition.shared_ms(Path(data_dir))), "--edition", norm["edition"]]
+    cmd = [str(exe), "--data", str(edata), "--ms", str(metro_edition.shared_ms(Path(data_dir))), "--edition", norm["edition"],
+           "--config", str(data_dir)]   # the dialog writes the launcher's own launcher.json, not the edition folder's
+    cmd += _game_options(norm, edata)
+    if extra_args:
+        cmd.extend(extra_args)
+    return cmd
+
+
+def _game_options(norm: Mapping, edata: Optional[Path]) -> list[str]:
+    """The options both ways of running share; `edata` None leaves out the ones that are per edition (the shell passes those itself)."""
+    cmd: list[str] = []
     if norm["renderer"] != "auto":
         cmd += ["--renderer", norm["renderer"]]
     if norm["scale"] > 0:
@@ -260,13 +335,16 @@ def build_run_cmd(data_dir: Path, cfg: Mapping, extra_args: Optional[list[str]] 
             cmd += [f"--{rkey}", norm[rkey]]
     if norm["unlock_all"] != "on":
         cmd += ["--unlock-all", norm["unlock_all"]]
+    for bkey in BS_PLAY:
+        if norm[bkey] != "original" and norm["edition"] == metro_edition.EDITION_ONLY[bkey]:
+            cmd += ["--" + bkey.replace("_", "-"), norm[bkey]]
     if norm["buttons"] != "auto":
         cmd += ["--buttons", norm["buttons"]]
     if norm["confirm"] != "original":
         cmd += ["--confirm", norm["confirm"]]
     if norm["high_fps"] != "auto":
         cmd += ["--high-fps", norm["high_fps"]]
-    if norm["tex_pack"] != "off" and "tex_pack" not in metro_edition.unavailable(norm["edition"]):
+    if edata is not None and norm["tex_pack"] != "off" and "tex_pack" not in metro_edition.unavailable(norm["edition"]):
         cmd += ["--tex-pack", metro_texpack.pack_arg(edata, norm["tex_pack"], norm["tex_model"])]
     if norm["tex_filter"] != "off":
         cmd += ["--tex-filter", norm["tex_filter"]]
@@ -276,8 +354,6 @@ def build_run_cmd(data_dir: Path, cfg: Mapping, extra_args: Optional[list[str]] 
         cmd += ["--audio-offset", str(norm["audio_offset"])]
     if norm["verbose"]:
         cmd.append("--verbose")
-    if extra_args:
-        cmd.extend(extra_args)
     return cmd
 
 
@@ -290,6 +366,9 @@ def build_run_env(cfg: Mapping, base: Optional[Mapping[str, str]] = None) -> dic
             env[f"EMOTIONALSENSE_METRO_{rkey.upper()}"] = norm[rkey]
     if norm["unlock_all"] != "on":
         env["EMOTIONALSENSE_METRO_UNLOCK_ALL"] = norm["unlock_all"]
+    for bkey in BS_PLAY:
+        if norm[bkey] != "original" and norm["edition"] == metro_edition.EDITION_ONLY[bkey]:
+            env[f"EMOTIONALSENSE_METRO_{bkey.upper()}"] = norm[bkey]
     if norm["buttons"] != "auto":
         env["EMOTIONALSENSE_METRO_BUTTONS"] = norm["buttons"]
     if norm["confirm"] != "original":

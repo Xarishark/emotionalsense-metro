@@ -12,11 +12,22 @@
 #include "edition.h"
 #include "dialog.h"
 
+int metro_switch_enabled, metro_skip_opening, metro_shell_mode;
+static volatile int g_skip_done;
+int metro_skip_active(void) { return metro_skip_opening && !g_skip_done; }
+static volatile int g_switch_req;
+/* the switch fades: the title goes to black before the game is unloaded, the next title comes up from black */
+#define FADE_FRAMES 15u                          /* 0.25 s each way */
+static volatile uint64_t g_fade_out_vb, g_fade_in_vb;   /* vblank + 1 the fade started; 0 = none */
+static volatile int g_fade_target;
+int metro_switch_request(void) { return g_switch_req; }
+
 #if METRO_HAS_DIALOG
 
 #include "buttons.h"
 #include "edition.h"
 #include "fever.h"
+#include "bsplay.h"
 #include "mfont.h"
 #include "opt_json.h"
 #include "overlay.h"
@@ -49,7 +60,7 @@
 
 /* ---- the options: only what the recomp has and can change with the game open (or by restarting it) ---- */
 enum { LIVE_NO, LIVE_YES };
-typedef struct { const char *key, *label; int tab, live, n; const char *val[8], *str[8]; } opt_def;
+typedef struct { const char *key, *label; int tab, live, n; const char *val[8], *str[8]; int bs; } opt_def;   /* bs: only where METRO_HAS_BSPLAY */
 static const char *const k_tabs[] = { "Game", "Controls", "Video and audio" };
 #define NTABS 3
 static const opt_def k_opt[] = {
@@ -57,6 +68,8 @@ static const opt_def k_opt[] = {
     { "fever", "Auto fever", 0, LIVE_YES, 2, { "original", "respect" }, { "Original", "Respect" } },
     { "score", "Score (1,000,000 points)", 0, LIVE_YES, 2, { "original", "respect" }, { "Original", "Respect" } },
     { "unlock_all", "Unlock everything", 0, LIVE_NO, 2, { "on", "off" }, { "On", "Off" } },
+    { "key_match", "Wrong key on a note", 0, LIVE_YES, 2, { "original", "strict" }, { "Counts (original)", "Strict (BREAK)" }, 1 },
+    { "green_notes", "Green notes", 0, LIVE_YES, 2, { "original", "normal" }, { "Original", "Normal" }, 1 },
     { "buttons", "Button symbols", 1, LIVE_NO, 6, { "auto", "playstation", "xbox", "steamdeck", "nintendo", "keyboard" },
       { "Auto", "PlayStation", "Xbox", "Steam Deck", "Nintendo", "Keyboard" } },
     { "confirm", "Confirm button", 1, LIVE_NO, 2, { "original", "cross" }, { "Circle (original)", "Cross" } },
@@ -73,12 +86,13 @@ static atomic_int g_open;           /* the yes/no box */
 static atomic_int g_sel;            /* 0 yes, 1 no */
 static atomic_int g_opt_open;       /* the options */
 static atomic_int g_on_title;
-static int g_restart;               /* the yes/no box was opened from the options: 1 "Restart the game?" */
+static int g_restart;               /* the yes/no box was opened from the options: 1 "Restart the game?", 2 "Restart to apply the changes?" */
 static int g_enabled = 1;
 static int g_tab, g_row, g_top;
 static int g_vis[NOPT], g_nvis;     /* option indexes of the current tab */
 static int g_launcher_row;          /* "Restart the game" and "Open the launcher" end every tab, when a launcher started the game */
 static int g_val[NOPT];             /* current value index; -1 until the first open */
+static int g_run[NOPT];             /* the values this run of the game started with */
 static int g_val_init;
 static const char *g_seed[NOPT];
 static char g_root[1100];
@@ -97,7 +111,7 @@ void metro_dialog_seed(const char *key, const char *val) {
 
 static void select_tab(int t) {
     g_tab = t; g_row = 0; g_top = 0; g_nvis = 0;
-    for (int o = 0; o < NOPT; o++) if (k_opt[o].tab == t) g_vis[g_nvis++] = o;
+    for (int o = 0; o < NOPT; o++) if (k_opt[o].tab == t && (!k_opt[o].bs || METRO_HAS_BSPLAY)) g_vis[g_nvis++] = o;
 }
 
 static int rows_total(void) { return g_nvis + 2 * g_launcher_row; }
@@ -110,7 +124,7 @@ static void open_options(void) {
         for (int o = 0; o < NOPT; o++) {
             int i = opt_find(o, g_seed[o]);
             if (i < 0 && g_root[0] && es_json_get(g_root, k_opt[o].key, buf, sizeof buf)) i = opt_find(o, buf);
-            g_val[o] = i < 0 ? 0 : i;
+            g_val[o] = g_run[o] = i < 0 ? 0 : i;
         }
         g_val_init = 1;
     }
@@ -127,7 +141,20 @@ static void opt_set(int o, int i) {
     if (!strcmp(d->key, "speed")) metro_speed_respect = i;
     else if (!strcmp(d->key, "fever")) metro_fever_respect = i;
     else if (!strcmp(d->key, "score")) metro_score_respect = i;
+    else if (!strcmp(d->key, "key_match")) metro_bs_key_strict = i;
+    else if (!strcmp(d->key, "green_notes")) metro_bs_green_normal = i;
     psp_log("options: %s = %s (%s, %s)\n", d->key, d->val[i], d->live ? "live" : "after a restart", w == 0 ? "saved" : "not saved");
+}
+
+/* a restart-only option differs from what the game runs with, and something can restart it (the shell, or the launcher that waits) */
+static int restart_pending(void) {
+    if (!metro_shell_mode && !g_launcher_row) return 0;
+    for (int o = 0; o < NOPT; o++) if (!k_opt[o].live && g_val[o] != g_run[o]) return 1;
+    return 0;
+}
+
+static void restart_undo(void) {
+    for (int o = 0; o < NOPT; o++) if (!k_opt[o].live && g_val[o] != g_run[o]) opt_set(o, g_run[o]);
 }
 
 static void opt_change(int row, int dir) {
@@ -150,6 +177,13 @@ static void open_dialog(int restart) {
     psp_log("exit: %s opened\n", restart ? "restart confirmation" : "confirmation");
 }
 
+static float fade_alpha(void) {
+    const uint64_t vb = psp_display_vblanks() + 1;
+    if (g_fade_out_vb) { const float a = (float)(vb - g_fade_out_vb) / FADE_FRAMES; return a > 1.0f ? 1.0f : a; }
+    if (g_fade_in_vb && vb - g_fade_in_vb < FADE_FRAMES) return 1.0f - (float)(vb - g_fade_in_vb) / FADE_FRAMES;
+    return 0.0f;
+}
+
 /* Called by psprecomp for every read of the pad; returns what the game sees. */
 static uint32_t dialog_filter(uint32_t btns) {
     static int title_reads, prev_cancel, prev_dir, prev_confirm, prev_select, prev_lr, hold_mask;
@@ -157,6 +191,19 @@ static uint32_t dialog_filter(uint32_t btns) {
     const uint32_t cancel = btns & PAD_CANCEL;
     const int dir = (int)(btns & (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT)), nd = dir & ~prev_dir;
     const int sel = (btns & PAD_SELECT) != 0, cf = (btns & PAD_CONFIRM) != 0 && !prev_confirm;
+    if (metro_skip_opening) {   /* START, two vblanks in ten, until the title scene shows: the logos and the movie end at once */
+        int done = g_skip_done;
+        const uint64_t vb = psp_display_vblanks();
+        if (!done && psp_read32(METRO_SCENE_WORD) == METRO_SCENE_TITLE) {
+            done = 1;
+            psp_log("skip: title at vblank %llu, %llu video frame(s) of the opening were drawn\n", (unsigned long long)vb, metro_mpeg_frames);
+        } else if (!done && vb >= 900) {
+            done = 1;
+            psp_log("skip: gave up at vblank %llu, no title\n", (unsigned long long)vb);
+        } else if (!done && vb >= 6 && vb % 10 < 2) btns |= 0x0008u;
+        if (done && !g_skip_done && (metro_switch_enabled || metro_shell_mode)) g_fade_in_vb = vb + 1;
+        g_skip_done = done;
+    }
 
     if (atomic_load(&g_opt_open)) {       /* the options: the game sees nothing */
         const int lr = (int)(btns & (PAD_LT | PAD_RT)), nlr = lr & ~prev_lr;
@@ -179,6 +226,9 @@ static uint32_t dialog_filter(uint32_t btns) {
             g_exit_code = METRO_EXIT_OPEN_LAUNCHER;
             atomic_store(&g_opt_open, 0);
             psp_window_request_close();
+        } else if (((sel && !prev_select) || (cancel && !prev_cancel) || esc) && restart_pending()) {   /* restart now or undo */
+            atomic_store(&g_opt_open, 0);
+            open_dialog(2);
         } else if ((sel && !prev_select) || (cancel && !prev_cancel) || esc) {
             psp_log("options: dialog closed at vblank %llu\n", (unsigned long long)psp_display_vblanks());
             atomic_store(&g_opt_open, 0);
@@ -189,6 +239,13 @@ static uint32_t dialog_filter(uint32_t btns) {
         return 0;
     }
     if (!atomic_load(&g_open)) {
+        if (g_fade_out_vb && g_fade_target == METRO_SWITCH_RESTART) {   /* the game sees nothing while it fades */
+            if (!g_switch_req && psp_display_vblanks() + 1 - g_fade_out_vb >= FADE_FRAMES) {
+                g_switch_req = METRO_SWITCH_RESTART;
+                psp_log("restart: asked at vblank %llu (the shell runs this edition again)\n", (unsigned long long)psp_display_vblanks());
+            }
+            return 0;
+        }
         if (hold_mask) {                      /* just closed: hide the keys still held */
             hold_mask &= (int)btns;
             btns &= ~(uint32_t)(PAD_CANCEL | PAD_CONFIRM | PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT | PAD_SELECT);
@@ -199,6 +256,19 @@ static uint32_t dialog_filter(uint32_t btns) {
         atomic_store(&g_on_title, title);
         title_reads = title ? title_reads + 1 : 0;
         prev_confirm = (btns & PAD_CONFIRM) != 0;
+        if (metro_switch_enabled && title && title_reads >= ARM_FRAMES) {   /* R on the title: the other game, both ways (the shell loads it) */
+            static int prev_sw;
+            const int r = (btns & PAD_RT) != 0;
+            if (r && !prev_sw && !g_fade_out_vb) {
+                g_fade_target = !strncmp(METRO_EDITION_KEY, "ce", 2) ? METRO_SWITCH_BS : METRO_SWITCH_CE;
+                g_fade_out_vb = psp_display_vblanks() + 1;
+            }
+            prev_sw = r;
+            if (g_fade_out_vb && !g_switch_req && psp_display_vblanks() + 1 - g_fade_out_vb >= FADE_FRAMES) g_switch_req = g_fade_target;
+            if (g_fade_out_vb) btns = 0;   /* fading to the other game: this one sees no buttons */
+            if (g_switch_req) psp_log("switch: %s asked at vblank %llu\n", g_switch_req == METRO_SWITCH_CE ? "ce" : "bs", (unsigned long long)psp_display_vblanks());
+            btns &= ~(uint32_t)PAD_RT;
+        }
         if (title_reads >= ARM_FRAMES && sel && !prev_select) {
             open_options();
             prev_select = 1; prev_cancel = cancel != 0; prev_dir = dir;
@@ -223,15 +293,24 @@ static uint32_t dialog_filter(uint32_t btns) {
     prev_dir = dir; prev_confirm = (btns & PAD_CONFIRM) != 0; prev_cancel = cancel != 0;
     if (cf && s == 0) {
         psp_log("exit: yes, closing the game%s\n", g_restart ? " to restart it (exit code 76)" : "");
-        if (g_restart) g_exit_code = METRO_EXIT_RESTART;
         atomic_store(&g_open, 0);
+        if (g_restart && metro_shell_mode) {   /* in the shell: fade out, then the shell runs this edition again in the same window */
+            g_fade_target = METRO_SWITCH_RESTART;
+            g_fade_out_vb = psp_display_vblanks() + 1;
+            return 0;
+        }
+        if (g_restart) g_exit_code = METRO_EXIT_RESTART;
         psp_window_request_close();
         return 0;
     }
     if ((cf && s == 1) || cancel_edge) {
         psp_log("exit: dialog closed, staying\n");
         atomic_store(&g_open, 0);
-        if (g_restart) { g_restart = 0; atomic_store(&g_opt_open, 1); return 0; }   /* back to the options */
+        if (g_restart == 2 && !cancel_edge) {   /* CANCEL: the restart-only changes go back to what the game runs with */
+            restart_undo();
+            psp_log("options: restart-only changes undone, dialog closed\n");
+            g_restart = 0;
+        } else if (g_restart) { g_restart = 0; atomic_store(&g_opt_open, 1); return 0; }   /* back to the options */
         title_reads = 0;                      /* wait for a steady title again */
         hold_mask = (int)btns;
     }
@@ -283,7 +362,22 @@ static void ring_rrect(uint32_t *px, int w, int h, float cx, float cy, float hx,
 static float scale_of(int w) { const float s = (float)w / 480.0f; return s < 1.0f ? 1.0f : s; }
 
 /* the panel: grey inside, the gold border, anti-aliased; (cx, cy) its centre, hx / hy half sizes */
+/* METRO_DIALOG_BS (the BS): the game's own box -- black, a #FF0033 frame, white text, the answer on a #FF0033 bar in black.
+ * Otherwise the CE's: grey panel with a gold frame, dark text, white on a #990000 bar. */
+#ifndef METRO_DIALOG_BS
+#define METRO_DIALOG_BS 0
+#endif
+#define DLG_INK     (METRO_DIALOG_BS ? 0xFFFFFFu : 0x202020u)   /* text off the bar */
+#define DLG_ON      (METRO_DIALOG_BS ? 0x000000u : 0xFFFFFFu)   /* text on the bar */
+#define DLG_ACCENT  (METRO_DIALOG_BS ? 0xFF0033u : 0x990000u)   /* bar, tab pill, notes */
+#define DLG_DIM     (METRO_DIALOG_BS ? 0x909090u : 0x606060u)   /* the other tabs */
+
 static void draw_panel(uint32_t *px, int w, int h, float cx, float cy, float hx, float hy, float S) {
+    if (METRO_DIALOG_BS) {
+        fill_rrect(px, w, h, cx, cy, hx, hy, 0.0f, 0xFF0033, 1.0f);
+        fill_rrect(px, w, h, cx, cy, hx - 2.0f * S, hy - 2.0f * S, 0.0f, 0x000000, 1.0f);
+        return;
+    }
     const float rr = 6.0f * S, bw = 1.5f * S;
     for (int y = (int)(cy - hy) - 2; y < (int)(cy + hy) + 2; y++)
         for (int x = (int)(cx - hx) - 2; x < (int)(cx + hx) + 2; x++) {
@@ -319,7 +413,7 @@ static void draw_bar(uint32_t *px, int w, int h, float cx, float cy, float bw, f
             float a = 1.0f;
             if (u < f) a = u / f;
             if (v < f && v / f < a) a = v / f;
-            put(px, w, x, y, 153.0f, 0.0f, 0.0f, a);
+            put(px, w, x, y, (float)(DLG_ACCENT >> 16 & 255), (float)(DLG_ACCENT >> 8 & 255), (float)(DLG_ACCENT & 255), a);
         }
 }
 
@@ -336,12 +430,12 @@ static void draw_tri(uint32_t *px, int w, int h, float cx, float cy, float r, in
 static void draw_yesno(uint32_t *px, int w, int h) {
     const float S = scale_of(w), cx = (float)w * 0.5f, cy = (float)h * 0.5f, top = cy - 70.5f * S;
     draw_panel(px, w, h, cx, cy, 224.5f * S, 70.5f * S, S);
-    text_c(px, w, h, g_restart ? "Restart the game?" : "Quit the game?", 0, 12.0f, S, cx, top + 48.0f * S, 0x202020, 1.0f);
+    text_c(px, w, h, g_restart == 2 ? "Restart to apply the changes?" : g_restart ? "Restart the game?" : "Quit the game?", METRO_DIALOG_BS, 12.0f, S, cx, top + 48.0f * S, DLG_INK, 1.0f);
     const int sel = atomic_load(&g_sel);
     for (int k = 0; k < 2; k++) {
         const float bx = cx + (k == 0 ? -49.0f : 49.0f) * S, by = top + 111.5f * S;
         if (sel == k) draw_bar(px, w, h, bx, by, 97.0f * S, 25.0f * S, S, 23.0f);
-        text_c(px, w, h, k == 0 ? "YES" : "NO", 1, 18.0f, S, bx, by, sel == k ? 0xFFFFFF : 0x101010, 1.0f);
+        text_c(px, w, h, g_restart == 2 ? (k == 0 ? "RESTART" : "CANCEL") : k == 0 ? "YES" : "NO", 1, g_restart == 2 ? 14.0f : 18.0f, S, bx, by, sel == k ? DLG_ON : (METRO_DIALOG_BS ? DLG_INK : 0x101010u), 1.0f);
     }
 }
 
@@ -353,8 +447,8 @@ static void draw_options(uint32_t *px, int w, int h) {
     const float tcy = top + 17.0f * S, cw = (pw - 56.0f * S) / (float)NTABS;
     for (int i = 0; i < NTABS; i++) {
         const float tx = left + 28.0f * S + ((float)i + 0.5f) * cw;
-        if (i == g_tab) fill_rrect(px, w, h, tx, tcy, cw * 0.5f - 2.0f * S, 7.5f * S, 5.0f * S, 0x990000, 1.0f);
-        text_c(px, w, h, k_tabs[i], 1, 10.0f, S, tx, tcy, i == g_tab ? 0xFFFFFF : 0x606060, 1.0f);
+        if (i == g_tab) fill_rrect(px, w, h, tx, tcy, cw * 0.5f - 2.0f * S, 7.5f * S, 5.0f * S, DLG_ACCENT, 1.0f);
+        text_c(px, w, h, k_tabs[i], 1, 10.0f, S, tx, tcy, i == g_tab ? DLG_ON : DLG_DIM, 1.0f);
     }
     for (int k = 0; k < 2; k++) {
         const float lx = k ? left + pw - 15.0f * S : left + 15.0f * S;
@@ -367,7 +461,7 @@ static void draw_options(uint32_t *px, int w, int h) {
         const int vi = g_top + r, on = vi == g_row;
         const float ry = row0 + ((float)r + 0.5f) * rh;
         if (on) draw_bar(px, w, h, left + pw * 0.5f, ry, pw - 20.0f * S, rh - 2.0f * S, S, 6.0f);
-        const unsigned col = on ? 0xFFFFFF : 0x202020;
+        const unsigned col = on ? DLG_ON : DLG_INK;
         if (vi >= g_nvis) {                         /* the launcher rows */
             text_at(px, w, h, vi == g_nvis ? "Restart the game" : "Open the launcher", 0, 11.0f, S, left + 18.0f * S, ry + 0.357f * 11.0f * S, col, 1.0f);
             continue;
@@ -376,8 +470,8 @@ static void draw_options(uint32_t *px, int w, int h) {
         text_at(px, w, h, d->label, 0, 11.0f, S, left + 18.0f * S, ry + 0.357f * 11.0f * S, col, 1.0f);
         text_c(px, w, h, d->str[g_val[g_vis[vi]]], 0, 11.0f, S, colv + 55.0f * S, ry, col, 1.0f);
         if (on) {
-            draw_tri(px, w, h, colv - 4.0f * S, ry, 5.0f * S, -1, 0xFFFFFF);
-            draw_tri(px, w, h, colv + 114.0f * S, ry, 5.0f * S, 1, 0xFFFFFF);
+            draw_tri(px, w, h, colv - 4.0f * S, ry, 5.0f * S, -1, DLG_ON);
+            draw_tri(px, w, h, colv + 114.0f * S, ry, 5.0f * S, 1, DLG_ON);
         }
     }
     if (nrows > OPT_ROWS) {                         /* a scroll hint at the right edge */
@@ -387,7 +481,7 @@ static void draw_options(uint32_t *px, int w, int h) {
     const char *note = NULL;
     if (g_launcher_row && g_row == g_nvis) note = "The game closes and the launcher opens it again.";
     else if (g_row < g_nvis && !k_opt[g_vis[g_row]].live) note = "Takes effect after restarting the game.";
-    if (note) text_c(px, w, h, note, 0, 9.0f, S, cx, top + ph - 15.0f * S, 0x990000, 1.0f);
+    if (note) text_c(px, w, h, note, 0, 9.0f, S, cx, top + ph - 15.0f * S, DLG_ACCENT, 1.0f);
 }
 
 /* ---- the title: version and "Press [SELECT] for options" -------------------------------------------------------------- */
@@ -446,24 +540,65 @@ static void draw_title_extras(uint32_t *px, int w, int h) {
     }
     char v[32];
     snprintf(v, sizeof v, "%s", EMOTIONALSENSE_METRO_VERSION);
-    const float vw = mfont_width(v, 0, em * S);
-    const float vx = top ? x0 : (float)w - 6.0f * S - vw, vb = top ? 13.0f * S : base;
+    const float vx = x0, vb = top ? 13.0f * S : base - 11.0f * S;   /* the CE: bottom left, above the SELECT hint */
     for (int pass = 0; pass < 2; pass++) {
         const float o = pass ? 0.0f : S * 0.6f;
         text_at(px, w, h, v, 0, em, S, vx + o, vb + o, pass ? ink : halo, pass ? 1.0f : 0.85f);
     }
 }
 
-static int dialog_overlay(uint32_t *px, int w, int h) {
+/* "[R] Black Square" in the CE (bottom right), "[R] Clazziquai Edition" in the BS (top right), when the shell can switch; the symbol follows --buttons */
+static void draw_switch_hint(uint32_t *px, int w, int h) {
+    const float S = scale_of(w), em = 9.0f;
+    const int top = METRO_TITLE_TEXT_TOPLEFT, self_ce = !strncmp(METRO_EDITION_KEY, "ce", 2), st = metro_buttons_effective_style();
+    const unsigned ink = top ? 0xFFFFFF : 0x2A2A2A, halo = top ? 0x000000 : 0xFFFFFF;
+    const char *name = self_ce ? "Black Square" : "Clazziquai Edition";
+    const char *lab = st == METRO_BTN_PLAYSTATION ? "R1" : st == METRO_BTN_XBOX || st == METRO_BTN_STEAMDECK ? "RB" : "R";
+    const float base = (top ? 13.0f : 265.0f) * S, gap = 2.5f * S, tw = mfont_width(name, 0, em * S);
+    const float lw = mfont_width(lab, 1, 5.2f * S), pw = lw + 6.0f * S;
+    const float x0 = (float)w - 6.0f * S - tw - gap - pw;
+    for (int pass = 0; pass < 2; pass++) {
+        const float o = pass ? 0.0f : S * 0.6f;
+        if (pass) {
+            const float cy = base - 3.2f * S;
+            fill_rrect(px, w, h, x0 + pw * 0.5f, cy, pw * 0.5f, 4.5f * S, 4.5f * S, 0x585858, 1.0f);
+            ring_rrect(px, w, h, x0 + pw * 0.5f, cy, pw * 0.5f, 4.5f * S, 4.5f * S, 0.5f * S, 0xB0B0B0);
+            text_c(px, w, h, lab, 1, 5.2f, S, x0 + pw * 0.5f, cy, 0xFFFFFF, 1.0f);
+        }
+        text_at(px, w, h, name, 0, em, S, x0 + pw + gap + o, base + o, pass ? ink : halo, pass ? 1.0f : 0.85f);
+    }
+}
+
+static int dialog_draw(uint32_t *px, int w, int h) {
+    if (metro_skip_active()) { memset(px, 0, (size_t)w * (size_t)h * 4u); return 1; }   /* the opening is never seen: black until the title */
     if (atomic_load(&g_opt_open)) { draw_options(px, w, h); return 1; }
     if (atomic_load(&g_open)) { draw_yesno(px, w, h); return 1; }
-    if (atomic_load(&g_on_title)) { draw_title_extras(px, w, h); return 1; }
+    if (atomic_load(&g_on_title)) { draw_title_extras(px, w, h); if (metro_switch_enabled) draw_switch_hint(px, w, h); return 1; }
     return 0;
+}
+
+static int dialog_overlay(uint32_t *px, int w, int h) {
+    const int drew = dialog_draw(px, w, h);
+    const float a = metro_skip_active() ? 0.0f : fade_alpha();
+    if (a <= 0.0f) return drew;
+    const uint32_t k = (uint32_t)((1.0f - a) * 256.0f);
+    for (size_t i = 0, n = (size_t)w * (size_t)h; i < n; i++) {   /* the whole frame darkened, text included */
+        const uint32_t p = px[i];
+        px[i] = 0xFF000000u | (((p & 0xFF00FFu) * k >> 8) & 0xFF00FFu) | (((p & 0x00FF00u) * k >> 8) & 0x00FF00u);
+    }
+    return 1;
 }
 
 /* a number that changes with everything the drawing reads (psp_window_set_overlay_gen); 0 while there is nothing to draw */
 static uint64_t mix(uint64_t h, uint64_t v) { return (h ^ v) * 1099511628211ull; }
+static uint64_t dialog_gen_base(void);
 static uint64_t dialog_gen(void) {
+    const float a = metro_skip_active() ? 0.0f : fade_alpha();
+    const uint64_t g = dialog_gen_base();
+    return a > 0.0f ? mix(g ? g : 0xFADEull, (uint64_t)(a * 255.0f)) | 1u : g;
+}
+static uint64_t dialog_gen_base(void) {
+    if (metro_skip_active()) return 0x5C1F5C1Full;
     const int opt = atomic_load(&g_opt_open), open = atomic_load(&g_open), title = atomic_load(&g_on_title);
     if (!opt && !open && !title) return 0;
     uint64_t h = mix(14695981039346656037ull, (uint64_t)opt | (uint64_t)open << 1 | (uint64_t)title << 2);

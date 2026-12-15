@@ -20,6 +20,10 @@
 #define METRO_HAS_AUDIO_OFFSET     1
 #define METRO_HAS_DIALOG           1
 
+/* Where the EBOOT keeps the 16-byte container key (.rodata, read by the container reader at 0x000E0804): read from the
+ * player's own module at run time to open the Black Square's linkdata (game/linkcharts.c). */
+#define METRO_LINK_KEY_ADDR        0x0012D3CCu
+
 /* Korean release confirms with Circle in menus (0 = circle, 1 = cross). */
 #define METRO_NATIVE_CONFIRM_CROSS 0
 
@@ -71,6 +75,11 @@
 #define METRO_SPEEDUI_SELDIG_RECT 340, 8, 440, 36
 #define METRO_SPEEDUI_HUDDIG_KEY 0x2a4ae07ac401adeaull
 #define METRO_SPEEDUI_HUDDIG_RECT 300, 24, 900, 60
+/* the pause slider reuses the frame and digit sprites: its box at the left of the menu (CE 124,133 / BS 125,123), digits 137..173 x 140..152 (BS 138..174 x 130..142) */
+#define METRO_SPEEDUI_PAUSE_FRAME_RECT 100, 110, 220, 190
+#define METRO_SPEEDUI_PAUSE_DIG_RECT 120, 120, 200, 170
+#define METRO_SPEEDUI_PAUSE_RGB  0xEAEAEA  /* colour of the digits in the pause slider's box */
+#define METRO_PAUSE_SLIDER_VAL   0xB4u  /* the slider widget's value (game index 0..10), at the widget's +0xB4 */
 #define METRO_SCENE_MAINGAME           0x19u        /* 25: active gameplay (MainGame) */
 
 /* The title scene (METRO_SCENE_TITLE) draws two things with one object: the logo with the CLUB TOUR / ARCADE carousel and
@@ -199,6 +208,7 @@
 #define METRO_FN_FEVER_TICK            0004C774     /* Fever::Tick(fever, dt): per-frame; the Auto Fever without the discount fires the manual trigger here */
 #define METRO_CALL_FEVER_TRIGGER       0004BAA8     /* Fever trigger entry: with Fever+0x166 == 0 it takes the manual path 0x0004D264 (up to x5) */
 #define METRO_FN_SELECT_SPEED_STEP     000B18D0     /* (obj, dir): the selection's L (dir != 0) and R (dir == 0) step of the speed byte */
+#define METRO_FN_PAUSE_SLIDER_UPDATE   0005927C     /* (widget): the pause slider's per-frame update; it calls the L/R step (CE 0x59864, BS 0x718A4) inside its own file */
 #define METRO_FN_JUDGE_CALC_RESULT     00050890
 #define METRO_FN_RESULT_RENDER         00063ED4
 #define METRO_FN_SCORE_START           0005D818

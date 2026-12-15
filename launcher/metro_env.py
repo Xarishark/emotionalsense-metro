@@ -9,7 +9,11 @@ from __future__ import annotations
 
 import os
 import sys
+from pathlib import Path
 from typing import Mapping, Optional
+
+SHELL_BIN = "emotionalsense-metro-shell"
+SEP = "\x1f"   # the shell's --game separator: a path may hold a comma
 
 PATH_VARS = ("LD_LIBRARY_PATH", "LIBPATH", "DYLD_LIBRARY_PATH", "SHLIB_PATH")
 RUNTIME_VARS = ("TCL_LIBRARY", "TK_LIBRARY", "TCLLIBPATH", "PYTHONHOME", "PYTHONPATH", "PYTHONUSERBASE")
@@ -88,3 +92,15 @@ def game_env(base: Optional[Mapping[str, str]] = None) -> dict[str, str]:
         else:
             env.pop("LD_PRELOAD")
     return env
+
+
+def game_cmd(artifact: Path, args: list) -> list:
+    """The command that runs a prepared game with `args` and no window of the shell's (tools, routes, the texture dump): on Linux the
+    shell with --nowindow loads the library, which opens its own window as the executable did; elsewhere the executable itself.
+    The shell is the one under the data folder that holds the artifact (<data>/[editions/<k>/]game/<artifact>)."""
+    artifact = Path(artifact)
+    if artifact.suffix != ".so":
+        return [str(artifact), *args]
+    shell = next((p / "shell" / SHELL_BIN for p in artifact.parents if (p / "shell" / SHELL_BIN).is_file()), Path(SHELL_BIN))
+    edata = artifact.parent.parent
+    return [str(shell), "--nowindow", "--game", f"g={artifact}{SEP}{edata}", "--start", "g", "--", *args]

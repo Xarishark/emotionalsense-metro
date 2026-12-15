@@ -37,6 +37,11 @@ set(PSPRECOMP_VULKAN ON CACHE BOOL "Vulkan renderer" FORCE)
 if((UNIX AND NOT APPLE) OR WIN32 OR ANDROID)
     set(PSPRECOMP_SDL2 ON CACHE BOOL "SDL2 window on Linux, Windows and Android" FORCE)
 endif()
+# Round 36: with METRO_SHELL_LIB the game is a shared library loaded by the shell (shell/), so the runtime inside it is position independent.
+option(METRO_SHELL_LIB "Build the game as a library for the single-window shell (Linux)" OFF)
+if(METRO_SHELL_LIB)
+    set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+endif()
 add_subdirectory(${PSPRECOMP_DIR} psprecomp)
 
 # psprecomp only registers its tests when it is the top-level project, so they are exposed here.
@@ -59,6 +64,9 @@ if(NOT CMAKE_CROSSCOMPILING)
     target_compile_definitions(test_hfps PRIVATE "METRO_EDITION_HEADER=\"editions/${METRO_EDITION}.h\"")
     add_test(NAME hfps COMMAND test_hfps)
 
+    add_executable(test_linktpk tests/test_linktpk.c game/linktpk.c)
+    add_test(NAME linktpk COMMAND test_linktpk)
+
     add_executable(test_av_offset tests/test_av_offset.c)
     add_test(NAME av_offset COMMAND test_av_offset)
 
@@ -73,3 +81,6 @@ if(NOT CMAKE_CROSSCOMPILING)
 endif()
 
 add_subdirectory(game)
+if(UNIX AND NOT APPLE AND NOT ANDROID AND PSPRECOMP_SDL2)
+    add_subdirectory(shell)
+endif()

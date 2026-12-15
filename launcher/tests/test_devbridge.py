@@ -96,6 +96,7 @@ class TestDevbridge(unittest.TestCase):
     def test_runner_quotes_options(self):
         self.assertEqual(shlex.split(shlex.join(["--tex-pack", "a b.pack"])), ["--tex-pack", "a b.pack"])
         self.assertIn("next-run.args", d.RUNNER)
+        self.assertIn("emotionalsense-metro-shell", d.RUNNER)   # r47: Linux plays through the shell, the game is a library beside it
 
 
 if __name__ == "__main__":

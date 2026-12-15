@@ -388,7 +388,7 @@ def compress_pack(edata: Path, game_exe: Path, log: Callable[[str], None] = lamb
         return 0
     env = metro_env.child_env()
     env["LD_LIBRARY_PATH"] = os.pathsep.join(x for x in (str(game_exe.parent), env.get("LD_LIBRARY_PATH", "")) if x)
-    r = subprocess.run([str(game_exe), "--compress-textures", str(d)], env=env, capture_output=True, text=True)
+    r = subprocess.run(metro_env.game_cmd(game_exe, ["--compress-textures", str(d)]), env=env, capture_output=True, text=True)
     m = re.search(r"compressed (\d+), failed (\d+)", r.stdout or "")
     if r.returncode != 0 or not m:
         raise TexPackError("compress: " + ((r.stderr or r.stdout or "").strip()[-200:] or f"exit {r.returncode}"))
@@ -463,8 +463,8 @@ def _run_game(game_exe: Path, scratch: Path, env_extra: dict, frames: int, timeo
     env.update({"SDL_AUDIODRIVER": "dummy", "SDL_VIDEODRIVER": "dummy", "EMOTIONALSENSE_METRO_CRASH": "0"})
     env.update(env_extra)
     env["LD_LIBRARY_PATH"] = os.pathsep.join(d for d in (str(game_exe.parent), env.get("LD_LIBRARY_PATH", "")) if d)
-    cmd = [str(game_exe), "--data", str(scratch), "--renderer", "vulkan", "--internal-scale", "1", "--frames", str(frames),
-           "--tex-pack", "off", "--tex-filter", "off"]
+    cmd = metro_env.game_cmd(game_exe, ["--data", str(scratch), "--renderer", "vulkan", "--internal-scale", "1", "--frames", str(frames),
+                                        "--tex-pack", "off", "--tex-filter", "off"])
     if log_to is not None:
         env["EMOTIONALSENSE_METRO_LOG"] = "1"
     err = open(log_to, "wb") if log_to is not None else subprocess.DEVNULL

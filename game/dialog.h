@@ -12,6 +12,19 @@ void metro_dialog_seed(const char *key, const char *val);
 /* the process exit code the host leaves with: 0, or the launcher's "open me" / "restart" codes (75 / 76) */
 int metro_dialog_exit_code(void);
 
+/* The shell (shell/, round 37): on the title screen L asks for the Clazziquai Edition and R for the Black Square, when the shell turned it on
+ * (both editions prepared, both saves there). metro_switch_request() is 0 (none), or the METRO_SWITCH_* asked; the host loop then returns. */
+extern int metro_switch_enabled;
+#define METRO_SWITCH_CE 1
+#define METRO_SWITCH_BS 2
+#define METRO_SWITCH_RESTART 3   /* "Restart the game" inside the shell: the shell loads this edition again (same window) */
+extern int metro_shell_mode;   /* 1: running as a library under the shell */
+int metro_switch_request(void);
+/* The shell asks for the opening to be skipped: START is pulsed until the title scene shows, with a deadline (about 15 s of vblanks). */
+extern int metro_skip_opening;
+int metro_skip_active(void);   /* skipping and the title not yet shown: the frame is black and the movie sound off */
+extern unsigned long long metro_mpeg_frames;
+
 #define METRO_EXIT_OPEN_LAUNCHER 75     /* = launcher/metro_config.py GAME_EXIT_OPEN_LAUNCHER */
 #define METRO_EXIT_RESTART       76     /* = launcher/metro_config.py GAME_EXIT_RESTART */
 

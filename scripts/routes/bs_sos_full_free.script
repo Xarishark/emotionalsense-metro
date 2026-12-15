@@ -1,0 +1,38 @@
+# Route: bs_sos_full_free (BS-KR, existing SD.BIN -> title -> RIGHT, START -> mode list: 5 RIGHTs reach FREE PLAY -> Freestyle 4B select: the list is in
+# the music-row order, Son of Sun is the 24th tile: 23 DOWNs put the cursor on the "(full version)" tile right below it, CIRCLE starts it).
+# Button masks (PSP): 0008=START, 0020=RIGHT, 0040=DOWN, 2000=CIRCLE
+120:0008:6
+160:2000:6
+360:0020:6
+440:0008:6
+470:0020:4
+490:0020:4
+510:0020:4
+530:0020:4
+550:0020:4
+590:2000:6
+760:2000:6
+830:0040:4
+844:0040:4
+858:0040:4
+872:0040:4
+886:0040:4
+900:0040:4
+914:0040:4
+928:0040:4
+942:0040:4
+956:0040:4
+970:0040:4
+984:0040:4
+998:0040:4
+1012:0040:4
+1026:0040:4
+1040:0040:4
+1054:0040:4
+1068:0040:4
+1082:0040:4
+1096:0040:4
+1110:0040:4
+1124:0040:4
+1138:0040:4
+1300:2000:6

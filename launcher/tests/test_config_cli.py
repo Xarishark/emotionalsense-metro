@@ -124,6 +124,30 @@ class TestConfigAndCli(unittest.TestCase):
         merged = metro_launcher._apply_cli_overrides(dict(metro_config.CONFIG_DEFAULTS), args)
         self.assertEqual(merged["unlock_all"], "off")
 
+    def test_black_square_play_options(self):
+        """Round 42: three BS-only options, original by default; they reach the game only for the Black Square."""
+        d = metro_config.validate_config({"edition": "bs_kr"})
+        self.assertEqual([d[k] for k in metro_config.BS_PLAY], ["original"] * 2)
+        self.assertFalse([a for a in metro_config.build_run_cmd(Path("/tmp/m"), d) if a in ("--analog-intro", "--key-match", "--green-notes")])
+        on = {"key_match": "strict", "green_notes": "normal"}
+        bs = metro_config.validate_config({"edition": "bs_kr", **on})
+        cmd = metro_config.build_run_cmd(Path("/tmp/m"), bs)
+        env = metro_config.build_run_env(bs, {})
+        for k, v in on.items():
+            self.assertEqual(cmd[cmd.index("--" + k.replace("_", "-")) + 1], v)
+            self.assertEqual(env["EMOTIONALSENSE_METRO_" + k.upper()], v)
+        ce = metro_config.validate_config({"edition": "ce_kr", **on})
+        self.assertNotIn("--key-match", metro_config.build_run_cmd(Path("/tmp/m"), ce))
+        self.assertNotIn("EMOTIONALSENSE_METRO_KEY_MATCH", metro_config.build_run_env(ce, {}))
+        self.assertEqual(metro_config.validate_config({"key_match": "bogus"})["key_match"], "original")
+        args = metro_launcher.build_parser().parse_args(["--green-notes", "normal"])
+        merged = metro_launcher._apply_cli_overrides(dict(metro_config.CONFIG_DEFAULTS), args)
+        self.assertEqual((merged["key_match"], merged["green_notes"]), ("original", "normal"))
+        # Round 44: the analog-opening skip is hidden; a launcher.json with it changes nothing in the run
+        hid = metro_config.validate_config({"edition": "bs_kr", "analog_intro": "skip"})
+        self.assertNotIn("--analog-intro", metro_config.build_run_cmd(Path("/tmp/m"), hid))
+        self.assertNotIn("EMOTIONALSENSE_METRO_ANALOG_INTRO", metro_config.build_run_env(hid, {}))
+
     def test_buttons_and_confirm_options(self):
         d = metro_config.validate_config({})
         self.assertEqual((d["buttons"], d["confirm"]), ("auto", "original"))

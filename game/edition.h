@@ -38,6 +38,9 @@
 #ifndef METRO_HAS_AUDIO_OFFSET
 #define METRO_HAS_AUDIO_OFFSET 0   /* needs the ScorePlayer::Start hook */
 #endif
+#ifndef METRO_HAS_BSPLAY
+#define METRO_HAS_BSPLAY 0         /* Black Square play options: analog opening, wrong key, green notes (bsplay.c) */
+#endif
 #ifndef METRO_HAS_DIALOG
 #define METRO_HAS_DIALOG 0         /* options box on the title scene */
 #endif
