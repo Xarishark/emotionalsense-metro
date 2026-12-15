@@ -1095,6 +1095,28 @@ static int32_t rb_free_pkts(void) {
     return fr;
 }
 
+/* TRACE_MPEG: one line each time the result of a call changes (the frame where the video ends, a Put that returns 0, ...) */
+static void mpeg_edge(int slot, const char *what, int32_t code) {
+    static int32_t last[8] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
+    if (!mpeg_trace() || last[slot] == code) return;
+    last[slot] = code;
+    psp_log("mpeg[%llu]: %s -> %d (vid fifo %zu, raw %llu/%llu, eof %d)\n", (unsigned long long)psp_display_vblanks(), what, code, g_vid.len,
+            (unsigned long long)g_raw_demuxed, (unsigned long long)g_stream_size, g_rb_eof);
+}
+
+/* TRACE_MPEG: calls per second of the Mpeg API (put, avc au, avc decode, csc, atrac au), one line per 60 vblanks */
+static void mpeg_count(int slot) {
+    static unsigned c[6]; static uint64_t last; static uint32_t who[6], ra[6];
+    if (!mpeg_trace()) return;
+    c[slot]++; who[slot] = psp_threadman_current_uid(); ra[slot] = psp_cpu.r[PSP_REG_RA];
+    uint64_t vb = psp_display_vblanks();
+    if (vb / 60 == last) return;
+    last = vb / 60;
+    psp_log("mpegrate[%llu]: put=%u avcau=%u decode=%u csc=%u atracau=%u mpeg(g_vid %zu, raw %llu/%llu) put:t%x ra%x avcau:t%x ra%x decode:t%x ra%x\n", (unsigned long long)vb, c[0], c[1], c[2], c[3], c[4], g_vid.len,
+            (unsigned long long)g_raw_demuxed, (unsigned long long)g_stream_size, who[0], ra[0], who[1], ra[1], who[2], ra[2]);
+    for (int i = 0; i < 6; i++) c[i] = 0;
+}
+
 static void rb_sync_struct(void) {
     if (!g_rb_addr) return;
     psp_write32(g_rb_addr + 12, (uint32_t)rb_free_pkts());
@@ -1165,6 +1187,7 @@ static void hle_MpegRingbufferConstruct(void) {
 }
 
 static void hle_MpegRingbufferDestruct(void) {
+    mpeg_edge(5, "RingbufferDestruct", 1);
     mpeg_reset_streams();
     psp_ret(SCE_KERNEL_ERROR_OK);
 }
@@ -1174,12 +1197,13 @@ static void hle_MpegRingbufferAvailableSize(void) {
 }
 
 static void hle_MpegRingbufferPut(void) {
+    mpeg_count(0);
     int32_t want = (int32_t)psp_arg(1);
     int32_t avail = (int32_t)psp_arg(2);
     int32_t free_pkts = rb_free_pkts();
     if (avail < want)      want = avail;
     if (free_pkts < want)  want = free_pkts;
-    if (want <= 0 || !g_rb_cb) { psp_ret(0); return; }
+    if (want <= 0 || !g_rb_cb) { mpeg_edge(0, "RingbufferPut none", 0); psp_ret(0); return; }
 
     int32_t total = 0;
     while (want > 0) {
@@ -1222,6 +1246,8 @@ static void hle_MpegRingbufferPut(void) {
         psp_write32(g_rb_addr + 8, psp_read32(g_rb_addr + 8) + (uint32_t)total);
         rb_sync_struct();
     }
+    mpeg_edge(0, "RingbufferPut", total > 0);
+    mpeg_edge(1, "ringbuffer eof", g_rb_eof);
     psp_ret((uint32_t)total);
 }
 
@@ -1235,6 +1261,7 @@ static void hle_MpegCreate(void) {
 }
 
 static void hle_MpegDelete(void) {
+    mpeg_edge(4, "MpegDelete", 1);
     mpeg_reset_streams();
     g_have_vid_stream = g_have_aud_stream = 0;
     psp_ret(SCE_KERNEL_ERROR_OK);
@@ -1303,13 +1330,14 @@ static long find_nal_prefix(const uint8_t *d, size_t n, size_t from, uint8_t *ou
 }
 
 static void hle_MpegGetAvcAu(void) {
+    mpeg_count(1);
     uint32_t au       = psp_arg(2);
     uint32_t out_attr = psp_arg(3);
     if (out_attr) psp_write32(out_attr, 0);
 
     uint8_t *d = fifo_ptr(&g_vid);
     size_t n = g_vid.len;
-    if (n == 0) { psp_ret(SCE_MPEG_ERROR_NO_DATA); return; }
+    if (n == 0) { mpeg_edge(2, "GetAvcAu empty", 1); psp_ret(SCE_MPEG_ERROR_NO_DATA); return; }
 
     long s = find_aud(d, n, 0);
     if (s < 0) {
@@ -1361,10 +1389,12 @@ static void hle_MpegGetAvcAu(void) {
     if (!g_atrac_read) g_aus_no_audio++;
     rb_sync_struct();
     au_write(au, vpts, out_dts, (uint32_t)len);
+    mpeg_edge(2, "GetAvcAu ok", 0);
     psp_ret(SCE_KERNEL_ERROR_OK);
 }
 
 static void hle_MpegGetAtracAu(void) {
+    mpeg_count(4);
     uint32_t au       = psp_arg(2);
     uint32_t out_attr = psp_arg(3);
     if (out_attr) psp_write32(out_attr, 0);
@@ -1419,6 +1449,7 @@ static void hle_MpegAvcDecodeDetail(void) {
 }
 
 static void hle_MpegAvcDecodeYCbCr(void) {
+    mpeg_count(2);
     uint32_t init_flag = psp_arg(3);
     int got = 0, aw = 0, ah = 0;
     if (g_au_valid) {
@@ -1435,6 +1466,7 @@ static void hle_MpegAvcDecodeYCbCr(void) {
         if (!g_au_buf) { g_au_buf = au; g_au_cap = au_len; }
         else free(au);
     }
+    mpeg_edge(3, "AvcDecode got", got);
     if (av_trace()) {
         static int c;
         if (c++ < 30) psp_log("av: avc decode got=%d (%dx%d)\n", got, aw, ah);
@@ -1459,6 +1491,7 @@ static void hle_MpegAvcQueryYCbCrSize(void) {
 }
 
 static void hle_MpegAvcCsc(void) {
+    mpeg_count(3);
     uint32_t range  = psp_arg(2);
     uint32_t stride = psp_arg(3);
     uint32_t dest   = psp_arg(4);

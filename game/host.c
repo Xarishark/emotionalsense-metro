@@ -208,7 +208,28 @@ static void trace_scene_tick(uint64_t vb) {
 /* EMOTIONALSENSE_METRO_PEEK="<item>,<item>,...": every 30 vblanks logs `peek:` with the u32 at each item (bring-up of an edition, to
  * find and check offsets). An item is a hex guest address "1403E4" or a pointer chain "*1403D8+2E7B8+256C" (read32 at the first
  * address, then add each offset; the u32 at the final address is logged). */
+/* EMOTIONALSENSE_METRO_COUNT_FN="<hex fn>,<hex fn>": (trace build only) entries of each guest function per 30 vblanks, logged with the peeks. */
+static uint32_t g_cnt_fn[4];
+static unsigned g_cnt_n[4];
+static void count_fn_hit(uint32_t addr) { for (int i = 0; i < 4; i++) if (g_cnt_fn[i] == addr) g_cnt_n[i]++; }
+static void count_fn_init(void) {
+    const char *c = getenv("EMOTIONALSENSE_METRO_COUNT_FN");
+    for (int i = 0; c && *c && i < 4; i++) {
+        char *e;
+        g_cnt_fn[i] = (uint32_t)strtoul(c, &e, 16);
+        psp_trace_watch_add(g_cnt_fn[i], count_fn_hit);
+        c = *e == ',' ? e + 1 : e;
+    }
+}
+static void count_fn_log(uint64_t vb) {
+    if (!g_cnt_fn[0] || vb % 30) return;
+    psp_log("count: vb=%llu", (unsigned long long)vb);
+    for (int i = 0; i < 4 && g_cnt_fn[i]; i++) { psp_log(" %X=%u", g_cnt_fn[i], g_cnt_n[i]); g_cnt_n[i] = 0; }
+    psp_log("\n");
+}
+
 static void trace_peek_tick(uint64_t vb) {
+    count_fn_log(vb);
     /* EMOTIONALSENSE_METRO_POKE="<hex addr>:<hex u32>:<vblank>": writes that word once at that vblank (to test an option without the menu; several specs separated by ";"). */
     static const char *poke = (const char *)-1;
     if (poke == (const char *)-1) poke = getenv("EMOTIONALSENSE_METRO_POKE");
@@ -223,6 +244,17 @@ static void trace_peek_tick(uint64_t vb) {
     if (dump && sscanf(dump, "%lx:%lx:%lu:%n", &da, &dl, &dv, &dp) == 3 && dp && vb == dv && psp_mem_ptr((uint32_t)da, (uint32_t)dl)) {
         FILE *f = fopen(dump + dp, "wb");
         if (f) { fwrite(psp_mem_ptr((uint32_t)da, (uint32_t)dl), 1, dl, f); fclose(f); }
+    }
+    /* EMOTIONALSENSE_METRO_MEMDUMP_EVERY="<hex addr>:<hex len>:<first vb>:<last vb>:<step>:<file prefix>": the same range every <step> vblanks, to <prefix>_<vb>.bin (study aid). */
+    static const char *every = (const char *)-1;
+    if (every == (const char *)-1) every = getenv("EMOTIONALSENSE_METRO_MEMDUMP_EVERY");
+    unsigned long ea, el, ev0, ev1, es;
+    int ep = 0;
+    if (every && sscanf(every, "%lx:%lx:%lu:%lu:%lu:%n", &ea, &el, &ev0, &ev1, &es, &ep) == 5 && ep && es && vb >= ev0 && vb <= ev1 && (vb - ev0) % es == 0 && psp_mem_ptr((uint32_t)ea, (uint32_t)el)) {
+        char fn[512];
+        snprintf(fn, sizeof fn, "%s_%llu.bin", every + ep, (unsigned long long)vb);
+        FILE *f = fopen(fn, "wb");
+        if (f) { fwrite(psp_mem_ptr((uint32_t)ea, (uint32_t)el), 1, el, f); fclose(f); }
     }
     static const char *spec = (const char *)-1;
     if (spec == (const char *)-1) spec = getenv("EMOTIONALSENSE_METRO_PEEK");
@@ -654,6 +686,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
         if (ww && *ww) psp_mem_watch_write((uint32_t)strtoul(ww, NULL, 0));
         const char *wr = getenv("EMOTIONALSENSE_METRO_WATCH_R");
         if (wr && *wr) psp_mem_watch_read((uint32_t)strtoul(wr, NULL, 0));
+        count_fn_init();
     }
 
     if (internal_scale < 0) internal_scale = 0;
