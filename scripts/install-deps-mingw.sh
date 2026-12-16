@@ -46,7 +46,8 @@ if [ ! -f "$deps/lib/libvulkan-1.a" ]; then
     {
         echo "LIBRARY vulkan-1.dll"
         echo "EXPORTS"
-        grep -ho "VKAPI_CALL vk[A-Za-z0-9_]*" "$root/psprecomp/src/vk_mini.h" "$root/psprecomp/src/vk_wsi.h" |
+        # every vk_*.h: the Vulkan tracking header declares the destroy entry points too
+        grep -ho "VKAPI_CALL vk[A-Za-z0-9_]*" "$root"/psprecomp/src/vk_*.h |
             sed 's/VKAPI_CALL //' | sort -u
     } > "$deps/vulkan-1.def"
     x86_64-w64-mingw32-dlltool -d "$deps/vulkan-1.def" -l "$deps/lib/libvulkan-1.a"

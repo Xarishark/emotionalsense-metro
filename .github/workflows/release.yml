@@ -309,7 +309,7 @@ jobs:
           SDL="dl/SDL2-${SDL2_MINGW}/x86_64-w64-mingw32"
           # the Vulkan loader is a system DLL: only an import library is needed
           { echo "LIBRARY vulkan-1.dll"; echo "EXPORTS"
-            grep -ho "VKAPI_CALL vk[A-Za-z0-9_]*" psprecomp/src/vk_mini.h psprecomp/src/vk_wsi.h | sed 's/VKAPI_CALL //' | sort -u
+            grep -ho "VKAPI_CALL vk[A-Za-z0-9_]*" psprecomp/src/vk_*.h | sed 's/VKAPI_CALL //' | sort -u
           } > vulkan-1.def
           "$MINGW/bin/llvm-dlltool.exe" -m i386:x86-64 -d vulkan-1.def -l libvulkan-1.a
           python scripts/make_kit.py --target windows-x86_64 --out kit \
