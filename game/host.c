@@ -51,6 +51,8 @@
 
 #if defined(__ANDROID__) && defined(PSPRECOMP_SDL2)
 #include <SDL_main.h>
+#include <SDL_system.h>
+#include <SDL_timer.h>
 #endif
 
 #ifdef __ANDROID__
@@ -61,6 +63,19 @@ Java_com_burnermanx_emotionalsense_metro_GameActivity_nativeSetTouchState(
     (void)env;
     (void)cls;
     psp_window_set_touch_state((uint32_t)buttons, (uint8_t)lx, (uint8_t)ly, (uint32_t)triggers);
+}
+
+/* "Open the launcher" and "Restart the game" in the in-game options dialog: GameActivity starts the launcher or
+ * the game activity again (a new process, same extras); this one then ends with its exit code. */
+static void metro_android_leave(const char *method) {
+    JNIEnv *env = (JNIEnv *)SDL_AndroidGetJNIEnv();
+    jobject act = (jobject)SDL_AndroidGetActivity();
+    if (!env || !act) return;
+    jclass cls = (*env)->GetObjectClass(env, act);
+    jmethodID mid = cls ? (*env)->GetMethodID(env, cls, method, "()V") : NULL;
+    if (mid) (*env)->CallVoidMethod(env, act, mid);
+    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+    SDL_Delay(400);                      /* let the system take the intent before the process goes */
 }
 #endif
 
@@ -896,6 +911,13 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     es_crash_flush();
     if (shell) es_crash_shutdown();
     if (!shell) {
+#ifdef __ANDROID__
+        {
+            const int code = metro_dialog_exit_code();
+            if (code == 75 || code == 76)
+                metro_android_leave(code == 76 ? "restartFromGame" : "openLauncherFromGame");
+        }
+#endif
         host_exit_now(metro_dialog_exit_code());
         return 0;
     }

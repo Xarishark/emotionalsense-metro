@@ -1,0 +1,113 @@
+"""RecompLauncher / Quiver support: recomplauncher.json and the prepared marker."""
+import io
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+LAUNCHER_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(LAUNCHER_DIR))
+
+import metro_config  # noqa: E402
+import metro_edition  # noqa: E402
+import metro_launcher  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class Manifest(unittest.TestCase):
+    def setUp(self):
+        self.m = json.loads((ROOT / "recomplauncher.json").read_text(encoding="utf-8"))
+        self.by_id = {s["id"]: s for s in self.m["settings"]}
+
+    def test_every_setting_matches_a_metro_option(self):
+        values = {
+            "edition": tuple(metro_edition.EDITIONS),
+            "renderer": metro_config.RENDERER_VALUES,
+            "fullscreen": metro_config.FULLSCREEN_VALUES,
+            "speed": metro_config.RESPECT_VALUES,
+            "fever": metro_config.RESPECT_VALUES,
+            "score": metro_config.RESPECT_VALUES,
+            "unlock_all": metro_config.UNLOCK_VALUES,
+            "buttons": metro_config.BUTTONS_VALUES,
+            "confirm": metro_config.CONFIRM_VALUES,
+            "high_fps": metro_config.HIGH_FPS_VALUES,
+            "tex_filter": metro_config.TEX_FILTER_VALUES,
+            "audio_buf": metro_config.AUDIO_BUF_VALUES,
+            "theme": metro_config.THEME_VALUES,
+            "language": metro_config.LANGUAGE_VALUES,
+        }
+        for key, vals in metro_config.BS_PLAY.items():
+            values[key] = vals
+        for sid, s in self.by_id.items():
+            self.assertIn(sid, metro_config.CONFIG_DEFAULTS, sid)
+            got = [json.loads(c["set"][sid]) for c in s["choices"]]
+            for v in got:
+                if sid in ("scale", "internal_scale"):
+                    continue
+                if sid in ("unlock_all", "link_charts", "son_of_sun_full"):
+                    self.assertIn(v, ("on", "off"), sid)
+                else:
+                    self.assertIn(v, values[sid], sid)
+            self.assertEqual(json.loads(s["defaults"][sid]), metro_config.CONFIG_DEFAULTS[sid], sid)
+
+    def test_edition_lists_the_two_supported_discs(self):
+        got = [json.loads(c["set"]["edition"]) for c in self.by_id["edition"]["choices"]]
+        self.assertEqual(got, ["ce_kr", "bs_kr"])
+
+    def test_prepare_start_and_done(self):
+        self.assertEqual(self.m["prepare"]["args"][:3],
+                         ["--prepare", "--progress-lines", "--iso={input:game}"])
+        self.assertEqual(self.m["start"]["args"][:2], ["--run", "--data"])
+        self.assertEqual(self.m["prepare"]["done"], ["{data}/" + metro_config.PREPARED_MARKER])
+        self.assertEqual(self.m["config"][0]["file"][0]["path"], "{data}/launcher.json")
+
+    def test_the_prepare_args_parse(self):
+        argv = [a.replace("{input:game}", "{input:game}").replace("{data}", "/tmp/d")
+                for a in self.m["prepare"]["args"]]
+        # the input placeholder is replaced by the frontend; the rest must be valid flags
+        argv = [a if not a.startswith("--iso=") else "--iso=/tmp/disc.iso" for a in argv]
+        a = metro_launcher.build_parser().parse_args(argv)
+        self.assertTrue(a.prepare)
+        self.assertTrue(a.progress_lines)
+
+    def test_one_dump_per_supported_retail_disc(self):
+        dumps = self.m["inputs"][0]["dumps"]
+        self.assertEqual([d["crc32"] for d in dumps], ["473fcc60", "2b74a1ce"])
+        for d in dumps:
+            self.assertRegex(d["crc32"], r"^[0-9a-f]{8}$")
+            self.assertGreater(d["size"], 1_000_000_000)
+
+
+class Marker(unittest.TestCase):
+    def test_marker_lists_prepared_editions_and_goes_when_none_is_left(self):
+        with tempfile.TemporaryDirectory() as td:
+            data = Path(td)
+            f = data / metro_config.PREPARED_MARKER
+            metro_config.mark_prepared(data, "bs_kr")
+            metro_config.mark_prepared(data, "ce_kr")
+            self.assertEqual(json.loads(f.read_text()), {"editions": ["bs_kr", "ce_kr"]})
+            self.assertEqual(metro_config.prepared_editions(data), ["bs_kr", "ce_kr"])
+            metro_config.mark_prepared(data, "bs_kr", done=False)
+            self.assertEqual(json.loads(f.read_text()), {"editions": ["ce_kr"]})
+            metro_config.mark_prepared(data, "ce_kr", done=False)
+            self.assertFalse(f.exists())
+
+
+class Progress(unittest.TestCase):
+    def test_progress_lines_protocol(self):
+        out = io.StringIO()
+        p = metro_launcher.ProgressLines(out, lo=0.0, hi=0.5)
+        p.progress(0.0, "check")
+        p.progress(0.0, "check")          # no repeat
+        p.progress(1.0, "done")
+        self.assertEqual(out.getvalue().splitlines(), ["progress 0.000 check", "progress 0.500 done"])
+
+    def test_marker_is_the_done_file_of_recomplauncher(self):
+        m = json.loads((ROOT / "recomplauncher.json").read_text(encoding="utf-8"))
+        self.assertEqual(m["prepare"]["done"], ["{data}/" + metro_config.PREPARED_MARKER])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,88 @@
+# Android (arm64): arquitetura do port do Metro
+
+Documento técnico do app Android do EmotionalSense-Metro (v0.1.0), portado da **mecânica** do EmotionalSense-P3.
+O visual é o do launcher PC do Metro (ver `android/README.md`).
+
+## Decisão de visual (2026-12-16)
+
+O launcher Android reproduz `launcher/metro_theme.py` + `launcher/metro_gui.py`, não o `StageBackgroundView`/cores do P3:
+
+| Elemento | Android |
+|---|---|
+| Fundo, cabeçalho, faixa de seleção | `android/app/src/main/assets/theme/{light,dark}-{bg,header,band}.png`, gerados por `launcher/assets/build_assets.py` e copiados |
+| Cores | `MetroTheme.kt` (mesmos números de `LIGHT`/`DARK`; `test_android_config.py` compara) |
+| Tipografia | `third_party/lato/Lato-Bold.ttf` + `third_party/noto/NotoSansCJK{jp,kr}-Regular-sub.otf`, copiados para `assets/fonts/` pelo Gradle (`stageMetroAssets`) |
+| Telas | SETUP, LOADING, PLAY, OPTIONS desenhadas no Canvas como o PC (título, painéis, abas, rodapé, ícones de OK/Voltar/Tema) |
+| Tema | `theme` de `launcher.json` (`system`/`light`/`dark`); `system` lê `Configuration.UI_MODE_NIGHT_MASK`; troca por toque no rodapé, opção, Tab ou Y |
+| Textos | `launcher/locales/*.json` (copiados pelo Gradle) + `android-locales/*.json` próprios; pt-BR/en/es/ja/ko |
+| Ícone do app | adaptativo simples em `res/mipmap-anydpi-v26/` (dourado + rubi), sem arte de jogo |
+
+O layout usa uma altura lógica de 540 (como o PC) e largura lógica `540 * aspecto`; fundo/faixa esticam, o conteúdo
+mantém as margens do PC. O launcher é landscape (`sensorLandscape`), imersivo.
+
+## Componentes
+
+| Arquivo | Papel |
+|---|---|
+| `LauncherActivity.kt` | estado, SAF, jobs, ações, desenho das telas e entrada (toque, teclado, controle) |
+| `MetroConfig.kt` | defaults/choices/`launcher.json` (porta de `metro_config.py`) |
+| `MetroTheme.kt`, `MetroAssets.kt` | temas e assets/fontes |
+| `Edition.kt` | `ce_kr`/`bs_kr` (porta de `metro_edition.py`; teste compara) |
+| `IsoExtractor.kt` | ISO9660 + CSO/ZSO no aparelho, extração, `disc_lba.txt`, SFO |
+| `RecompPipeline.kt` | kit → extrair → pspdecrypt → reloc → allegrexrecomp → clang/lld → `.so` |
+| `ModuleState.kt`, `GameModulePackager.kt` | estado por edição, mini-APK assinado, instalação W^X |
+| `PrepareJob.kt`, `PrepareService.kt` | trabalho em thread única + foreground service/wake lock + notificação |
+| `GameActivity.kt`, `TouchOverlay.java` | SDLActivity carrega o `.so` do módulo; overlay PAD; opções e JNI do launcher |
+| `LogShareProvider.kt` | compartilha `perf.log`/`renderer.log` de ce e bs (read-only, por nome) |
+| `Txt.kt` | `App` e textos por idioma dos JSONs |
+
+## Kit (`scripts/android_build_deps.sh`)
+
+- ABI padrão `arm64-v8a` (x86_64 ainda suportado), API 26, NDK 27.2.12479018.
+- SDL2 2.30.11 (Java do SDL já está versionado em `android/app/src/main/java/org/libsdl/app/`, idêntico ao 2.30.11),
+  FFmpeg 7.1 LGPL compartilhado (atrac3/atrac3p/h264), OpenSSL 3.4.0 só estático para o pspdecrypt, pspdecrypt no
+  revision fixo (GPL-3.0, processo separado), Termux clang 21/lld 21 + libLLVM/libc++/libiconv/libz/libzstd/libxml2
+  com SONAMEs renomeados, sysroot mínimo do NDK, `libclang_rt.builtins-aarch64-android.a`.
+- `libpsprecomp.a`, `allegrexrecomp` standalone, `metro_prxreloc` (C, do P3, mesma semântica do
+  `launcher/metro_prxreloc.py`; o Python continua no PC) e os objetos do host: os que incluem `game/edition.h` são
+  compilados por edição em `objs/<key>/`, os outros uma vez em `objs/`.
+- `kit_manifest.json` (formato 3) lista, por edição, `wrap` (`psp_func_<hex>` de `METRO_FN_*`) e `host_objs`.
+  O `build.gradle.kts` acrescenta `kit_version` no tar e usa o stamp para invalidar o kit no aparelho.
+
+## Preparo e W^X
+
+`RecompPipeline` mantém os nomes do launcher PC: `module/eboot.raw.elf`, `module/eboot.elf`, `gen/metro_*.c`,
+`build/libemotionalsense_metro_game.so`, `gen/.recomp_stamp` (muda com recompilador, ELF e externs), `prepared.json`.
+O EBOOT decifrado é conferido contra o SHA-256 da edição. O `.so` fica no build da edição e é empacotado no mini-APK
+como `lib/<abi>/libemotionalsense_metro_game.so` (ce_kr) ou `..._bs_kr.so` (bs_kr); a assinatura é v2, chave RSA 2048
+local (`filesDir/signing/module_key.pk8` + cert DER). O `PackageInstaller` pede a confirmação do sistema; o app pede
+"instalar apps desconhecidos". `module_state.json` guarda `preparedKitStamp`/`preparedSoSha256`/`preparedVersionCode` e
+os `installed*`; `ReadinessState` é o mesmo do P3.
+
+## Opções
+
+O único armazenamento é `filesDir/launcher.json` (mais `metro_prefs` só para `touch_mode`). O host lê o JSON; o
+`GameActivity` passa por CLI `--renderer`/`--internal-scale`/`--fps` (quando diferentes do padrão) e por env
+`EMOTIONALSENSE_METRO_LOG/PERF/TRACE_AUDIO/LINK_CHARTS/SON_OF_SUN_FULL`, além de `--data`, `--config`, `--edition`
+e `--ms`. O jogo escreve o mesmo `launcher.json` pelo diálogo de opções; o launcher relê ao voltar.
+
+A UI expõe: `renderer`, `internal_scale` (1..8; host limita a 4 no Android), `fps`, `high_fps`, `tex_filter`,
+`buttons`, `confirm`, `touch_mode` (Android), `speed`, `fever`, `score`, `unlock_all`, `key_match`, `green_notes`
+(só em bs_kr), `link_charts`, `son_of_sun_full`, `audio_buf`, `audio_offset`, `edition` (com duas edições
+preparadas), `language`, `theme`, `verbose`, `perf`, `trace_audio` e "Exportar logs". Fora: `scale`, `fullscreen`,
+pacote de texturas IA (`tex_pack`/`tex_model`/`texpack_auto` e ações), e a ação "abrir pasta de dados".
+
+## Host
+
+`game/host.c` ganhou, só no Android, `metro_android_leave` (JNI `openLauncherFromGame`/`restartFromGame`) para os
+códigos 75/76 do diálogo de opções, como o P3. `GameActivity` define os dois métodos. O `EMOTIONALSENSE_LAUNCHER_BACK=1`
+faz o diálogo oferecer essas linhas. Nada mudou no PC.
+
+## Limites conhecidos
+
+- Sem CHD (libchdr não está no kit Android), sem pacote IA, sem update do app, sem gestos/teclado de toque do P3.
+- O overlay do jogo é o PAD simples do Metro; `touch_mode` só o mostra/esconde.
+- O launcher desenha em Canvas: não usa widgets Android (acessibilidade de leitor de tela limitada); o foco é o visual
+  do PC.
+- Não medido em aparelho nesta rodada; `adb devices` estava vazio. O caminho completo preparo/instalação/jogo no
+  aparelho precisa de uma rodada com telefone arm64.

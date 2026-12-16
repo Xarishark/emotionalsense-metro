@@ -1,27 +1,208 @@
 # EmotionalSense-Metro
 
-Static recompilation of **DJMAX Portable Clazziquai Edition** and **DJMAX Portable Black Square** (PSP) to native
-code, built on [psprecomp](https://github.com/burnermanx/psprecomp), the same toolkit as EmotionalSense-P3.
+[![ci](https://github.com/burnermanx/emotionalsense-metro/actions/workflows/ci.yml/badge.svg)](https://github.com/burnermanx/emotionalsense-metro/actions/workflows/ci.yml)
 
-Early stage: the toolkit builds; the study of the discs comes first.
+<a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
-Nothing from the games is in this repository or in any package: you build the game from your own disc.
+> **DJMAX Portable Clazziquai Edition** (PSP, Korea) and **DJMAX Portable Black Square** (PSP, Korea) statically
+> recompiled to a native game for Windows, Linux and Android, from your own disc. Built on
+> [psprecomp](https://github.com/burnermanx/psprecomp), the same toolkit as EmotionalSense-P3.
+
+> [!CAUTION]
+> **No game data lives in this repository or in any download.** The ISO, everything extracted or decrypted from
+> it, the C generated from the game's code and the binaries built from it are derived from *your own* disc.
+> They stay on your machine and must never be committed or redistributed -- that includes the game you prepare.
+
+## What you need
+
+- Your own **ISO of DJMAX Portable Clazziquai Edition** (Korea `ULKS-46190`, version 1.04) or **DJMAX Portable
+  Black Square** (Korea `ULKS-46189`, version 1.13), or a **CHD** made from it (PC), or a CSO/ZSO image. Other
+  discs (including Black Square Japan) are refused for now. Android accepts ISO, CSO and ZSO (not CHD).
+- A computer with a Vulkan graphics driver (the software renderer works too, but slowly) or an **ARM64
+  Android 8.0+** phone.
+- Nothing else: the compiler travels inside the launcher, so no CMake, git, compiler, `-dev` packages or
+  network are needed to prepare the game.
+
+## Download
+
+Get the package for your system from the
+[releases page](https://github.com/burnermanx/emotionalsense-metro/releases) and
+check it against `SHA256SUMS`:
+
+| System | Package |
+|---|---|
+| Windows x86-64 | `EmotionalSense-Metro-0.1.0-windows-x86_64.zip` |
+| Linux x86-64 | `EmotionalSense-Metro-0.1.0-linux-x86_64.AppImage` or `...-linux-x86_64.tar.gz` |
+| Android arm64 (8.0 or later) | `EmotionalSense-Metro-0.1.0-android-arm64.apk` |
+
+A release also carries the source tarball and the source of the third-party GPL
+tool the launcher runs (see [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)).
+
+The AppImage and the `tar.gz` hold the same launcher. Windows: unzip anywhere you
+can write to (not `Program Files`) and run `EmotionalSense-Metro.exe`. Linux: make
+the AppImage executable and run it, or unpack the `tar.gz` and run
+`EmotionalSense-Metro/EmotionalSense-Metro`. Android: install the APK (allow installs
+from your browser or file manager), open it, choose your disc image and press
+prepare; the game is recompiled and compiled on the phone (it takes several minutes)
+and the APK itself carries nothing from the game. See [`docs/android.md`](docs/android.md)
+for the Android architecture and what is not in this first Android build (no AI
+texture pack, no in-app update, no CHD).
+
+Both **RecompLauncher** and **Quiver Launcher** read the `recomplauncher.json` in
+the package: they install the release, ask for your disc, prepare it with the
+launcher and start the game. The AppImage also carries its update information and
+its `.zsync` file is published beside it, so AppImageUpdate and similar tools can
+install the next release.
+
+## First use
+
+1. Start the launcher and choose your ISO, CHD, CSO or ZSO (on Android, ISO, CSO or ZSO). It extracts the disc,
+   decrypts `EBOOT.BIN`, recompiles the game to C and compiles it with the compiler
+   it carries. This happens once (about a minute on a modern machine) and again when
+   the launcher or the disc changes.
+2. Press **Play**. The language of the launcher follows the system (Portuguese of
+   Brazil, English, Spanish, Japanese, Korean); the Spanish, Japanese and Korean
+   texts are machine-written and need review by a native speaker.
+3. The first start of a new data folder asks for a player name, like the PSP game.
+4. Android: the same flow; the first preparation takes longer on a phone. With both
+   discs prepared, PC changes editions from the title screen's L/R switch inside the
+   same window (when both saves exist); Android chooses the edition in the launcher's
+   Options and runs one edition at a time. Android's touch controls are the simple
+   PAD overlay (plus a physical gamepad); the AI texture pack and the in-app program
+   update are PC-only.
+
+## Where your data lives
+
+- **Linux:** `~/.local/share/emotionalsense-metro` (or `$XDG_DATA_HOME/emotionalsense-metro`).
+- **Windows:** `%LOCALAPPDATA%\emotionalsense-metro`.
+- **Android:** the app's private data folder; the disc is extracted there after you pick it with the system file picker.
+
+`--data <folder>` chooses another folder; RecompLauncher and Quiver Launcher pass
+their own. The folder holds the extracted disc, the generated C, the built game,
+your PSP save (`ms/PSP/SAVEDATA/ULKS46190<>/SD.BIN` and `ULKS46189<>/SD.BIN`, shared between the two editions),
+`launcher.json`, the logs and the crash reports. Black Square's own edition files live
+under `editions/bs_kr/`. Nothing is written to the registry, and nothing is sent anywhere.
+
+## Controls
+
+| Keyboard | Controller | PSP |
+|---|---|---|
+| Arrows | D-pad | D-pad |
+| Z / X / A / S | A / B / X / Y | cross / circle / square / triangle |
+| Q / W | LB, LT / RB, RT | L / R |
+| E / R | LT / RT | analog stick left / right |
+| Enter / Backspace | Start / Back | Start / Select |
+| Alt+Enter | | borderless full screen <-> window |
+| F11 | | full screen at the rate chosen in the launcher <-> window |
+| Esc | | on the title screen: quit the game (asks first) |
+
+The PSP game confirms with circle; Western players expect cross. The launcher's
+**Confirm button** option is `Original` (circle) or `Cross`; it only applies to menus,
+never to the lanes. Quitting from the title screen returns to the launcher.
+
+Android uses the on-screen PAD overlay (the launcher's touch control option shows or
+hides it) or a physical gamepad.
+
+## Options
+
+Everything is in the launcher's Options screen and saved automatically. The same
+options are available in the game menu (SELECT on the title) and the ones that need
+a restart are applied by **Restart the game**.
+
+| Option | What it does |
+|---|---|
+| Language | launcher and in-game prompts: Automatic, Portuguese (Brazil), English, Spanish, Japanese, Korean |
+| Theme | the launcher's look: follow the system, the light Clazziquai Edition look or the dark Black Square look |
+| Internal resolution | 1x to 8x; 1x is the PSP's 480x272 |
+| Window scale / mode | window size and whether the game starts in a window or full screen |
+| High frame rate | draws extra frames between the game's own 60 per second on a 75 to 240 Hz screen; timing and score do not change |
+| Speed system | **Original**: the PSP speeds. **Respect**: Auto Velocity, steps of 0.1 from 1.0 to 7.0, the same look at any BPM |
+| Fever mode | **Original**: the X button. **Respect**: the Fever starts by itself and the lane keeps your speed |
+| Scoring system | **Original**: the PSP score. **Respect**: your judgment percentage out of 1,000,000 |
+| Unlock all songs / items | all songs, modes and items; what the game saves while it is on stays unlocked |
+| Black Square: wrong-key judgement | **Original** counts the note; **Strict** makes a wrong key a BREAK, as in Black Square Japan |
+| Black Square: green notes | **Original** mutes the music when missed; **Normal** makes them ordinary notes |
+| Link Disc charts | Clazziquai Edition uses the Link Disc charts from the Black Square disc (needs the Black Square disc prepared) |
+| Black Square: full Son of Sun | adds the full-length Son of Sun to the Arcade and Freestyle lists (experimental) |
+| Button symbols | **Auto** follows the controller used last, or choose PlayStation, Xbox, Steam Deck, Nintendo or Keyboard |
+| Confirm button | circle (Original) or cross in menus, outside a song |
+| Audio buffer / score delay | tune the audio prefill and the delay of notes against the music, by ear |
+| Texture filter / texture pack | real-time Lanczos filter and the optional AI texture pack (see below) |
+| Renderer | Automatic (Vulkan with software fallback), Vulkan or software |
+
+### AI texture pack
+
+The optional AI texture pack is built on your computer from your own disc: the
+launcher runs the game headless along its dump routes, upscales the textures with
+the model you chose and compresses them to BC7. The tools and models are downloaded
+on demand; they are not shipped in the package. See [`docs/tex-upscale.md`](docs/tex-upscale.md).
+The Android build does not include the AI texture pack.
+
+## If the game crashes
+
+The game writes a report to `<data>/crashes/crash-<date>-<time>.txt` (Black Square:
+`<data>/editions/bs_kr/crashes/`) and the launcher then offers to open the folder or
+open an issue on GitHub with a short summary filled in. Nothing is sent
+automatically: read the report and attach it yourself. It lists the version, the
+edition and disc, the game options and what the game was doing; it holds no save,
+no disc content and no environment variables, and your home folder appears as `~`.
+[`docs/diagnostics.md`](docs/diagnostics.md) describes the report.
+
+## Common problems
+
+- **"Unsupported or unknown disc"**: only the Korean Clazziquai Edition
+  (`ULKS-46190`) and Black Square (`ULKS-46189`) are supported for now. Black
+  Square Japan is not supported yet.
+- **The launcher says the build kit is missing**: the `kit/` folder must stay next
+  to the launcher. Do not separate them.
+- **No picture or a very slow game**: the game uses Vulkan; update the graphics
+  driver. Choose the software renderer as a fallback.
+- **Choppy or late sound**: use **Audio buffer** and **Score delay**; see
+  [`docs/diagnostics.md`](docs/diagnostics.md).
+- **Free space / prepare time**: the extracted disc, generated C and game need
+  several hundred MB in the data folder; Android preparation takes minutes on a
+  phone. Keep the screen on during preparation.
+- **Android: cannot install or update**: allow installs from your browser or file
+  manager; the APK is signed by the project's own key (not Google's). Updates need
+  the same key, so keep installing the APK from this repository's releases. Decline
+  Play Protect's upload scan if it offers one.
+- **Save not found after moving**: the save is in the data folder; copy the whole
+  folder (or use `--data`). The launcher never writes to a read-only `psp-files/`
+  folder.
+
+## Build from source
 
 ```bash
 git submodule update --init --recursive
 cmake -B build -G Ninja && cmake --build build
 (cd build && ctest)
+python3 -m unittest discover -s launcher/tests
 ```
+
+The game executable is not built in CI: it needs the player's own disc. The
+launcher builds it with `python3 launcher/metro_launcher.py --iso <image> --prepare --data <folder>`
+(or with the kit in a release package). Running the launcher from the source
+checkout without a kit falls back to CMake and a system compiler.
+
+The launcher package and the kit are assembled by `scripts/make_kit.py` and
+`scripts/build_launcher.py`; `scripts/release.sh` prepares a version, and
+`.github/workflows/release.yml` builds the packages and drafts the release.
 
 ## Third-party code and fonts
 
+- [`psprecomp`](https://github.com/burnermanx/psprecomp) (MIT), the recompiler toolkit and runtime.
 - [`stb_truetype.h`](https://github.com/nothings/stb) (Sean Barrett, MIT or public domain), in `third_party/stb/`.
 - [Lato](https://www.latofonts.com/) Light and Bold (Lukasz Dziedzic, SIL Open Font License 1.1), in `third_party/lato/` with its
-  `OFL.txt`; used only for the Supersonic tribute text (see [docs/tribute.md](docs/tribute.md)).
+  `OFL.txt`; used for the Supersonic tribute text (see [docs/tribute.md](docs/tribute.md)).
 - [Noto Sans](https://github.com/notofonts/latin-greek-cyrillic) Regular and Bold (The Noto Project Authors) and
   [Noto Sans CJK KR](https://github.com/notofonts/noto-cjk) Regular (Adobe), SIL Open Font License 1.1, as subsets (glyphs
   dropped, nothing redrawn) in `third_party/noto/` with both licences and the source URLs and sha256; they draw the text the game
   asks of `sceLibFont` and the host's dialogs (see [docs/options-dialog.md](docs/options-dialog.md)).
+
+Packages also carry the licenses of the tools they run; see
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) and `licenses/`.
+
+The project is [MIT](LICENSE).
 
 ## AI texture models (downloaded on demand, never shipped)
 

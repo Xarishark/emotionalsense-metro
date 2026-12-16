@@ -1,0 +1,20 @@
+Licences of the Termux packages carried in the Android kit
+=========================================================
+
+The packages are downloaded, unmodified, from https://packages.termux.dev by
+scripts/android_build_deps.sh (versions pinned by the package index at build
+time). The kit keeps only the runtime libraries and the clang/lld binaries it
+needs; the full licence texts of each package are in that package's own
+`share/doc` / `share/licenses` folder in the Termux repository.
+
+  clang, lld, libllvm, libc++   Apache-2.0 with LLVM exceptions
+  libffi                        MIT (with the usual exception)
+  libiconv                      LGPL-2.1-or-later
+  liblzma (xz)                  public domain / LGPL-2.1-or-later
+  libxml2                       MIT
+  zlib                          zlib
+  zstd                          BSD-3-Clause or GPL-2.0
+
+Apache-2.0 and the LLVM exception text are in licenses/Apache-2.0.txt and
+licenses/LLVM-LICENSE.txt. The exact versions are printed as the script
+downloads the packages; the release source tarball contains the same script.

@@ -78,16 +78,30 @@ TAG_CHT2, TAG_CHTR, TAG_CHGT, TAG_CHGD, TAG_DVD = (
 )
 
 _lib = None
+_libchdr_dir: Optional[Path] = None
 _DATA_OFFSET = {
     "MODE1": 0, "MODE1_RAW": 16, "MODE2_FORM1": 0, "MODE2_RAW": 24,
     "MODE2": 8, "MODE2_FORM_MIX": 8,
 }
 
 
+def set_libchdr_dir(path) -> None:
+    """Where the launcher's kit keeps libchdr (bin/libchdr.so or bin/chdr.dll)."""
+    global _libchdr_dir, _lib
+    _libchdr_dir = Path(path) if path else None
+    _lib = None
+
+
 def find_lib() -> Optional[str]:
     env = os.environ.get("EMOTIONALSENSE_METRO_LIBCHDR")
     if env and Path(env).exists():
         return env
+    if _libchdr_dir is not None:
+        for name in ("chdr.dll" if sys.platform.startswith("win") else "libchdr.so",
+                     "chdr.dll" if sys.platform.startswith("win") else "libchdr.so.0"):
+            p = _libchdr_dir / "bin" / name
+            if p.is_file():
+                return str(p)
     return ctypes.util.find_library("chdr")
 
 

@@ -7,6 +7,12 @@
 cmake_minimum_required(VERSION 3.16)
 project(emotionalsense_metro VERSION 0.1.0 LANGUAGES C)
 
+# The edition table the host tests include; the game target uses the same cache
+# variable (game/CMakeLists.txt). Declared here because the tests are defined
+# before the game subdirectory and a fresh configure has no value yet.
+set(METRO_EDITION "ce_kr" CACHE STRING
+    "Target edition table under game/editions/<key>.h")
+
 set(METRO_VERSION_H "${CMAKE_CURRENT_BINARY_DIR}/generated/version.h")
 set(_version_cmd ${CMAKE_COMMAND}
     "-DSRC=${CMAKE_CURRENT_SOURCE_DIR}"
@@ -44,6 +50,9 @@ if(METRO_SHELL_LIB)
 endif()
 add_subdirectory(${PSPRECOMP_DIR} psprecomp)
 
+# Static PRX relocation for the Android kit (the PC launcher keeps launcher/metro_prxreloc.py).
+add_executable(metro_prxreloc tools/prxreloc.c)
+
 # psprecomp only registers its tests when it is the top-level project, so they are exposed here.
 if(NOT CMAKE_CROSSCOMPILING)
     enable_testing()
@@ -72,6 +81,13 @@ if(NOT CMAKE_CROSSCOMPILING)
 
     add_executable(test_tribute tests/test_tribute.c)
     add_test(NAME tribute COMMAND test_tribute)
+
+    find_package(Python3 COMPONENTS Interpreter)
+    if(Python3_Interpreter_FOUND)
+        add_test(NAME prxreloc
+                 COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_prxreloc.py"
+                         $<TARGET_FILE:metro_prxreloc>)
+    endif()
 
     if(PSPRECOMP_SDL2)
         add_executable(test_keymap ${PSPRECOMP_DIR}/tests/test_keymap.c)

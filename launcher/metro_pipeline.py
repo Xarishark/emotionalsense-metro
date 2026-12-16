@@ -4,7 +4,7 @@
         --(pspdecrypt, separate GPL process)--> <data>/module/eboot.raw.elf
         --(metro_prxreloc)--> <data>/module/eboot.elf
         --(allegrexrecomp emit)--> <data>/gen/metro_*.c
-        --(cmake + ninja/make)--> <data>/game/emotionalsense-metro
+        --(kit compiler: zig on Linux, llvm-mingw on Windows)--> <data>/game/...
 
 Nothing produced here belongs in the repository or in any release package: it is
 derived from the player's own disc and stays in `<data>`.
@@ -29,6 +29,7 @@ import metro_chd
 import metro_config
 import metro_edition
 import metro_env
+import metro_kit
 import metro_prxreloc
 
 REPO = Path(__file__).resolve().parent.parent
@@ -44,9 +45,16 @@ def project_version() -> str:
     try:
         text = (REPO / "CMakeLists.txt").read_text(encoding="utf-8")
     except OSError:
-        return "0.0.0"
+        text = ""
     m = re.search(r"project\(emotionalsense_metro\s+VERSION\s+([0-9.]+)", text)
-    return m.group(1) if m else "0.0.0"
+    if m:
+        return m.group(1)
+    try:                                  # a frozen launcher has no source tree
+        import metro_kit
+        mf = json.loads((metro_kit.default_kit_dir() / "manifest.json").read_text(encoding="utf-8"))
+        return str(mf.get("version", "0.0.0"))
+    except (OSError, ValueError, ImportError):
+        return "0.0.0"
 
 
 VERSION = project_version()
@@ -62,6 +70,23 @@ def refuse_forbidden_data(path: Path) -> None:
     parts = [c.lower() for c in p.parts]
     if "psp-files" in parts:
         raise PipelineError(f"Refusing to write data inside read-only psp-files directory: {p}")
+
+
+def _copy_library(src: Path, dst_dir: Path) -> None:
+    """Copy a kit library (and a symlink as a symlink) beside a built game."""
+    dst = dst_dir / src.name
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if src.is_symlink():
+        link = os.readlink(src)
+        if dst.is_symlink() and os.readlink(dst) == link:
+            return
+        if dst.is_symlink() or dst.exists():
+            dst.unlink()
+        os.symlink(link, dst)
+    elif src.exists():
+        tmp = dst.with_name(dst.name + ".new")
+        shutil.copy2(src, tmp)
+        os.replace(tmp, dst)
 
 
 @dataclass
@@ -193,6 +218,7 @@ class PipelineOptions:
     force: bool = False
     pspdecrypt: Optional[Path] = None
     allegrexrecomp: Optional[Path] = None
+    kit_dir: Optional[Path] = None
 
 
 class Pipeline:
@@ -224,7 +250,23 @@ class Pipeline:
         self.game_build = self.edata / "build"
         self.game_exe = metro_config.game_binary(Path(opts.data_dir), opts.edition)
         self.prepared_file = self.edata / "prepared.json"
+        self.kit: Optional[metro_kit.Kit] = None
+        self.kit_dir = opts.kit_dir
         self._step_i = 0
+
+    def _kit(self) -> Optional[metro_kit.Kit]:
+        """The build kit when it is present; a source checkout without it keeps
+        using the system CMake toolchain."""
+        if self.kit is None:
+            d = self.kit_dir or metro_kit.default_kit_dir()
+            if (d / "manifest.json").is_file() and (d / "target.json").is_file():
+                self.kit = metro_kit.Kit(d)
+                self.kit_dir = d
+                try:
+                    metro_chd.set_libchdr_dir(d)
+                except AttributeError:
+                    pass
+        return self.kit
 
     def _frac(self, f: float, what: str) -> None:
         n = len(self.STEPS)
@@ -273,6 +315,20 @@ class Pipeline:
     def step_check(self) -> None:
         refuse_forbidden_data(self.o.data_dir)
         metro_edition.check_key(self.o.edition)
+        kit = self._kit()
+        if kit is not None:
+            want = "windows-x86_64" if sys.platform.startswith("win") else "linux-x86_64"
+            if kit.target.get("name") != want:
+                raise PipelineError(f"kit is for {kit.target.get('name')}, this is {want}")
+            for name in ("pspdecrypt", "allegrexrecomp"):
+                try:
+                    kit.tool(name)
+                except metro_kit.BuildError as e:
+                    raise PipelineError(str(e)) from e
+            self.log(f"tools OK (kit {kit.root})")
+            return
+        if getattr(sys, "frozen", False):
+            raise PipelineError("the build kit was not found next to the launcher")
         need = {"cmake": "cmake", "cc": "gcc or clang"}
         missing = [f"{b} ({pkg})" for b, pkg in need.items() if not shutil.which(b)]
         if not (shutil.which("ninja") or shutil.which("make")):
@@ -347,6 +403,12 @@ class Pipeline:
             if p.is_file():
                 return p
             raise PipelineError(f"pspdecrypt not found at {p}")
+        kit = self._kit()
+        if kit is not None:
+            try:
+                return kit.tool("pspdecrypt")
+            except metro_kit.BuildError as e:
+                raise PipelineError(str(e)) from e
         candidates = [
             self.o.work_dir / "tools" / "pspdecrypt" / "pspdecrypt",
             REPO / "work" / "tools" / "pspdecrypt" / "pspdecrypt",
@@ -392,6 +454,12 @@ class Pipeline:
         if self.o.allegrexrecomp:
             p = Path(self.o.allegrexrecomp)
             return p if p.is_file() and os.access(p, os.X_OK) else None
+        kit = self._kit()
+        if kit is not None:
+            try:
+                return kit.tool("allegrexrecomp")
+            except metro_kit.BuildError:
+                return None
         for root in (self.o.toolkit_build_dir, self.game_build):
             base = root / "psprecomp" / "tools" / "allegrexrecomp"
             if base.is_dir():
@@ -401,6 +469,9 @@ class Pipeline:
         return None
 
     def step_toolkit(self) -> None:
+        if self._kit() is not None:
+            self.log(f"allegrexrecomp ready: {self._find_allegrexrecomp()}")
+            return
         if self._find_allegrexrecomp() is not None:
             self.log(f"allegrexrecomp ready: {self._find_allegrexrecomp()}")
             return
@@ -438,9 +509,19 @@ class Pipeline:
                 shutil.copy2(p, dst)
                 changed += 1
         shutil.rmtree(fresh)
-        delay_script = REPO / "scripts" / "check_delay_slots.py"
+        kit = self._kit()
+        delay_script = (kit.path("bin/check_delay_slots.py") if kit is not None
+                        else REPO / "scripts" / "check_delay_slots.py")
         if delay_script.is_file():
-            self.run_cmd([sys.executable, str(delay_script), str(self.gen)], quiet=True)
+            import runpy
+            saved_argv, sys.argv = sys.argv, [str(delay_script), str(self.gen)]
+            try:
+                runpy.run_path(str(delay_script), run_name="__main__")
+            except SystemExit as e:
+                if e.code not in (0, None):
+                    raise PipelineError("generated C lost a delay slot") from e
+            finally:
+                sys.argv = saved_argv
         for ln in out.splitlines()[-3:]:
             self.log(ln)
         self.log(f"{len(new_names)} files generated in {self.gen}, {changed} changed")
@@ -448,6 +529,31 @@ class Pipeline:
     def step_compile(self) -> None:
         """One build per edition. Linux: the game as a library (the shell loads it) plus the shell, the one way to play there; elsewhere
         the executable."""
+        kit = self._kit()
+        if kit is not None:
+            t0 = time.monotonic()
+            try:
+                res = metro_kit.build_game(
+                    kit, self.gen, self.game_build, self.o.jobs, progress=self._frac,
+                    log=self.log, cancelled=self.cancelled, mode="game", edition=self.o.edition)
+            except metro_kit.BuildError as e:
+                raise PipelineError(str(e)) from e
+            outs = [(res.primary, self.game_exe)]
+            if res.shell is not None:
+                outs.append((res.shell, metro_config.shell_binary(Path(self.o.data_dir))))
+            for src, dst in outs:
+                if not src.is_file():
+                    raise PipelineError(f"Expected build output not found at {src}")
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                tmp = dst.with_name(dst.name + ".new")
+                shutil.copy2(src, tmp)
+                os.replace(tmp, dst)      # a shell that is running keeps its old file
+                for lib in res.run_files or []:
+                    _copy_library(lib, dst.parent)
+            self._write_prepared()
+            self.log(f"{'library' if metro_config.on_shell() else 'executable'}: {self.game_exe} "
+                     f"({self.game_exe.stat().st_size >> 20} MiB) built in {time.monotonic() - t0:.0f} s")
+            return
         gen = ["-G", "Ninja"] if shutil.which("ninja") else []
         shell = metro_config.on_shell()
         t0 = time.monotonic()
@@ -507,6 +613,8 @@ class Pipeline:
     def run(self, only: Optional[list[str]] = None) -> Path:
         if not only and self.prepared_file.exists():
             self.prepared_file.unlink()
+        if not only:
+            metro_config.mark_prepared(self.o.data_dir, self.o.edition, done=False)
         for i, (name, title) in enumerate(self.STEPS):
             if only and name not in only:
                 continue
@@ -516,5 +624,7 @@ class Pipeline:
             self._frac(0.0, title)
             self.log(f"\n=== [{i + 1}/{len(self.STEPS)}] {title} ===")
             getattr(self, f"step_{name}")()
+        if not only:
+            metro_config.mark_prepared(self.o.data_dir, self.o.edition, done=True)
         self.progress(1.0, "Done")
         return self.game_exe

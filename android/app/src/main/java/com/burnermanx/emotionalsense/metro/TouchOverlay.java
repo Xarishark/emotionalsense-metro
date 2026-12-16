@@ -46,6 +46,13 @@ public class TouchOverlay extends View {
     private int mask;
     private int width, height;
 
+    /** Release every pressed button (the activity pauses or hides the pad). */
+    public void resetState() {
+        mask = 0;
+        GameActivity.nativeSetTouchState(0, 128, 128, 0);
+        invalidate();
+    }
+
     public TouchOverlay(Context c) {
         super(c);
         setWillNotDraw(false);
