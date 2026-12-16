@@ -32,3 +32,48 @@ transição. Isso exige mexer nos ganchos de carregamento do jogo (ou reestrutur
 blocos que serão pedidos), com risco de mudar timing de notas/áudio; não há correção segura só no host. No Android o
 mesmo hitch é muito maior (807–914 ms) e o `data` está em FUSE; testar armazenamento interno continua como primeira
 hipótese lá. Os underruns isolados de menu (2 no título, 4 na seleção) não foram investigados.
+
+## Rodada 56 — P2: acordar o stream feeder e caminhos rápidos no carregamento; P3: causa e limite
+
+### P2 — o que realmente esperava no `MainGame - Start` e no `Result`
+
+O `TIME CHECK` de 0,200 s (`MainGame - Start`) e 0,296 s (`Result`) não era só CPU do carregamento: o
+**stream feeder** (`stream_sound_poll_thread`) dorme `sceKernelDelayThread(100 ms)` (ou 10 ms) entre lotes, e o
+carregamento espera o próximo lote. Limitar só os sonos longos desse thread a **1 ms**
+(`EMOTIONALSENSE_STREAM_POLL_US`, padrão 1000; `0` restaura o comportamento antigo — `src/hle/threadman.c`,
+`hle_DelayThread`) remove quase toda a espera. Medido em `song_ce_cross3`/autoplay (CE, 8000 vb) e
+`bs_arcade4b_cross_play` (BS, 7200 vb), `--renderer null`:
+
+| | CE antes (QA) | CE depois | BS antes (`song_bs_repro1`) | BS depois |
+|---|---|---|---|---|
+| `MainGame - Start` | 0,200 s | **0,010 s** | — | — |
+| `MainGame` total | 0,298 s | **0,059 s** | — | — |
+| `Result` | 0,296 s | **0,021 s** | — | — |
+| frame máx. início (perf) | 238,71 ms | **110,45 ms** | 182,70 ms | **156,30 ms** |
+| frame máx. Result | 328,23 ms | **41,18 ms** | 328,13 ms | **50,12 ms** |
+| frame máx. retorno à seleção | ~s133 | **sem hitch >34 ms** | 188,44 ms | **178,05 ms** |
+
+Além disso, dois caminhos rápidos no host (`game/hitch.c`, CE `0xFA700`/`0xE8048`, BS `0x10660C`/`0xF4178`):
+`memset` do convidado para blocos ≥1 KiB e o decodificador LZO1X do convidado (o mesmo `lk_lzo1x_decompress` do
+`linktpk.c`) decodificando direto na memória do convidado. Em `--renderer null`, o perfil de 1 ms mostra o
+restante do carregamento em AES, VFPU, cópias e acessos de memória do jogo.
+
+**O que ainda sobra (não corrigido):** o frame do `MainGame` ainda tem **110 ms (CE) / 156 ms (BS)** e o retorno do
+Result à seleção no BS ainda tem **178 ms** (baseline 188 ms); são trabalho síncrono do jogo. Para zerar isso é
+preciso antecipar o carregamento na seleção/transição (ganchos do jogo) ou mais caminhos rápidos (AES/VFPU);
+não é uma espera de host. O `s3` (152–170 ms) é o carregamento de título/seleção, fora do P2.
+
+### P3 — underruns da abertura: causa e tentativas
+
+A abertura BS tem **19 underruns** no canal 1 (ATRAC3+ do `1.pmf`; CE: 6). `Trace_AUDIO`/`Trace_MPEG` mostram
+`GetAtracAu` devolvendo `NO_DATA`/`SHORT` e o jogo chamando-o a 40–60/s (normal 23/s) enquanto `frame_ms` fica em
+16,68 ms e `hold_max_ms` ≤1,2 ms: o áudio do filme fica sem AU porque o FIFO de 1 MiB (vídeo+áudio) só libera
+espaço conforme o vídeo é consumido; `RingbufferPut` entrega ~64 KiB (~6 AUs ≈ 276 ms de áudio) por vez.
+
+- Orçamento de FIFO 4 MiB (leitura adiantada): 19→1 underruns, mas o título vem em **110,7 s** em vez de 125,6 s
+  (o leitor do jogo chega ao EOF ~15 s antes e encerra o filme).
+- 4 MiB + trava de cauda (`remaining+1 MiB`): 19→1 underruns, mas o título **não aparece** (preso no fim do filme).
+- `stream_sound_poll` limitado a 1 ms não muda os 19 underruns (não é o feeder de áudio do filme).
+
+**Não enviado.** O próximo passo é pré-carregar/demuxar só o áudio do filme antes do leitor do jogo (ou corrigir o
+fim do filme para tolerar a leitura adiantada); qualquer uma das duas exige rodada própria.

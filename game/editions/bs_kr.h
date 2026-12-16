@@ -186,6 +186,8 @@
 #define METRO_FN_JUDGE_CALC_RESULT     0006801C     /* CE 00050890 */
 #define METRO_FN_RESULT_RENDER         0007B818     /* CE 00063ED4 */
 #define METRO_FN_HUD_SET_RECORD        000796A4     /* CE 000606E8 */
+#define METRO_FN_MEMSET                0010660C     /* guest memset(dst, val, n): CE 000FA700 */
+#define METRO_FN_LZO_DECOMPRESS        000F4178     /* guest lzo1x decompress(in, in_len, out, out_len*): CE 000E8048 */
 
 /* ---- Supersonic tribute (Round 33; docs/tribute.md). Supersonic is in the 4B list of the BS (CE: 5B only), song byte 27 (the CE has 28).
  * Its 4B chart (MainGame + 0x20 -> events from +77740, 36 bytes, the CE layout; BPM event 156.0 at tick 0; 521 note events, lanes 3..6):

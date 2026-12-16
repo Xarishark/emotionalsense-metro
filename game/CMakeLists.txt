@@ -59,6 +59,7 @@ set(_game_srcs
     hfps.c
     hfps_calc.c
     at3_dec.c
+    hitch.c
     avc_dec.c
     avc_csc.c
     ${gen_srcs}
