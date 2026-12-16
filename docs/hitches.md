@@ -118,6 +118,29 @@ pré-carga.
   frame 110,27 ms; 1 ms: 0,058–0,059 s, `Result` 0,021–0,030 s, frame 110,45 ms). Mantido 1 ms.
 - **Pré-carga/ganchos**: o carregamento do `MainGame` (CE) e do retorno à seleção (BS) é AES/VFPU/cópias do
   convidado + LZO do host; o AES do convidado está em funções chamadas por `psp_call_guest_fn`/mesma TU e o carregamento
-  é síncrono. Não há gancho de host seguro sem (a) substituir o leitor TPA/AES do convidado por host (via
-  `psp_call_guest_fn` + AES do `libavutil`) ou (b) antecipar o carregamento do `MainGame` na cena de seleção. Fica
-  para uma rodada dedicada; números do P2 residual seguem iguais.
+  é síncrono.
+
+### (a) AES/TPA no host (Rodada 58)
+
+- `psprecomp`: novo `psp_set_guest_call_hook` (chamado por `psp_call_guest_fn` antes de entrar no convidado; `NULL` por
+  padrão, sem efeito no P3). `game/hitch.c` instala o hook e intercepta as chamadas de Rijndael do leitor TPA:
+  CE `0xE31B0(ctx, in, out, len)` (buffer inteiro, modo 0/ECB) nos retornos `0xDFEE8`/`0xE03B0`/`0xE083C`, e BS
+  `0xF1964(ctx, in, out)` por bloco de 16 B nos retornos `0xF1E10`/`0xF1F10`. O AES-128-ECB roda no host com o
+  `libavutil` e a chave TPA do EBOOT (CE `0x12D3CC`, BS `0x139108`); qualquer modo/geometria/ponteiro fora do esperado
+  cai na rotina do convidado.
+- **Verificação exata:** `EMOTIONALSENSE_VERIFY_AES=1` roda o convidado e o host sobre o mesmo buffer e compara byte a
+  byte: CE 8 registros (12.752 a 1.302.592 B) e BS 8 blocos, **bad=0**.
+- **Gate para não mudar o timing das rotas:** o host AES só atua em `scene==25` (jogo), `scene==12` vindo do Result
+  (`prev==26/29`) e, no CE, também na primeira seleção (as rotas CE não dependem do tempo dela; as do BS dependem, então
+  a seleção inicial do BS fica com o convidado). `EMOTIONALSENSE_HOST_AES=0` desliga tudo.
+- **CE (rota completa, null):** o hitch da seleção (`perf[11]`) caiu de **~115 ms para 49,6 ms** (rollback: 140,6 ms);
+  `MainGame` (`perf[13]`) ficou em 72,1 ms (inalterado: não há AES no carregamento do MainGame; é VFPU/cópias + espera
+  de baton); `Result` 41,0 ms; `MainGame - Start` 0,011 s; rota até Result completa.
+- **BS (rota completa, null):** `perf[9]` 101,8 ms (seleção inicial, gate off), `perf[11]` 157,0 ms (MainGame),
+  `perf[113]` 51,5 ms (Result), `perf[115]` 181,0 ms (retorno à seleção) — **inalterados**. O hook confirma hits no
+  retorno à seleção (vb 6764), mas o AES do BS é só ~15 ms dos 181 ms (perfil: `0xF15FC`/`0xF13D8`); o resto é
+  `psp_read32/write32`, LZO do host e parsing do convidado.
+- `ctest` 9/9 CE/BS; `check_scripts` `arcade_2b_play`, `bs_arcade_2b_play`, `buttons_auto`, `bs_buttons_footer` PASS;
+  `bad_mem=0`.
+- **Próximo — (b):** pré-carga do `MainGame` na cena de seleção (CE/BS) e/ou do retorno à seleção durante o Result;
+  o AES sozinho não resolve o MainGame nem o retorno BS.
