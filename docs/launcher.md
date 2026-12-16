@@ -17,11 +17,14 @@ Documentação técnica do launcher (`launcher/`), do pipeline de preparação p
 | `launcher/metro_pad.py` | Gamepad pelo SDL2 já presente (ctypes, só a API de game controller). |
 | `launcher/assets/build_assets.py` | Gera os PNG de fundo, cabeçalho e barra de seleção dos dois temas (`launcher/assets/generated/`, fora do git; a janela os desenha na partida se faltarem). |
 | `launcher/metro_pipeline.py` | Pipeline idempotente em 7 passos (imagem → `<data>/game/emotionalsense-metro`), leitor ISO9660 e parser `PARAM.SFO`. |
+| `launcher/metro_kit.py` | Compila o jogo com o kit (`manifest.json`/`target.json`): Linux gera a biblioteca da edição e o shell, Windows o executável; também o `--selftest`. |
 | `launcher/metro_edition.py` | Tabela de edições suportadas (`ce_kr`: `ULKS46190` ver `1.04`; `bs_kr`: `ULKS46189` ver `1.13`, Rodada 30), validação do SHA-256 do `eboot.raw.elf` decifrado e gravação de `<data>/disc_lba.txt`. |
 | `launcher/metro_prxreloc.py` | Aplicação estática das relocações segment-relative `PT_PRXRELOC`/`SHT_PRXRELOC` (`0x700000A0`) antes da recompilação; rejeita `0x700000A1`. |
 | `launcher/metro_cso.py` / `launcher/metro_chd.py` | Leitura transparente de imagens comprimidas **CSO** (deflate), **ZSO** (LZ4 em Python puro) e **CHD** (via `libchdr` por `ctypes`), sem criar ISO temporário. |
 | `launcher/metro_config.py` | Persistência em `<data>/launcher.json`, validação de opções, montagem da linha de comando e variáveis `EMOTIONALSENSE_METRO_*`. |
 | `launcher/metro_env.py` | Higienização do ambiente de subprocessos (`LD_LIBRARY_PATH` / `LD_PRELOAD` de bundlers ou Steam Runtime; manter via `EMOTIONALSENSE_METRO_KEEP_STEAM_ENV=1`). |
+| `scripts/make_manifest.py`, `scripts/make_kit.py` | Manifesto e montagem do kit que viaja no pacote (fontes, compilador, libs, `pspdecrypt`, `libchdr`, `allegrexrecomp`); o kit não leva nada do jogo. |
+| `scripts/build_launcher.py`, `recomplauncher.json` | Launcher PyInstaller + kit + licenças; `.tar.gz`/`.zip`, AppImage com `gh-releases-zsync` e `.zsync`, e o manifesto para RecompLauncher/Quiver. |
 
 ### Pasta de dados padrão e variáveis de ambiente
 - **Pasta padrão (`<data>`):** `$EMOTIONALSENSE_METRO_DATA`, senão `$XDG_DATA_HOME/emotionalsense-metro` ou `~/.local/share/emotionalsense-metro` no Linux (`%LOCALAPPDATA%\emotionalsense-metro` no Windows).
@@ -34,6 +37,7 @@ Documentação técnica do launcher (`launcher/`), do pipeline de preparação p
   - `game/emotionalsense-metro` — binário nativo final
   - `ms/` — Memory Stick virtual (`ms0:/`, saves `SD.BIN` e Media Install), **um só para todas as edições** (Rodada 31)
   - `launcher.json` e `prepared.json` — preferências e metadados da última preparação
+  - `metro_prepared.json` — edições preparadas (o `done` do `recomplauncher.json`)
 
 ### Opções expostas pelo launcher (suportadas por `game/host.c`)
 Apenas opções já suportadas pelo host atual são expostas na CLI e na janela (todas têm linha e dica nas abas Video, Textures, Controls, Rules, Audio e General):
@@ -67,13 +71,13 @@ Apenas opções já suportadas pelo host atual são expostas na CLI e na janela 
 
 ```text
 Imagem (ISO/CHD/CSO/ZSO, somente leitura)
-  └─ [1/7] check    : verifica cmake, ninja/make, cc, pkg-config (sdl2, libavcodec, libavutil) e recusa psp-files/
+  └─ [1/7] check    : com kit, confere alvo/ferramentas do kit e recusa psp-files/; sem kit (checkout-fonte), verifica cmake, ninja/make, cc, pkg-config
   └─ [2/7] verify   : lê PSP_GAME/PARAM.SFO e confirma edição suportada (ce_kr / ULKS46190 1.04, bs_kr / ULKS46189 1.13)
   └─ [3/7] extract  : extrai PSP_GAME/... para <data>/disc/ e gera <data>/disc_lba.txt
   └─ [4/7] decrypt  : executa pspdecrypt (GPL-3.0, processo separado, nunca linkado) -> valida SHA-256 -> metro_prxreloc -> <data>/module/eboot.elf
-  └─ [5/7] toolkit  : reutiliza ou compila allegrexrecomp no build do toolkit
+  └─ [5/7] toolkit  : usa o allegrexrecomp do kit; sem kit, reutiliza ou compila no build do toolkit
   └─ [6/7] recomp   : allegrexrecomp funcs + emit (prefixo metro) -> <data>/gen/ -> scripts/check_delay_slots.py
-  └─ [7/7] compile  : CMake (-DMETRO_GEN_DIR=<data>/gen -DMETRO_EDITION=ce_kr) -> <data>/game/emotionalsense-metro + prepared.json
+  └─ [7/7] compile  : com kit, zig/llvm-mingw (`metro_kit.py`) -> biblioteca+shell (Linux) ou executável (Windows); sem kit, CMake; depois prepared.json
 ```
 
 ### Edições e pastas de dados (Rodada 30)
@@ -125,7 +129,7 @@ python3 launcher/metro_launcher.py --run --data /caminho/para/dados --audio-offs
 - **Tema:** começa pelo do sistema (Windows: `AppsUseLightTheme` no registro; Linux: portal `org.freedesktop.appearance color-scheme`, depois `gsettings`, depois `GTK_THEME`; claro se nada responder). A troca (Y no controle, Tab no teclado, ou a aba General) grava a escolha explícita (`light`/`dark`) em `launcher.json`.
 - **Jogo:** Jogar roda o binário com as opções do `launcher.json`; os códigos de saída 76 (reiniciar) e 75 (abrir o launcher) do diálogo de opções do jogo são tratados, e a janela lê de novo o `launcher.json` ao voltar.
 - **Aparência e legal:** nada vem do jogo ou do disco; só paletas e formas escritas como números em `metro_theme.py` e as fontes abertas já no repositório.
-- **Windows:** o código usa só Python, Tk e Pillow (registro do Windows para o tema, `os.startfile`, `%LOCALAPPDATA%`). Não foi executado no Windows nem no Wine nesta rodada (ver o relatório); o pipeline de build (`pkg-config`, `pspdecrypt` sem `.exe`, compilador do kit) ainda não conhece o Windows e fica para a rodada de CI e empacotamento.
+- **Windows:** o código usa só Python, Tk e Pillow (registro do Windows para o tema, `os.startfile`, `%LOCALAPPDATA%`). O pipeline usa o kit (`pspdecrypt.exe`, `.exe` do jogo e das ferramentas, DLLs ao lado); o `release.yml` monta o kit e roda o selftest em `windows-latest`. O pipeline ainda não foi exercitado à mão num Windows real.
 
 ---
 

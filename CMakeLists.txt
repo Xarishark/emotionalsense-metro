@@ -7,6 +7,12 @@
 cmake_minimum_required(VERSION 3.16)
 project(emotionalsense_metro VERSION 0.1.0 LANGUAGES C)
 
+# The edition table the host tests include; the game target uses the same cache
+# variable (game/CMakeLists.txt). Declared here because the tests are defined
+# before the game subdirectory and a fresh configure has no value yet.
+set(METRO_EDITION "ce_kr" CACHE STRING
+    "Target edition table under game/editions/<key>.h")
+
 set(METRO_VERSION_H "${CMAKE_CURRENT_BINARY_DIR}/generated/version.h")
 set(_version_cmd ${CMAKE_COMMAND}
     "-DSRC=${CMAKE_CURRENT_SOURCE_DIR}"

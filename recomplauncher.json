@@ -1,0 +1,273 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "EmotionalSense-Metro",
+  "repo": "burnermanx/emotionalsense-metro",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your DJMAX Portable Clazziquai Edition (Korea) or Black Square (Korea) disc image: .iso, .chd, .cso or .zso, or a folder that holds the extracted PSP_GAME.",
+      "formats": [
+        { "type": "file", "extensions": ["iso", "chd", "cso", "zso"] },
+        { "type": "folder" }
+      ],
+      "dumps": [
+        { "name": "Clazziquai Edition (Korea, ULKS-46190)", "size": 1729855488, "crc32": "473fcc60" },
+        { "name": "Black Square (Korea, ULKS-46189)", "size": 1710424064, "crc32": "2b74a1ce" }
+      ]
+    }
+  ],
+  "start": {
+    "program": ["EmotionalSense-Metro.exe", "EmotionalSense-Metro.AppImage", "EmotionalSense-Metro"],
+    "args": ["--run", "--data", "{data}"]
+  },
+  "prepare": {
+    "program": ["EmotionalSense-Metro.exe", "EmotionalSense-Metro.AppImage", "EmotionalSense-Metro"],
+    "args": ["--prepare", "--progress-lines", "--iso={input:game}", "--data", "{data}"],
+    "label": "Recompiling the game for this computer from your disc",
+    "done": ["{data}/metro_prepared.json"],
+    "keeps_copy": true
+  },
+  "saves": [
+    "{data}/ms/PSP/SAVEDATA"
+  ],
+  "config": [
+    {
+      "id": "main",
+      "format": "json",
+      "file": [{ "path": "{data}/launcher.json" }]
+    }
+  ],
+  "groups": [
+    { "id": "Advanced", "advanced": true }
+  ],
+  "settings": [
+    {
+      "id": "edition", "label": "Edition to play", "group": "Gameplay",
+      "help": "Which disc starts. An edition that is not prepared on this computer is set up from its own disc.",
+      "choices": [
+        { "label": "Clazziquai Edition (Korea)", "set": { "edition": "\"ce_kr\"" } },
+        { "label": "Black Square (Korea)", "set": { "edition": "\"bs_kr\"" } }
+      ],
+      "defaults": { "edition": "\"ce_kr\"" }
+    },
+    {
+      "id": "speed", "label": "Speed system", "group": "Gameplay",
+      "help": "Respect: Auto Velocity, steps of 0.1 from 1.0 to 7.0, the same look at any BPM. Original: the PSP speeds. The Club Tour always uses Original.",
+      "choices": [
+        { "label": "Original", "set": { "speed": "\"original\"" } },
+        { "label": "Respect", "set": { "speed": "\"respect\"" } }
+      ],
+      "defaults": { "speed": "\"original\"" }
+    },
+    {
+      "id": "fever", "label": "Fever mode", "group": "Gameplay",
+      "help": "Respect: the Fever starts by itself and the lane keeps your speed. Original: the X button, as on the PSP. The Club Tour always uses Original.",
+      "choices": [
+        { "label": "Original", "set": { "fever": "\"original\"" } },
+        { "label": "Respect", "set": { "fever": "\"respect\"" } }
+      ],
+      "defaults": { "fever": "\"original\"" }
+    },
+    {
+      "id": "score", "label": "Scoring system", "group": "Gameplay",
+      "help": "Respect: your judgment percentage out of 1,000,000. Original: the PSP score. The Club Tour always uses Original.",
+      "choices": [
+        { "label": "Original", "set": { "score": "\"original\"" } },
+        { "label": "Respect", "set": { "score": "\"respect\"" } }
+      ],
+      "defaults": { "score": "\"original\"" }
+    },
+    {
+      "id": "unlock_all", "label": "Unlock all songs and items", "group": "Gameplay",
+      "help": "Every song, mode and item. What the game saves while it is on stays unlocked.",
+      "choices": [
+        { "label": "On", "set": { "unlock_all": "\"on\"" } },
+        { "label": "Off", "set": { "unlock_all": "\"off\"" } }
+      ],
+      "defaults": { "unlock_all": "\"on\"" }
+    },
+    {
+      "id": "key_match", "label": "Black Square: wrong-key judgement", "group": "Gameplay",
+      "help": "Original: a wrong key at a note's time counts the note. Strict: a wrong key is a BREAK, as in Black Square Japan.",
+      "choices": [
+        { "label": "Original", "set": { "key_match": "\"original\"" } },
+        { "label": "Strict", "set": { "key_match": "\"strict\"" } }
+      ],
+      "defaults": { "key_match": "\"original\"" }
+    },
+    {
+      "id": "green_notes", "label": "Black Square: green notes", "group": "Gameplay",
+      "help": "Original: green notes mute the music when missed. Normal: green notes are ordinary notes and never mute the music.",
+      "choices": [
+        { "label": "Original", "set": { "green_notes": "\"original\"" } },
+        { "label": "Normal", "set": { "green_notes": "\"normal\"" } }
+      ],
+      "defaults": { "green_notes": "\"original\"" }
+    },
+    {
+      "id": "link_charts", "label": "Link Disc charts", "group": "Gameplay",
+      "help": "Clazziquai Edition: use the Link Disc charts from the Black Square disc (needs the Black Square disc prepared).",
+      "choices": [
+        { "label": "On", "set": { "link_charts": "\"on\"" } },
+        { "label": "Off", "set": { "link_charts": "\"off\"" } }
+      ],
+      "defaults": { "link_charts": "\"on\"" }
+    },
+    {
+      "id": "son_of_sun_full", "label": "Black Square: full Son of Sun", "group": "Gameplay",
+      "help": "Adds the full-length Son of Sun to the Arcade and Freestyle lists. Experimental.",
+      "choices": [
+        { "label": "Off", "set": { "son_of_sun_full": "\"off\"" } },
+        { "label": "On", "set": { "son_of_sun_full": "\"on\"" } }
+      ],
+      "defaults": { "son_of_sun_full": "\"off\"" }
+    },
+    {
+      "id": "confirm", "label": "Confirm button", "group": "Controls",
+      "help": "Which button confirms in the menus outside a song: Original (circle) or Cross.",
+      "choices": [
+        { "label": "Original (circle)", "set": { "confirm": "\"original\"" } },
+        { "label": "Cross", "set": { "confirm": "\"cross\"" } }
+      ],
+      "defaults": { "confirm": "\"original\"" }
+    },
+    {
+      "id": "buttons", "label": "Button symbols", "group": "Controls",
+      "help": "The button symbols the game draws: Auto follows the controller used last, or choose a family.",
+      "choices": [
+        { "label": "Auto", "set": { "buttons": "\"auto\"" } },
+        { "label": "PlayStation", "set": { "buttons": "\"playstation\"" } },
+        { "label": "Xbox", "set": { "buttons": "\"xbox\"" } },
+        { "label": "Steam Deck", "set": { "buttons": "\"steamdeck\"" } },
+        { "label": "Nintendo", "set": { "buttons": "\"nintendo\"" } },
+        { "label": "Keyboard", "set": { "buttons": "\"keyboard\"" } }
+      ],
+      "defaults": { "buttons": "\"auto\"" }
+    },
+    {
+      "id": "internal_scale", "label": "Internal resolution", "group": "Video",
+      "help": "What the game draws at. 1x is the PSP's 480x272.",
+      "choices": [
+        { "label": "1x", "set": { "internal_scale": "1" } },
+        { "label": "2x", "set": { "internal_scale": "2" } },
+        { "label": "3x", "set": { "internal_scale": "3" } },
+        { "label": "4x", "set": { "internal_scale": "4" } },
+        { "label": "5x", "set": { "internal_scale": "5" } },
+        { "label": "6x", "set": { "internal_scale": "6" } },
+        { "label": "7x", "set": { "internal_scale": "7" } },
+        { "label": "8x", "set": { "internal_scale": "8" } }
+      ],
+      "defaults": { "internal_scale": "1" }
+    },
+    {
+      "id": "scale", "label": "Window scale", "group": "Video",
+      "help": "The size of the game window: Auto or 1x to 8x of the PSP's 480x272.",
+      "choices": [
+        { "label": "Auto", "set": { "scale": "0" } },
+        { "label": "1x", "set": { "scale": "1" } },
+        { "label": "2x", "set": { "scale": "2" } },
+        { "label": "3x", "set": { "scale": "3" } },
+        { "label": "4x", "set": { "scale": "4" } }
+      ],
+      "defaults": { "scale": "0" }
+    },
+    {
+      "id": "fullscreen", "label": "Window mode", "group": "Video",
+      "help": "Window or full screen when the game starts. Auto lets the game decide.",
+      "choices": [
+        { "label": "Auto", "set": { "fullscreen": "\"auto\"" } },
+        { "label": "Window", "set": { "fullscreen": "\"0\"" } },
+        { "label": "Full screen", "set": { "fullscreen": "\"1\"" } }
+      ],
+      "defaults": { "fullscreen": "\"auto\"" }
+    },
+    {
+      "id": "high_fps", "label": "High frame rate", "group": "Video",
+      "help": "Draws extra frames between the game's own 60 per second so notes and menus move smoothly on a 75 to 240 Hz screen. Timing and score do not change.",
+      "choices": [
+        { "label": "Automatic", "set": { "high_fps": "\"auto\"" } },
+        { "label": "Off", "set": { "high_fps": "\"off\"" } },
+        { "label": "On", "set": { "high_fps": "\"on\"" } },
+        { "label": "75 Hz", "set": { "high_fps": "\"75\"" } },
+        { "label": "90 Hz", "set": { "high_fps": "\"90\"" } },
+        { "label": "120 Hz", "set": { "high_fps": "\"120\"" } },
+        { "label": "144 Hz", "set": { "high_fps": "\"144\"" } },
+        { "label": "240 Hz", "set": { "high_fps": "\"240\"" } }
+      ],
+      "defaults": { "high_fps": "\"auto\"" }
+    },
+    {
+      "id": "tex_filter", "label": "Texture filter", "group": "Video",
+      "help": "Real-time 4x Lanczos filter for textures that have no file in a texture pack. Needs Vulkan.",
+      "choices": [
+        { "label": "Off", "set": { "tex_filter": "\"off\"" } },
+        { "label": "Lanczos", "set": { "tex_filter": "\"lanczos\"" } }
+      ],
+      "defaults": { "tex_filter": "\"off\"" }
+    },
+    {
+      "id": "audio_buf", "label": "Audio buffer", "group": "Audio",
+      "help": "Audio prefill and device buffer: Auto, Low (16 ms), Normal (32 ms), High (40 ms), or a fixed size in ms.",
+      "choices": [
+        { "label": "Auto", "set": { "audio_buf": "\"auto\"" } },
+        { "label": "Low (16 ms)", "set": { "audio_buf": "\"low\"" } },
+        { "label": "Normal (32 ms)", "set": { "audio_buf": "\"normal\"" } },
+        { "label": "High (40 ms)", "set": { "audio_buf": "\"high\"" } }
+      ],
+      "defaults": { "audio_buf": "\"auto\"" }
+    },
+    {
+      "id": "theme", "label": "Launcher theme", "group": "Advanced",
+      "help": "The launcher's look: follow the system, the Clazziquai Edition (light) look, or the Black Square (dark) look.",
+      "choices": [
+        { "label": "System", "set": { "theme": "\"system\"" } },
+        { "label": "Light (Clazziquai)", "set": { "theme": "\"light\"" } },
+        { "label": "Dark (Black Square)", "set": { "theme": "\"dark\"" } }
+      ],
+      "defaults": { "theme": "\"system\"" }
+    },
+    {
+      "id": "language", "label": "Language", "group": "Advanced",
+      "help": "The launcher's language. Auto follows the system.",
+      "choices": [
+        { "label": "Auto", "set": { "language": "\"auto\"" } },
+        { "label": "English", "set": { "language": "\"en\"" } },
+        { "label": "Português (Brasil)", "set": { "language": "\"pt-BR\"" } },
+        { "label": "Español", "set": { "language": "\"es\"" } },
+        { "label": "日本語", "set": { "language": "\"ja\"" } },
+        { "label": "한국어", "set": { "language": "\"ko\"" } }
+      ],
+      "defaults": { "language": "\"auto\"" }
+    },
+    {
+      "id": "renderer", "label": "Renderer", "group": "Advanced",
+      "help": "Auto uses Vulkan and falls back to the software renderer.",
+      "choices": [
+        { "label": "Auto", "set": { "renderer": "\"auto\"" } },
+        { "label": "Vulkan", "set": { "renderer": "\"vulkan\"" } },
+        { "label": "Software", "set": { "renderer": "\"software\"" } }
+      ],
+      "defaults": { "renderer": "\"auto\"" }
+    }
+  ],
+  "folders": {
+    "saves": [{ "path": "{data}/ms/PSP/SAVEDATA" }],
+    "logs": [{ "path": "{data}/logs" }],
+    "crashes": [{ "path": "{data}/crashes" }],
+    "game": [{ "path": "{data}/disc" }]
+  },
+  "actions": [
+    { "id": "saves", "label": "Saves", "help": "Your PSP save (SD.BIN).", "open": "saves" },
+    { "id": "logs", "label": "Logs", "help": "The renderer report and diagnostic logs.", "open": "logs" },
+    { "id": "crashes", "label": "Crash reports", "help": "Reports written when the game stops unexpectedly.", "open": "crashes" }
+  ],
+  "exit_codes": {
+    "0": "ok",
+    "2": "The game isn't prepared yet. Set it up again from its page."
+  },
+  "system": {
+    "linux": { "glibc": "2.35", "graphics": { "vulkan": "1.0" } },
+    "windows": { "graphics": { "vulkan": "1.0" } }
+  }
+}

@@ -26,7 +26,8 @@ class TestReleaseGuardAndDelaySlots(unittest.TestCase):
             "ULKS46190DAT/DATA.TPA",
             "psp-files/game.iso",
             "disc_lba.txt",
-            "game/emotionalsense-metro",
+            "game/EmotionalSense-Metro-game.exe",
+            "game/libmetro_game_ce_kr.so",
         ]
         for s in bad_samples:
             self.assertTrue(release_guard.violations([s]), f"expected violation for {s}")

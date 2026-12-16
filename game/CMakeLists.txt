@@ -76,6 +76,7 @@ elseif(METRO_SHELL_LIB)
     target_link_options(emotionalsense-metro PRIVATE -Wl,-Bsymbolic)
 else()
     add_executable(emotionalsense-metro ${_game_srcs})
+    set_target_properties(emotionalsense-metro PROPERTIES OUTPUT_NAME "EmotionalSense-Metro-game")
 endif()
 
 add_dependencies(emotionalsense-metro version_header)

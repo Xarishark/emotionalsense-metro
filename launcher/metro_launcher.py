@@ -24,13 +24,49 @@ from typing import Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import metro_config  # noqa: E402
+import metro_chd  # noqa: E402
 import metro_edition  # noqa: E402
+import metro_kit  # noqa: E402
 import metro_pipeline  # noqa: E402
 import metro_texdl  # noqa: E402
 import metro_texpack  # noqa: E402
 
 
 ISSUES_URL = "https://github.com/burnermanx/emotionalsense-metro/issues/new"
+
+
+class ProgressLines:
+    """`--progress-lines`: the preparation as `progress <0..1> <step>` lines on
+    stdout, the protocol of RecompLauncher/Quiver's window-less setup step."""
+
+    def __init__(self, out=None, lo: float = 0.0, hi: float = 1.0):
+        self.out = out or sys.stdout
+        self.last = -1.0
+        self.lo, self.hi = lo, hi
+
+    def progress(self, f: float, what: str = "") -> None:
+        f = max(0.0, min(1.0, f))
+        if f - self.last >= 0.005 or f >= 1.0 > self.last:
+            self.emit(f, what)
+
+    def emit(self, f: float, what: str) -> None:
+        self.last = f
+        print(f"progress {self.lo + f * (self.hi - self.lo):.3f} {what}".rstrip(),
+              file=self.out, flush=True)
+
+
+def _open_window(data_dir: Path, jobs: int) -> bool:
+    """Open the launcher window instead of failing (a frontend started us
+    without a disc or before preparation); False when there is no display/Tk."""
+    if sys.platform.startswith("linux") and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        return False
+    try:
+        import tkinter  # noqa: F401
+        import metro_gui
+    except ImportError:
+        return False
+    metro_gui.run_gui(data_dir, jobs, None)
+    return True
 
 
 def crash_reports(edata: Path) -> list:
@@ -184,10 +220,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--iso", type=Path, help="Path to player's disc image (ISO/CHD/CSO/ZSO, read-only)")
     p.add_argument("--data", type=Path, default=None, help="Data directory (default: ~/.local/share/emotionalsense-metro)")
+    p.add_argument("--kit", type=Path, default=None, help="Build kit directory (default: next to the launcher or <repo>/kit)")
+    p.add_argument("--progress-lines", action="store_true",
+                   help="with --prepare: print 'progress <0..1> <step>' lines on stdout for a frontend")
+    p.add_argument("--selftest", action="store_true",
+                   help="compile and run the runtime selftest with the kit (no disc needed)")
     p.add_argument("--edition", default=None, choices=sorted(metro_edition.EDITIONS),
                    help="Edition to run or build (default: the one in launcher.json; --prepare takes it from the disc)")
     p.add_argument("--prepare", action="store_true", help="Run full ISO -> build pipeline (CLI); the edition is read from the disc")
-    p.add_argument("--run", action="store_true", help="Run prepared emotionalsense-metro binary")
+    p.add_argument("--run", action="store_true", help="Run the prepared game")
     p.add_argument("--check-iso", type=Path, metavar="IMAGE", help="Inspect ISO/CHD/CSO/ZSO without extracting")
     p.add_argument("--status", action="store_true", help="Print preparation status for --data")
     p.add_argument("--jobs", "-j", type=int, default=os.cpu_count() or 4, help="Parallel build jobs")
@@ -283,7 +324,19 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(f"emotionalsense-metro-launcher {metro_pipeline.VERSION}")
         return 0
 
+    if args.selftest:
+        kit_dir = args.kit or metro_kit.default_kit_dir()
+        try:
+            metro_kit.selftest(kit_dir, args.jobs)
+        except Exception as e:
+            print(f"selftest failed: {e}", file=sys.stderr)
+            return 1
+        print("selftest OK")
+        return 0
+
     data_dir = args.data if args.data is not None else metro_config.default_data_dir()
+    _kit = args.kit or metro_kit.default_kit_dir()
+    metro_chd.set_libchdr_dir(_kit if _kit.exists() else None)
     if args.edition is None and not args.prepare:        # the default edition: the saved one, if it is ready
         args.edition = metro_config.settle_edition(data_dir, metro_config.load_config(data_dir))["edition"]
 
@@ -348,47 +401,73 @@ def main(argv: Optional[list[str]] = None) -> int:
             return 1
 
     if args.prepare:
+        lines = ProgressLines() if args.progress_lines else None
+        log = (lambda s: print(s, file=sys.stderr)) if lines else print
+        prog = lines.progress if lines else (lambda f, s: None)
         if args.iso is None:
-            print("error: --prepare requires --iso <disc_image>", file=sys.stderr)
-            return 2
-        try:
-            _sfo, ed = metro_pipeline.inspect_image(args.iso)
-        except Exception as e:
-            print(f"error: {e}", file=sys.stderr)
-            return 1
-        if args.edition is None:
-            if ed is None or not ed.supported:
-                print(f"error: {args.iso} is not a supported disc (see --check-iso)", file=sys.stderr)
+            if args.edition is None:
+                args.edition = metro_config.settle_edition(
+                    data_dir, metro_config.load_config(data_dir))["edition"]
+            prep_opts = metro_pipeline.PipelineOptions(
+                iso=Path("."), data_dir=data_dir, edition=args.edition, jobs=args.jobs,
+                force=args.force, pspdecrypt=args.pspdecrypt,
+                allegrexrecomp=args.allegrexrecomp, kit_dir=args.kit)
+            prep = (metro_pipeline.Pipeline(prep_opts, log=log, progress=prog)
+                    if lines else metro_pipeline.Pipeline(prep_opts))
+            if prep.is_prepared():
+                metro_config.mark_prepared(data_dir, args.edition, done=True)
+                if lines:
+                    lines.emit(1.0, "done")
+                if not args.run:
+                    return 0
+            else:
+                if _open_window(data_dir, args.jobs):
+                    return 0 if prep.is_prepared() else 2
+                print("error: --prepare requires --iso <disc_image>", file=sys.stderr)
+                return 2
+        else:
+            try:
+                _sfo, ed = metro_pipeline.inspect_image(args.iso)
+            except Exception as e:
+                print(f"error: {e}", file=sys.stderr)
                 return 1
-            args.edition = ed.key
-        opts = metro_pipeline.PipelineOptions(
-            iso=args.iso,
-            data_dir=data_dir,
-            edition=args.edition,
-            jobs=args.jobs,
-            force=args.force,
-            pspdecrypt=args.pspdecrypt,
-            allegrexrecomp=args.allegrexrecomp,
-        )
-        try:
-            exe = metro_pipeline.Pipeline(opts).run()
-        except Exception as e:
-            print(f"error: {e}", file=sys.stderr)
-            return 1
-        cfg = _apply_cli_overrides(metro_config.load_config(data_dir), args)
-        if len(metro_config.ready_editions(data_dir)) == 1:      # the only game ready is the default; with two, the saved choice stays
-            cfg["edition"] = args.edition
-        metro_config.save_config(data_dir, cfg)
-        print(f"Prepared: {exe}")
-        if not args.run:
-            return 0
+            if args.edition is None:
+                if ed is None or not ed.supported:
+                    print(f"error: {args.iso} is not a supported disc (see --check-iso)", file=sys.stderr)
+                    return 1
+                args.edition = ed.key
+            opts = metro_pipeline.PipelineOptions(
+                iso=args.iso,
+                data_dir=data_dir,
+                edition=args.edition,
+                jobs=args.jobs,
+                force=args.force,
+                pspdecrypt=args.pspdecrypt,
+                allegrexrecomp=args.allegrexrecomp,
+                kit_dir=args.kit,
+            )
+            try:
+                pipe = metro_pipeline.Pipeline(opts, log=log, progress=prog) if lines else metro_pipeline.Pipeline(opts)
+                exe = pipe.run()
+            except Exception as e:
+                print(f"error: {e}", file=sys.stderr)
+                return 1
+            cfg = _apply_cli_overrides(metro_config.load_config(data_dir), args)
+            if len(metro_config.ready_editions(data_dir)) == 1:      # the only game ready is the default; with two, the saved choice stays
+                cfg["edition"] = args.edition
+            metro_config.save_config(data_dir, cfg)
+            print(f"Prepared: {exe}", file=sys.stderr if lines else sys.stdout)
+            if not args.run:
+                return 0
 
     if args.run:
         cfg = _apply_cli_overrides(metro_config.load_config(data_dir), args)
         exe = metro_config.game_binary(data_dir, cfg["edition"])
         if not exe.is_file():
+            if _open_window(data_dir, args.jobs):
+                return 0
             print(f"error: game binary not found at {exe}; run with --iso <image> --prepare first", file=sys.stderr)
-            return 1
+            return 2
         return run_game(data_dir, cfg, extra_args)
 
     if args.shots is not None:

@@ -21,7 +21,7 @@ import metro_texpack
 GAME_EXIT_OPEN_LAUNCHER = 75
 GAME_EXIT_RESTART = 76
 
-GAME_BIN = "emotionalsense-metro.exe" if sys.platform.startswith("win") else "emotionalsense-metro"
+GAME_BIN = "EmotionalSense-Metro-game.exe" if sys.platform.startswith("win") else "EmotionalSense-Metro-game"
 
 RENDERER_VALUES = ("auto", "vulkan", "software", "null")
 FULLSCREEN_VALUES = ("auto", "1", "0")
@@ -217,6 +217,38 @@ def load_config(data_dir: Path) -> dict:
     except (OSError, ValueError):
         pass
     return dict(CONFIG_DEFAULTS)
+
+
+PREPARED_MARKER = "metro_prepared.json"
+
+
+def mark_prepared(data_dir: Path, edition: str, done: bool = True) -> None:
+    """`<data>/metro_prepared.json` lists the editions prepared by the CLI/GUI:
+    the `done` file of recomplauncher.json. `prepared.json` is kept per edition
+    (ce_kr's is the data folder itself), so a frontend could not see the others.
+    It is removed when a preparation of the edition starts and put back when it
+    ends; no editions left, no file."""
+    f = Path(data_dir) / PREPARED_MARKER
+    try:
+        have = [k for k in json.loads(f.read_text(encoding="utf-8")).get("editions", [])
+                if k in metro_edition.EDITIONS]
+    except (OSError, ValueError, AttributeError):
+        have = []
+    have = sorted((set(have) | {edition}) if done else (set(have) - {edition}))
+    if have:
+        Path(data_dir).mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps({"editions": have}) + "\n", encoding="utf-8")
+    else:
+        f.unlink(missing_ok=True)
+
+
+def prepared_editions(data_dir: Path) -> list:
+    f = Path(data_dir) / PREPARED_MARKER
+    try:
+        return [k for k in json.loads(f.read_text(encoding="utf-8")).get("editions", [])
+                if k in metro_edition.EDITIONS]
+    except (OSError, ValueError, AttributeError):
+        return []
 
 
 def save_config(data_dir: Path, cfg: Mapping) -> Path:
