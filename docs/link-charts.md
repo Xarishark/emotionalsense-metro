@@ -44,11 +44,11 @@ slot NM da Season 2 é igual a um chart HD/MX/DP do Link Disc da mesma música e
 vai para o slot certo, com o nível certo. NM da Season 2 que não vem do Link Disc (ajustes próprios dela) ficam como estão.
 
 ## Desligar
-`EMOTIONALSENSE_METRO_LINK_CHARTS=0`. Não há opção no launcher nesta rodada (anotado: se o jogador não quiser os níveis a mais,
-falta a opção).
+`EMOTIONALSENSE_METRO_LINK_CHARTS=0`, ou `link_charts: off` no `launcher.json` / `--link-charts off` (o launcher passa a
+variável; ver [launcher.md](launcher.md)).
 
 ## Limites
 - 6B FX não existe no CE (código e UI): fora.
 - A lista só é trocada se o disco do BS estiver preparado; edição BS e BS-JP não usam.
-- Memória: os charts lidos (poucos MB) e os cabeçalhos novos ficam vivos até o fim do processo (no shell, até o `dlclose`).
+- Memória: os registros lidos somam **29,9 MB** (11,2 MB de charts PTFF + 18,7 MB de imagens MIG); 21,0 MB são usados nos arquivos virtuais e 8,9 MB não são. Um protótipo da Rodada 52 que liberava os 8,9 MB não usados não reduziu o RSS (o delta título CE com/sem Link Charts ficou em **37,1 MB**, contra 37,3 MB antes; o ganho de RSS do título veio do apresentador `null`, não daqui) e foi revertido. Carregar os 21 MB usados sob demanda (segmentos preguiçosos nos arquivos virtuais) continua como oportunidade; o total fica vivo até o fim do processo (no shell, até o `dlclose`).
 - Android/Windows: compila no NDK; não medido lá.

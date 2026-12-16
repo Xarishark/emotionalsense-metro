@@ -4,6 +4,7 @@
 #ifndef METRO_LINK_KEY_ADDR
 
 void metro_link_charts_init(const char *data) { (void)data; }   /* this edition has no Link Charts */
+void metro_link_charts_shutdown(void) {}
 #else
 
 #include "linktpk.h"
@@ -12,6 +13,7 @@ void metro_link_charts_init(const char *data) { (void)data; }   /* this edition 
 #include "psprecomp/mem.h"
 
 #include <libavutil/aes.h>
+#include <libavutil/mem.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -35,6 +37,8 @@ static void aes_crypt(void *ctx, uint8_t *buf, size_t blocks, int decrypt) {
 
 /* ---- the Link Disc's charts ------------------------------------------------------------------------------------------ */
 static lk_rec *g_link; static size_t g_nlink;   /* PTFF records of linkdata09..56, sorted by hash */
+static void *g_own[4096]; static size_t g_nown;   /* heap blocks retained by the virtual files */
+static void own_add(void *p) { if (p && g_nown < sizeof g_own / sizeof g_own[0]) g_own[g_nown++] = p; }
 
 static int cmp_rec(const void *a, const void *b) {
     uint32_t x = ((const lk_rec *)a)->hash, y = ((const lk_rec *)b)->hash;
@@ -59,8 +63,9 @@ static int load_link_charts(const char *dir) {
                 if (t.rec[k].size < 4 || (memcmp(t.rec[k].data, "PTFF", 4) && memcmp(t.rec[k].data, "MIG.", 4))) continue;   /* charts and gim pictures */
                 if (g_nlink == cap) {
                     cap = cap ? cap * 2 : 512;
-                    g_link = realloc(g_link, cap * sizeof *g_link);
-                    if (!g_link) { free(b); return -1; }
+                    lk_rec *p = realloc(g_link, cap * sizeof *g_link);
+                    if (!p) { free(b); return -1; }
+                    g_link = p;
                 }
                 g_link[g_nlink++] = t.rec[k];
                 t.rec[k].data = NULL;   /* ownership moved */
@@ -236,7 +241,7 @@ static void build_song(bctx *c, const char *song) {
                     int di = pkg_find(&pd, h);
                     uint8_t *orig = di >= 0 ? pkg_data(c->fd, &pd, di) : NULL;
                     if (orig) {
-                        w[nw++] = (want){ orig, pd.r[di].cs, bi, h }; orig = NULL; restored++;
+                        w[nw++] = (want){ orig, pd.r[di].cs, bi, h }; own_add(orig); orig = NULL; restored++;
                     }
                     free(orig);
                 }
@@ -261,6 +266,7 @@ static void build_song(bctx *c, const char *song) {
     for (int j = 0; j < nw; j++) if (w[j].idx < 0) { total += 16 + w[j].len; nnew++; }
     uint8_t *hd = malloc(12 + 16 * (pb.n + nnew));   /* the package header and every rewritten record header; kept for the run */
     if (!hd) { free(pb.r); free(pd.r); return; }
+    own_add(hd);
     memcpy(hd, pb.hdr, 12);
     hd[6] = (uint8_t)(pb.n + nnew); hd[7] = (uint8_t)((pb.n + nnew) >> 8);
     wr32(hd + 8, (uint32_t)total);
@@ -291,6 +297,7 @@ static void build_song(bctx *c, const char *song) {
 
 /* ---- startup -------------------------------------------------------------------------------------------------------- */
 static vfile g_vtpa, g_vtpa2, g_vcsv;
+static psp_io_vfile g_vf[3];
 
 static int song_names(const uint8_t *csv, size_t n, char names[][64], int cap) {
     int k = 0, line = 0;
@@ -352,6 +359,7 @@ static void add_disc_art(bctx *c, char names[][64], int nsong) {
         if (img) {
             uint64_t start = c->v->size;
             add_mem(c->v, img, nl);
+            own_add(img);
             wr32(c->tab + 16 * ei + 4, (uint32_t)nl);
             wr32(c->tab + 16 * ei + 8, (uint32_t)start);
             c->cursor = c->v->size;
@@ -379,11 +387,13 @@ static int make_tpa(vfile *v, const char *base, const char *disc, char names[][6
     if (!key_ok(tabb + 12, cnt, bsize)) { *why = "tpa table (wrong key?)"; goto fail; }
     if (fd != fb) {
         uint8_t d12[12];
+        uint64_t dsize = file_size(fd);
         if (!read_at(fd, 0, d12, 12)) { *why = "read"; goto fail; }
         cntd = d12[6] | (d12[7] << 8);
         tabdb = malloc(16 * (size_t)cntd + 1);
         if (!tabdb || !read_at(fd, 12, tabdb, 16 * (size_t)cntd)) { *why = "read"; goto fail; }
         if (d12[5] == 1) aes_crypt(&g_cx, tabdb, cntd, 1);
+        if (!key_ok(tabdb, cntd, dsize)) { *why = "tpa table (wrong key?)"; goto fail; }
         tabd = tabdb;
     }
     v->f = fb;
@@ -398,6 +408,8 @@ static int make_tpa(vfile *v, const char *base, const char *disc, char names[][6
     }
     if (h12[5] == 1) aes_crypt(&g_cx, tabb + 12, cnt, 0);
     free(tabdb);
+    own_add(tabb);
+    if (fd && fd != fb) fclose(fd);
     return 0;
 fail:
     free(tabb); free(tabdb);
@@ -407,7 +419,25 @@ fail:
 }
 
 
+/* Library mode: free the heap/FILEs of the virtual files before the module is unloaded (dlclose does not free them). */
+void metro_link_charts_shutdown(void) {
+    vfile *vs[3] = { &g_vtpa, &g_vtpa2, &g_vcsv };
+    for (int i = 0; i < 3; i++) {
+        free(vs[i]->s);
+        if (vs[i]->f) fclose(vs[i]->f);
+        memset(vs[i], 0, sizeof *vs[i]);
+    }
+    for (size_t i = 0; i < g_nown; i++) free(g_own[i]);
+    g_nown = 0;
+    for (size_t i = 0; i < g_nlink; i++) free(g_link[i].data);
+    free(g_link); g_link = NULL; g_nlink = 0;
+    av_free(g_cx.enc); av_free(g_cx.dec);
+    memset(&g_cx, 0, sizeof g_cx);
+    memset(g_vf, 0, sizeof g_vf);
+}
+
 void metro_link_charts_init(const char *data) {
+    metro_link_charts_shutdown();   /* re-entrant: a second init starts clean */
     const char *env = getenv("EMOTIONALSENSE_METRO_LINK_CHARTS");
     if (env && !strcmp(env, "0")) { psp_log("link charts: off (EMOTIONALSENSE_METRO_LINK_CHARTS=0)\n"); return; }
     char dir[1400], p[1500], disc_tpa[1100], disc_csv[1100], ms_tpa[1100];
@@ -447,26 +477,29 @@ void metro_link_charts_init(const char *data) {
     /* data.tpa: the disc's, and Season 2's when the game would use that one instead */
     if (load_link_charts(dir)) { why = "no charts in linkdata"; goto fail; }
     stats st = { 0 }, st2 = { 0 };
-    static psp_io_vfile vf_tpa, vf_tpa2, vf_csv;
     if (make_tpa(&g_vtpa, disc_tpa, disc_tpa, names, nsong, &st, &why)) goto fail;
-    vf_tpa = (psp_io_vfile){ g_vtpa.size, vread, &g_vtpa };
-    psp_io_add_virtual(DISC_TPA, &vf_tpa);
     if (season2) {
         if (make_tpa(&g_vtpa2, ms_tpa, disc_tpa, names, nsong, &st2, &why)) goto fail;
-        vf_tpa2 = (psp_io_vfile){ g_vtpa2.size, vread, &g_vtpa2 };
-        psp_io_add_virtual(MS_TPA, &vf_tpa2);
     }
     add_mem(&g_vcsv, newcsv, nl);
-    vf_csv = (psp_io_vfile){ g_vcsv.size, vread, &g_vcsv };
-    psp_io_add_virtual(DISC_CSV, &vf_csv);
+    own_add(newcsv); newcsv = NULL;
+    g_vf[0] = (psp_io_vfile){ g_vtpa.size, vread, &g_vtpa };
+    psp_io_add_virtual(DISC_TPA, &g_vf[0]);
+    if (season2) {
+        g_vf[1] = (psp_io_vfile){ g_vtpa2.size, vread, &g_vtpa2 };
+        psp_io_add_virtual(MS_TPA, &g_vf[1]);
+    }
+    g_vf[2] = (psp_io_vfile){ g_vcsv.size, vread, &g_vcsv };
+    psp_io_add_virtual(DISC_CSV, &g_vf[2]);
     psp_log("link charts: %d songs, +%d charts, %d replaced, +%d pictures, %d list rows updated; season 2: %s (%d songs, +%d, %d replaced, %d NM restored in %d songs), %.0f ms\n",
             st.songs, st.added, st.replaced, st.art, rows, season2 ? "yes" : "no", st2.songs, st2.added, st2.replaced, st2.restored, st2.s2_songs,
             (double)(clock() - t0) * 1000.0 / CLOCKS_PER_SEC);
     free(lkb); free(csvb); lk_tpk_free(&lt); lk_tpk_free(&ct);
     return;
 fail:
-    psp_log("link charts: off (%s)\n", why);
     free(lkb); free(csvb); free(merged); free(newcsv);
     lk_tpk_free(&lt); lk_tpk_free(&ct);
+    metro_link_charts_shutdown();
+    psp_log("link charts: off (%s)\n", why);
 }
 #endif

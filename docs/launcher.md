@@ -48,6 +48,8 @@ Apenas opções já suportadas pelo host atual são expostas na CLI e na janela 
 - `speed`, `fever`, `score`: `original` (padrão) ou `respect`; ver [respect-options.md](respect-options.md)
 - `unlock_all`: `on` (padrão, desbloqueia músicas/modos/itens sem sobrescrever recordes) ou `off` (progressão original); ver [respect-options.md](respect-options.md)
 - `key_match`, `green_notes` (só Black Square): `original` (padrão) ou `strict` / `normal` (a abertura analógica `analog_intro` está oculta desde a Rodada 44); ver [bs-play-options.md](bs-play-options.md)
+- `link_charts` (Clazziquai Edition): `on` (padrão) ou `off`; `--link-charts` / `EMOTIONALSENSE_METRO_LINK_CHARTS`; ver [link-charts.md](link-charts.md)
+- `son_of_sun_full` (Black Square): `off` (padrão) ou `on`; `--son-of-sun-full` / `EMOTIONALSENSE_METRO_SON_OF_SUN_FULL`; experimental, ver [son-of-sun-full.md](son-of-sun-full.md)
 - `buttons`: `auto` (padrão, segue o último controle usado), `playstation`, `xbox`, `steamdeck`, `nintendo` ou `keyboard` (símbolos de botão nos menus, Vulkan); ver [buttons.md](buttons.md)
 - `confirm`: `original` (padrão, ○ confirma) ou `cross` (✕ confirma fora das músicas); ver [buttons.md](buttons.md)
 - `high_fps`: `auto` (padrão, liga acima de 62 Hz sem VRR), `off`, `on` ou taxa em Hz (`75`, `90`, `120`, `144`, `240`...); ver [high-fps.md](high-fps.md)

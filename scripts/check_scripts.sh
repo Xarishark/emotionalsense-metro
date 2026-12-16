@@ -160,7 +160,7 @@ if [ "$#" -gt 0 ]; then
     routes="$*"
 else
     routes="boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart"
-    [ -n "$bs_data" ] && routes="$routes link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_cross bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_sos_full_off"
+    [ -n "$bs_data" ] && routes="$routes link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_sos_full_off bs_bga_end"
 fi
 
 # Keep the SD.BIN produced by boot_title so subsequent routes test save reload
@@ -570,7 +570,7 @@ for r in $routes; do
             fi
             abs_data="$ce_abs"; game="$ce_game"
             ;;
-        bs_exit_dialog|bs_options_dialog|bs_audio_offset|bs_supersonic|bs_speed_pause|bs_buttons_xbox|bs_buttons_cross|bs_analog_intro|bs_key_match|bs_green_notes|bs_opening_hit|bs_sos_full|bs_sos_full_free|bs_sos_full_off)
+        bs_exit_dialog|bs_options_dialog|bs_audio_offset|bs_supersonic|bs_speed_pause|bs_buttons_xbox|bs_buttons_footer|bs_buttons_cross|bs_analog_intro|bs_key_match|bs_green_notes|bs_opening_hit|bs_sos_full|bs_sos_full_free|bs_sos_full_off|bs_bga_end)
             [ -n "$bs_data" ] || { echo "error: route $r needs METRO_CHECK_BS_DATA (a prepared bs_kr directory)" >&2; exit 2; }
             ce_abs="$abs_data"; ce_game="$game"; abs_data="$bs_abs"; game="$bs_game"
             sc="$tmp/sc_$r"
@@ -702,6 +702,33 @@ for r in $routes; do
                 [ -n "$sc_line" ] || { echo "FAIL [bs_supersonic]: no Respect result score" >&2; exit 1; }
                 echo "PASS [bs_supersonic]: whole SuperSonic: tribute fade, held end, text, Result; $sc_line"
                 ;;
+            bs_bga_end)
+                # R50: after the background video ends the main loop must stay paced (sceCtrlReadBufferPositive waits for the vblank sample, as on the
+                # firmware): ~1 read per vblank. Before the fix Judge::Update ran ~600x per vblank and the hold ticks exploded the combo. Plays the
+                # SON OF SUN full version (the BGA ends ~108 s into the song, the notes go on to 185 s) with hits generated from the running chart, the
+                # life held at 150 by POKE (test aid, BS-KR MainGame+0x34554/+0x320B4) and looks at the main guest thread's reads per 30 vblanks.
+                export EMOTIONALSENSE_METRO_SON_OF_SUN_FULL=1
+                export EMOTIONALSENSE_METRO_MEMDUMP="80036A8:38000:1550:$tmp/bs_bga.bin"
+                run_route bs_bga_end_dump 1560 "$sc" "" bs_sos_full_free
+                unset EMOTIONALSENSE_METRO_MEMDUMP
+                [ -s "$tmp/bs_bga.bin" ] || { echo "FAIL [bs_bga_end]: no MainGame dump" >&2; exit 1; }
+                svb=$(sed -n 's/^scene: vb=\([0-9]*\) [0-9]* -> 25 (app 0x080036A8)$/\1/p' "$tmp/bs_bga_end_dump.log" | head -n 1)
+                [ -n "$svb" ] || { echo "FAIL [bs_bga_end]: the song did not start" >&2; exit 1; }
+                python3 "$routes_dir/gen_bs_hits.py" "$tmp/bs_bga.bin" "$svb" "$routes_dir/bs_sos_full_free.script" > "$tmp/bs_bga_hits.script"
+                export EMOTIONALSENSE_METRO_TRACE_MPEG=1 EMOTIONALSENSE_METRO_HLE_THREAD=262144 EMOTIONALSENSE_METRO_PEEK='*1403D8+3453C'
+                export EMOTIONALSENSE_METRO_POKE="8037BFC:43160000:1600:*;803575C:43160000:1600:*"
+                run_route bs_bga_end 9300 "$sc" "" "$tmp/bs_bga_hits.script"
+                unset EMOTIONALSENSE_METRO_SON_OF_SUN_FULL EMOTIONALSENSE_METRO_TRACE_MPEG EMOTIONALSENSE_METRO_HLE_THREAD EMOTIONALSENSE_METRO_PEEK EMOTIONALSENSE_METRO_POKE
+                log="$tmp/bs_bga_end.log"
+                last=$(grep '^mpegrate\[' "$log" | grep -v 'avcau=0 ' | tail -n 1 | sed 's/^mpegrate\[\([0-9]*\)\].*/\1/')
+                [ -n "$last" ] && [ "$last" -gt 3000 ] || { echo "FAIL [bs_bga_end]: no background video decoded (last avcau at '$last')" >&2; exit 1; }
+                [ "$last" -lt 8800 ] || { echo "FAIL [bs_bga_end]: the video did not end before vblank 8800 (last $last)" >&2; exit 1; }
+                bad=$(grep '^hlethread: vb=' "$log" | awk -v v="$last" '{split($2,a,"="); if (a[2] >= v + 90 && a[2] <= 9200) { n = 0; for (i = 3; i <= NF; i++) if ($i ~ /^sceCtrlReadBufferPositive@40000=/) { split($i,b,"="); n = b[2] } if (n < 15 || n > 60) print a[2] ":" n } }' | head -n 3)
+                [ -z "$bad" ] || { echo "FAIL [bs_bga_end]: the main thread is not paced after the video end (vblank:reads per 30) $bad" >&2; exit 1; }
+                mx=$(grep '^peek: vb=' "$log" | awk -v v="$last" '{split($2,a,"="); if (a[2] >= v) { c = strtonum("0x" substr($3, index($3, "=") + 1)); if (c > m) m = c } } END { print m + 0 }')
+                [ "$mx" -lt 400 ] || { echo "FAIL [bs_bga_end]: combo $mx after the video end (the hold ticks ran away)" >&2; exit 1; }
+                echo "PASS [bs_bga_end]: video ends at vblank $last, the main thread keeps 15..60 pad reads per 30 vblanks and the combo peaks at $mx (< 400)"
+                ;;
             bs_sos_full|bs_sos_full_free|bs_sos_full_off)
                 # Son of Sun (full version) in the Arcade (R43): 4B FX Stage I, 5 DOWNs reach the original, one more the full version (its own title,
                 # level 13, the original's disc art), CIRCLE plays it. The song byte (0x1A9B89) must read 48 while scene 25 runs. With METRO_SHOT_DIR
@@ -747,6 +774,56 @@ for r in $routes; do
                 else
                     echo "PASS [bs_buttons_xbox]: hook ok (glyph repaint is checked only with METRO_RENDERER=vulkan)"
                 fi
+                ;;
+            bs_buttons_footer)
+                # R51: the Freestyle select footer (scene 12) is its own texture (0x7c7bf6a9c73e5e82); a frame with --buttons steamdeck must differ from the
+                # PlayStation one over the footer (bottom right fifth), and the log must name that texture in a glyph repaint. Vulkan only (the repaint is there).
+                if [ "$renderer" != vulkan ]; then echo "PASS [bs_buttons_footer]: skipped (the glyph repaint is checked only with METRO_RENDERER=vulkan)"; abs_data="$ce_abs"; game="$ce_game"; continue; fi
+                for st in playstation steamdeck; do
+                    export EMOTIONALSENSE_METRO_SHOT=860 EMOTIONALSENSE_METRO_SHOT_DIR="$tmp/footer_$st"; mkdir -p "$tmp/footer_$st"
+                    opt_args="--buttons $st"; run_route bs_buttons_footer_$st 870 "$sc" "" bs_buttons_footer; opt_args=""
+                done
+                unset EMOTIONALSENSE_METRO_SHOT EMOTIONALSENSE_METRO_SHOT_DIR
+                grep -q "glyph repaint: n=.* key=7c7bf6a9c73e5e82" "$tmp/bs_buttons_footer_steamdeck.log" || { echo "FAIL [bs_buttons_footer]: the footer texture was not repainted" >&2; grep "glyph repaint" "$tmp/bs_buttons_footer_steamdeck.log" >&2; exit 1; }
+                python3 -I - "$tmp/footer_playstation/frame_860.ppm" "$tmp/footer_steamdeck/frame_860.ppm" <<'PY' || { echo "FAIL [bs_buttons_footer]: the footer looks the same with steamdeck and playstation" >&2; exit 1; }
+import sys
+def rd(f):
+    d = open(f, 'rb').read(); i = 0; t = []
+    for _ in range(4):
+        while d[i:i+1].isspace(): i += 1
+        j = i
+        while not d[j:j+1].isspace(): j += 1
+        t.append(d[i:j]); i = j
+    return int(t[1]), int(t[2]), d[i+1:]
+w, h, a = rd(sys.argv[1]); w2, h2, b = rd(sys.argv[2])
+assert (w, h) == (w2, h2)
+y0, x0 = h * 7 // 8, w // 2
+n = sum(1 for y in range(y0, h) for x in range(x0, w) if sum(abs(a[(y*w+x)*3+c] - b[(y*w+x)*3+c]) for c in range(3)) > 60)
+print("footer pixels that changed:", n)
+sys.exit(0 if n > (w // 2) * (h // 8) // 40 else 1)
+PY
+                # R51: the View pill must not carry a flat streak (a row of equal grey across it: the row blend picked up the bright rim); 1x frame, pill at x 241..270, y 256..266
+                python3 -I - "$tmp/footer_steamdeck/frame_860.ppm" <<'PY' || { echo "FAIL [bs_buttons_footer]: a flat streak crosses the View pill" >&2; exit 1; }
+import sys
+d = open(sys.argv[1], 'rb').read(); i = 0; t = []
+for _ in range(4):
+    while d[i:i+1].isspace(): i += 1
+    j = i
+    while not d[j:j+1].isspace(): j += 1
+    t.append(d[i:j]); i = j
+w, p = int(t[1]), d[i+1:]
+bad = 0
+for y in range(256, 267):
+    l = [sum(p[(y*w+x)*3:(y*w+x)*3+3]) // 3 for x in range(241, 271)]
+    run = best = 1
+    for a, b in zip(l, l[1:]):
+        run = run + 1 if abs(a - b) <= 2 and 45 <= a <= 100 else 1
+        best = max(best, run)
+    bad += best >= 8
+print("flat streak rows over the pill:", bad)
+sys.exit(1 if bad else 0)
+PY
+                echo "PASS [bs_buttons_footer]: the Freestyle select footer is repainted (steamdeck differs from playstation)"
                 ;;
             bs_buttons_cross)
                 # --confirm cross: the swap is on in the menus (the route confirms with CROSS and still reaches the song), off while the song plays, on in the pause
@@ -842,7 +919,7 @@ for r in $routes; do
             esac
             ;;
         *)
-            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_cross link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_sos_full_off)" >&2
+            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_sos_full_off bs_bga_end)" >&2
             exit 2
             ;;
     esac

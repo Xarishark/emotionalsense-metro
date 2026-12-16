@@ -33,6 +33,7 @@ Mapeados via `EMOTIONALSENSE_TEX_DUMP` (título, seleção de modo/música, paus
 ## Black Square (BS-KR, Rodada 34)
 Mesmo mecanismo (`game/buttons.c`), regras próprias em `game/editions/bs_kr_glyphs.inc` (`METRO_GLYPH_RULES_INC`, flag `METRO_HAS_BUTTONS`): 13 regras em 6 texturas, só números. As chaves vieram de `EMOTIONALSENSE_TEX_DUMP` e `EMOTIONALSENSE_DRAW_TRACE` nas telas do próprio disco (rotas `scripts/dump/bs_kr/`), e os retângulos de uma análise de componentes conexos do alfa dos PNGs do dump (fora do repositório). O rodapé do BS é em coreano ("□ 장비 ✕ 취소 ○ 결정"); o texto não é tocado, só os ícones.
 - `0x8e107574e5134fa2` (`128×64`): rodapé da seleção de música, □ ✕ ○ em `1,1` / `21,1` / `41,1` (18×18); a mesma disposição da `0x951d...` do CE, mas **sem** pílula SELECT.
+- `0x7c7bf6a9c73e5e82` (`128×64`, R51): rodapé da seleção do Freestyle/Arcade (cena 12), com o texto em inglês: □ ✕ ○ em `1,1` / `21,1` / `41,1` (18×18) e a pílula SELECT (palavra em `4,25`, 27×8). Antes não tinha regra: só o rodapé da seleção do Club (`0x8e10...`) era repintado, e no Steam Deck/Xbox o rodapé do Freestyle ficava com os símbolos PlayStation. Rota `bs_buttons_footer`.
 - `0xdd87d43233da706c` (`64×64`): rodapé do mapa do Club Tour, □ em `25,45`, ✕ em `45,24`, ○ em `45,44`.
 - `0x24e83d0fff4c2e67` (`64×32`): △ do EFFECTOR em `1,15` (12×12; o do CE é 15×15).
 - `0x6a471c3d7d146922` (`128×64`): ✕ e ○ de popups em `1,45` / `21,45`. Só aparece desenhada fora da tela nas rotas (o repaint dispara na carga); não vista na tela.

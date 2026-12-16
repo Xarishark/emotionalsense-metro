@@ -7,5 +7,8 @@
  * does not check out (one log line says why). */
 void metro_sos_full_init(void);
 
+/* Library mode: free the virtual data.tpa buffers/files before the module is unloaded. Safe to call repeatedly. */
+void metro_sos_full_shutdown(void);
+
 /* Every vblank: Freestyle list (see sosfull.c). */
 void metro_sos_full_tick(void);

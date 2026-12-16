@@ -1,6 +1,8 @@
 /* overlay.c -- see overlay.h. Clients draw in the order they were added (the later one is on top). */
 #include "overlay.h"
 
+#include <string.h>
+
 #include <psprecomp/window.h>
 
 typedef int (*draw_fn)(uint32_t *, int, int);
@@ -34,4 +36,11 @@ int metro_overlay_add(draw_fn draw, gen_fn gen) {
     psp_window_set_overlay(dispatch);
     psp_window_set_overlay_gen(dispatch_gen);
     return 0;
+}
+
+/* A second run in the same library: forget the clients registered by the previous run. */
+void metro_overlay_reset(void) {
+    memset(g_draw, 0, sizeof g_draw);
+    memset(g_gen, 0, sizeof g_gen);
+    g_n = 0;
 }

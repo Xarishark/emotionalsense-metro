@@ -94,6 +94,7 @@ static int g_launcher_row;          /* "Restart the game" and "Open the launcher
 static int g_val[NOPT];             /* current value index; -1 until the first open */
 static int g_run[NOPT];             /* the values this run of the game started with */
 static int g_val_init;
+static int title_reads, prev_cancel, prev_dir, prev_confirm, prev_select, prev_lr, hold_mask, prev_sw;
 static const char *g_seed[NOPT];
 static char g_root[1100];
 static int g_exit_code;
@@ -186,7 +187,6 @@ static float fade_alpha(void) {
 
 /* Called by psprecomp for every read of the pad; returns what the game sees. */
 static uint32_t dialog_filter(uint32_t btns) {
-    static int title_reads, prev_cancel, prev_dir, prev_confirm, prev_select, prev_lr, hold_mask;
     const int esc = psp_window_take_escape() > 0;
     const uint32_t cancel = btns & PAD_CANCEL;
     const int dir = (int)(btns & (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT)), nd = dir & ~prev_dir;
@@ -257,7 +257,6 @@ static uint32_t dialog_filter(uint32_t btns) {
         title_reads = title ? title_reads + 1 : 0;
         prev_confirm = (btns & PAD_CONFIRM) != 0;
         if (metro_switch_enabled && title && title_reads >= ARM_FRAMES) {   /* R on the title: the other game, both ways (the shell loads it) */
-            static int prev_sw;
             const int r = (btns & PAD_RT) != 0;
             if (r && !prev_sw && !g_fade_out_vb) {
                 g_fade_target = !strncmp(METRO_EDITION_KEY, "ce", 2) ? METRO_SWITCH_BS : METRO_SWITCH_CE;
@@ -611,6 +610,15 @@ static uint64_t dialog_gen_base(void) {
 }
 
 void metro_dialog_init(const char *root) {
+    /* A second run in the same library (SHELL_NO_DLCLOSE, Android reuse) must start with a clean dialog. */
+    g_skip_done = 0; g_switch_req = 0;
+    g_fade_out_vb = g_fade_in_vb = 0; g_fade_target = 0;
+    atomic_store(&g_open, 0); atomic_store(&g_sel, 1); atomic_store(&g_opt_open, 0); atomic_store(&g_on_title, 0);
+    g_restart = 0; g_enabled = 1; g_tab = g_row = g_top = 0; g_nvis = 0; memset(g_vis, 0, sizeof g_vis);
+    g_launcher_row = 0;
+    memset(g_val, 0, sizeof g_val); memset(g_run, 0, sizeof g_run); memset(g_seed, 0, sizeof g_seed);
+    g_val_init = 0; g_exit_code = 0;
+    title_reads = 0; prev_cancel = 0; prev_dir = 0; prev_confirm = 0; prev_select = 0; prev_lr = 0; hold_mask = 0; prev_sw = 0;
     snprintf(g_root, sizeof g_root, "%s", root ? root : "");
     const char *e = getenv("EMOTIONALSENSE_METRO_EXIT_DIALOG");
     if (e && !strcmp(e, "0")) g_enabled = 0;

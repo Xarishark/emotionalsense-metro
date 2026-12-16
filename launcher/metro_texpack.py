@@ -211,7 +211,12 @@ class Ncnn:
                 p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, **_low_priority())
                 if self.on_spawn:
                     self.on_spawn(p)
-                err = p.communicate()[1]
+                try:
+                    err = p.communicate(timeout=900)[1]
+                except subprocess.TimeoutExpired:
+                    p.kill()
+                    p.communicate()
+                    raise TexPackError(f"{self.exe.name} timed out on {size}")
                 for n in names:
                     f = dst / f"{n}.png"
                     if p.returncode != 0 or not f.is_file():
@@ -388,7 +393,10 @@ def compress_pack(edata: Path, game_exe: Path, log: Callable[[str], None] = lamb
         return 0
     env = metro_env.child_env()
     env["LD_LIBRARY_PATH"] = os.pathsep.join(x for x in (str(game_exe.parent), env.get("LD_LIBRARY_PATH", "")) if x)
-    r = subprocess.run(metro_env.game_cmd(game_exe, ["--compress-textures", str(d)]), env=env, capture_output=True, text=True)
+    try:
+        r = subprocess.run(metro_env.game_cmd(game_exe, ["--compress-textures", str(d)]), env=env, capture_output=True, text=True, timeout=900)
+    except subprocess.TimeoutExpired:
+        raise TexPackError("compress: --compress-textures timed out")
     m = re.search(r"compressed (\d+), failed (\d+)", r.stdout or "")
     if r.returncode != 0 or not m:
         raise TexPackError("compress: " + ((r.stderr or r.stdout or "").strip()[-200:] or f"exit {r.returncode}"))
@@ -424,7 +432,15 @@ def read_routes(edition: str = metro_edition.DEFAULT) -> List[Tuple[str, int, st
 def _link_dir(src: Path, dst: Path) -> None:
     """A link to a folder: a symlink, or a junction on Windows (no privilege needed)."""
     if sys.platform.startswith("win"):
-        r = subprocess.run(["cmd", "/c", "mklink", "/J", str(dst), str(src)], capture_output=True, text=True)
+        try:
+            os.symlink(src, dst, target_is_directory=True)
+            return
+        except OSError:
+            pass   # fall back to a junction (no privilege needed)
+        try:
+            r = subprocess.run(f'cmd /d /c mklink /J "{dst}" "{src}"', capture_output=True, text=True, timeout=30)
+        except subprocess.TimeoutExpired:
+            raise TexPackError("mklink /J timed out")
         if r.returncode:
             raise TexPackError("mklink /J: " + (r.stderr or r.stdout).strip())
     else:
@@ -457,7 +473,7 @@ def scratch_data(edata: Path, scratch: Path, ms: Optional[Path] = None, season2:
 
 
 def _run_game(game_exe: Path, scratch: Path, env_extra: dict, frames: int, timeout: int,
-              cancelled: Callable[[], bool], log_to: Optional[Path] = None) -> int:
+              cancelled: Callable[[], bool], log_to: Optional[Path] = None) -> Optional[int]:
     """`log_to`: the game's log goes there (how a route is proved to reach its scenes: [TIME CHECK:...] lines)."""
     env = metro_env.game_env()
     env.update({"SDL_AUDIODRIVER": "dummy", "SDL_VIDEODRIVER": "dummy", "EMOTIONALSENSE_METRO_CRASH": "0"})
@@ -470,22 +486,29 @@ def _run_game(game_exe: Path, scratch: Path, env_extra: dict, frames: int, timeo
     err = open(log_to, "wb") if log_to is not None else subprocess.DEVNULL
     t0 = time.time()
     p = subprocess.Popen(cmd, env=env, stdout=subprocess.DEVNULL, stderr=err)
+    timed_out = False
     try:
         while p.poll() is None:
             if cancelled():
                 p.terminate()
-                p.wait(10)
+                try:
+                    p.wait(10)
+                except subprocess.TimeoutExpired:
+                    p.kill(); p.wait()
                 raise Cancelled("cancelled")
             if time.time() - t0 > timeout:
                 p.kill()
+                p.wait()
+                timed_out = True
                 break
             time.sleep(0.5)
     finally:
         if p.poll() is None:
             p.kill()
+            p.wait()
         if log_to is not None:
             err.close()
-    return p.returncode
+    return None if timed_out else p.returncode
 
 
 def dump_workers() -> int:
@@ -526,6 +549,8 @@ def dump_textures(edata: Path, game_exe: Path, out: Path,
                                                "EMOTIONALSENSE_METRO_AUTOPLAY": "1" if "ap" in flag else "0",
                                                "EMOTIONALSENSE_METRO_SCRIPT": "@" + str(routes_dir(edition) / (name + ".script"))},
                            frames, timeout, cancelled, scene_log)
+            if rc is None:
+                raise TexPackError(f"route {name}: timeout ({timeout} s)")
             if name == PROFILE_ROUTE:
                 if not has_save(scratch / "ms"):
                     raise TexPackError("the game did not register a profile (is there a Vulkan device?)")
