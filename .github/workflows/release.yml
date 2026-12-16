@@ -1,0 +1,385 @@
+name: release
+
+# What a release carries: the launcher for two PC targets (Linux x86-64 as an
+# AppImage and a tar.gz; Windows x86-64 as a zip), the build kit inside them, and
+# the source. Everything derived from the game is made on the player's machine
+# from their own disc and is never built or published here: no game data, no
+# generated C, no game binary. scripts/release_guard.py lists every artefact and
+# fails the run if it finds any.
+#
+# Pushing a tag v* creates a DRAFT release; reviewing and publishing it is the
+# maintainer's action. Nothing here pushes a tag.
+#
+# Dry run: "Run workflow" (workflow_dispatch) on any branch builds and guards
+# every package exactly as a release does, with no tag, no version check and no
+# release: run it before tagging.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  # the tag on a release; a fixed name on a dry run (the branch name may hold a "/")
+  REL_TAG: ${{ github.event_name == 'push' && github.ref_name || 'v0.0.0-dryrun' }}
+  ZIG_VERSION: "0.17.1"
+  ZIG_SHA256: 3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a
+  LLVM_MINGW: "20261104"
+  LLVM_MINGW_WIN_SHA256: 552191b5754c49a5a20723276a6fc56541ea1922c4c50b7b669022333fc1b40f
+  # The ubuntu-22.04 x86_64 build of the same release: the CI job `mingw`
+  # (scripts/check_win_syntax.py) checks the sources with it.
+  LLVM_MINGW_UBUNTU_SHA256: 919380403de87dca3c581c2053230cd298af5e891286628ba0613b7fed370926
+  FFMPEG_TAG: autobuild-2026-11-30-12-45
+  FFMPEG_BUILD: n8.1.3-1018-g945159fc5b
+  FFMPEG_LINUX_SHA256: 179ac9ed630bb93420b17fd21a4c790cf32e10e6a171ea40decff096d103f727
+  FFMPEG_WIN_SHA256: ee25bbe9f737686b2184ff119cada3f3db3371e73d9a5839c63feaee84537d4e
+  SDL2_MINGW: "2.30.9"
+  SDL2_MINGW_SHA256: b188d165dc4a0372042bff3d0c18e9bb90772581e92a7b8b47b521b47714f75c
+  # GPL-3.0: built and shipped as a separate program, with its source attached.
+  PSPDECRYPT_REV: c156627db7634d395c380c0a9589130f603307fc
+  # BSD-3-Clause: the CHD reader (libchdr, as used by PPSSPP and RetroArch), built
+  # as a shared library per target and loaded by the launcher. A git revision is
+  # content-addressed (SHA-1), so the checkout below is the pin; its bundled
+  # lzma/miniz/zstd/dr_flac are the vendored copies.
+  LIBCHDR_REV: 47d794151b2b64f6aba60304e6480f4f5a2bc24b
+
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Check the tag against CMakeLists.txt and CHANGELOG.md
+        if: github.event_name == 'push'
+        run: |
+          set -eu
+          version=$(sed -n 's/^project(emotionalsense_metro VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          tag=${GITHUB_REF_NAME#v}
+          # a release candidate (v0.2.1-rc1) is built from the tree of the release
+          # it precedes: same project VERSION and CHANGELOG section
+          case $tag in
+            *-rc[0-9]*) tag=${tag%-rc*} ;;
+            *-*) echo "tag $GITHUB_REF_NAME: only vX.Y.Z and vX.Y.Z-rcN are releases" >&2; exit 1 ;;
+          esac
+          if [ "$version" != "$tag" ]; then
+            echo "tag $GITHUB_REF_NAME does not match project VERSION $version" >&2
+            exit 1
+          fi
+          if ! grep -q "^## \[$version\]" CHANGELOG.md; then
+            echo "CHANGELOG.md has no section for $version" >&2
+            exit 1
+          fi
+
+      - name: Source tarball, with the submodule inside
+        run: |
+          set -eu
+          version=${REL_TAG#v}
+          dir=emotionalsense-metro-$version
+          mkdir -p "$dir" out
+          git archive HEAD | tar -x -C "$dir"
+          git -C psprecomp archive HEAD | tar -x -C "$dir/psprecomp"
+          tar -czf "out/$dir-source.tar.gz" "$dir"
+
+      - name: Source of pspdecrypt (GPL-3.0), the pinned revision
+        run: |
+          set -eu
+          mkdir -p out
+          curl -fsSL -o "out/pspdecrypt-source-${PSPDECRYPT_REV%${PSPDECRYPT_REV#???????}}.tar.gz" \
+            "https://github.com/John-K/pspdecrypt/archive/${PSPDECRYPT_REV}.tar.gz"
+
+      - name: Release notes from CHANGELOG.md
+        if: github.event_name == 'push'
+        run: |
+          python3 - "$GITHUB_REF_NAME" <<'PY' > out/notes.md
+          import re, sys
+          tag = sys.argv[1].lstrip("v")
+          version = re.sub(r"-rc\d+$", "", tag)
+          text = open("CHANGELOG.md", encoding="utf-8").read()
+          m = re.search(rf"^## \[{re.escape(version)}\][^\n]*\n(.*?)(?=^## \[|\Z)",
+                        text, re.M | re.S)
+          if not m:
+              sys.exit(f"no changelog section for {version}")
+          if version != tag:
+              print(f"**Release candidate for {version}, for testing.** It is not the latest release: "
+                    "the AppImages and the launcher keep following the last final release.\n")
+          body = m.group(1).strip()
+          # the release page shows only the lines for players above the first "###"; the technical list stays in CHANGELOG.md
+          intro = re.split(r"^### ", body, maxsplit=1, flags=re.M)[0].strip()
+          repo = "https://github.com/burnermanx/emotionalsense-metro"
+          if intro:
+              print("## What's new\n\n" + intro + "\n\nAs always, nothing from the game is included: you build it from your own disc.\n\n"
+                    f"**Which file do I download?** See the table in the [README]({repo}#download).\n"
+                    f"**The full technical list** of changes is in [CHANGELOG.md]({repo}/blob/v{tag}/CHANGELOG.md).")
+          else:
+              print(body)
+          PY
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: source
+          path: out/
+
+  linux:
+    name: linux (linux-x86_64)
+    runs-on: ubuntu-22.04      # glibc 2.35: the shipped libraries run on anything newer
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ninja-build cmake g++ make libsdl2-dev libvulkan-dev xz-utils libfuse2 file \
+            squashfs-tools libssl-dev zlib1g-dev python3-tk
+          python -m pip install pyinstaller pillow numpy fonttools brotli
+
+      - name: Manifest agrees with CMake
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+          cmake --build build --target allegrexrecomp
+          python scripts/make_manifest.py --check build
+
+      - name: Launcher assets and unit tests
+        run: |
+          python launcher/assets/build_assets.py
+          python -m unittest discover -s launcher/tests
+
+      - name: pspdecrypt (GPL-3.0, separate program, pinned revision)
+        run: |
+          set -eu
+          git clone https://github.com/John-K/pspdecrypt.git tools-src/pspdecrypt
+          git -C tools-src/pspdecrypt checkout -q "$PSPDECRYPT_REV"
+          # libcrypto and libz are linked statically so the program runs on any distro
+          sed -i 's/-lz -lcrypto/-Wl,-Bstatic -lz -lcrypto -Wl,-Bdynamic -ldl -lpthread/' tools-src/pspdecrypt/Makefile
+          make -C tools-src/pspdecrypt -j"$(nproc)" CC=gcc CXX=g++
+          ldd tools-src/pspdecrypt/pspdecrypt
+
+      - name: libchdr (BSD-3, shared library for CHD images, pinned revision)
+        run: |
+          set -eu
+          git clone https://github.com/rtissera/libchdr.git tools-src/libchdr
+          git -C tools-src/libchdr checkout -q "$LIBCHDR_REV"
+          test "$(git -C tools-src/libchdr rev-parse HEAD)" = "$LIBCHDR_REV"
+          cmake -S tools-src/libchdr -B tools-src/libchdr/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=ON -DCHDR_WANT_TESTS=OFF
+          cmake --build tools-src/libchdr/build --target chdr
+          ldd tools-src/libchdr/build/libchdr.so
+
+      - name: Toolchains and libraries (pinned, checksummed)
+        run: |
+          set -eu
+          mkdir -p dl
+          cd dl
+          get() { curl -fsSL --retry 3 --connect-timeout 20 --max-time 600 -o "$1" "$2"; echo "$3  $1" | sha256sum -c -; }
+          # zig: ziglang.org can stall for many minutes (it asks automated downloads to use
+          # the community mirrors, https://ziglang.org/download/community-mirrors.txt).
+          # Each source has a time limit; the pinned SHA-256 decides.
+          zig_file="zig-x86_64-linux-${ZIG_VERSION}.tar.xz"
+          ok=""
+          for base in https://pkg.hexops.org/zig https://pkg.earth/zig https://zig.linus.dev/zig \
+                      "https://ziglang.org/download/${ZIG_VERSION}"; do
+            echo "zig from $base"
+            if curl -fsSL --connect-timeout 20 --max-time 300 -o zig.tar.xz "$base/$zig_file" \
+               && echo "$ZIG_SHA256  zig.tar.xz" | sha256sum -c -; then
+              ok=1; break
+            fi
+            rm -f zig.tar.xz
+          done
+          [ -n "$ok" ] || { echo "::error::zig $ZIG_VERSION from no source matched its SHA-256"; exit 1; }
+          get ffmpeg-linux.tar.xz "https://github.com/BtbN/FFmpeg-Builds/releases/download/${FFMPEG_TAG}/ffmpeg-${FFMPEG_BUILD}-linux64-lgpl-shared-8.1.tar.xz" "$FFMPEG_LINUX_SHA256"
+          curl -fsSL -o appimagetool "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
+          chmod +x appimagetool
+          tar xf zig.tar.xz; tar xf ffmpeg-linux.tar.xz
+
+      - name: Kit (the kit builds its own allegrexrecomp)
+        run: |
+          set -eu
+          mkdir -p sdlp/include sdlp/lib
+          ln -s /usr/include/SDL2 sdlp/include/SDL2
+          cp -P /usr/lib/x86_64-linux-gnu/libSDL2-2.0.so* sdlp/lib/
+          # Debian/Ubuntu keep _real_SDL_config.h in the multiarch include dir
+          ls /usr/include/x86_64-linux-gnu/SDL2/_real_SDL_config.h
+          python scripts/make_kit.py --target linux-x86_64 --out kit \
+            --compiler "dl/zig-x86_64-linux-${ZIG_VERSION}" --sdl2 sdlp \
+            --sdl2-arch-include /usr/include/x86_64-linux-gnu/SDL2 \
+            --ffmpeg "dl/ffmpeg-${FFMPEG_BUILD}-linux64-lgpl-shared-8.1" \
+            --pspdecrypt tools-src/pspdecrypt/pspdecrypt \
+            --libchdr tools-src/libchdr/build/libchdr.so
+
+      - name: Selftest of the kit (compiles the runtime, runs a test)
+        run: python launcher/metro_launcher.py --selftest --kit kit
+
+      - name: Launcher (PyInstaller, AppImage, tar.gz)
+        run: |
+          python scripts/build_launcher.py --kit kit --out dist --target linux-x86_64 \
+            --appimage --archive --appimagetool "$PWD/dl/appimagetool"
+          dist/EmotionalSense-Metro/EmotionalSense-Metro --selftest --kit dist/EmotionalSense-Metro/kit
+
+      - name: Guard
+        run: |
+          version=$(sed -n 's/^project(emotionalsense_metro VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          python scripts/release_guard.py dist/EmotionalSense-Metro \
+            "dist/EmotionalSense-Metro-$version-linux-x86_64.AppImage" \
+            "dist/EmotionalSense-Metro-$version-linux-x86_64.tar.gz"
+          mkdir -p out
+          cp "dist/EmotionalSense-Metro-$version-linux-x86_64.AppImage" \
+             "dist/EmotionalSense-Metro-$version-linux-x86_64.AppImage.zsync" \
+             "dist/EmotionalSense-Metro-$version-linux-x86_64.tar.gz" out/
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-x86_64
+          path: out/EmotionalSense-Metro-*
+
+  windows:
+    name: windows (windows-x86_64)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: python -m pip install pyinstaller pillow numpy fonttools brotli ninja
+
+      - name: pspdecrypt.exe (GPL-3.0, separate program, pinned revision)
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: >-
+            git make mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-openssl
+            mingw-w64-ucrt-x86_64-zlib
+      - name: Build pspdecrypt.exe
+        shell: msys2 {0}
+        run: |
+          set -eu
+          git -c core.autocrlf=false clone https://github.com/John-K/pspdecrypt.git tools-src/pspdecrypt
+          git -C tools-src/pspdecrypt checkout -q "$PSPDECRYPT_REV"
+          sed -i 's/-lz -lcrypto/-static -lz -lcrypto -lws2_32 -lcrypt32/' tools-src/pspdecrypt/Makefile
+          make -C tools-src/pspdecrypt -j4 CC=gcc CXX=g++
+
+      - name: Toolchain and libraries (pinned, checksummed)
+        run: |
+          set -eu
+          mkdir -p dl
+          cd dl
+          get() { curl -fsSL --retry 3 --connect-timeout 20 --max-time 600 -o "$1" "$2"; echo "$3  $1" | sha256sum -c -; }
+          get llvm-mingw.zip "https://github.com/mstorsjo/llvm-mingw/releases/download/${LLVM_MINGW}/llvm-mingw-${LLVM_MINGW}-ucrt-x86_64.zip" "$LLVM_MINGW_WIN_SHA256"
+          get ffmpeg-win.zip "https://github.com/BtbN/FFmpeg-Builds/releases/download/${FFMPEG_TAG}/ffmpeg-${FFMPEG_BUILD}-win64-lgpl-shared-8.1.zip" "$FFMPEG_WIN_SHA256"
+          7z x -y llvm-mingw.zip > /dev/null; 7z x -y ffmpeg-win.zip > /dev/null
+          get sdl2-mingw.tar.gz "https://github.com/libsdl-org/SDL/releases/download/release-${SDL2_MINGW}/SDL2-devel-${SDL2_MINGW}-mingw.tar.gz" "$SDL2_MINGW_SHA256"
+          tar xf sdl2-mingw.tar.gz
+
+      - name: libchdr.dll (BSD-3, shared library for CHD images, pinned revision)
+        run: |
+          set -eu
+          MINGW="$PWD/dl/llvm-mingw-${LLVM_MINGW}-ucrt-x86_64"
+          git clone https://github.com/rtissera/libchdr.git tools-src/libchdr
+          git -C tools-src/libchdr checkout -q "$LIBCHDR_REV"
+          test "$(git -C tools-src/libchdr rev-parse HEAD)" = "$LIBCHDR_REV"
+          cmake -S tools-src/libchdr -B tools-src/libchdr/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_SYSTEM_PROCESSOR=AMD64 \
+            -DCMAKE_C_COMPILER="$MINGW/bin/x86_64-w64-mingw32-clang.exe" \
+            -DCMAKE_RC_COMPILER="$MINGW/bin/x86_64-w64-mingw32-windres.exe" \
+            -DBUILD_SHARED_LIBS=ON -DCHDR_WANT_TESTS=OFF
+          cmake --build tools-src/libchdr/build --target chdr
+          dll=$(find tools-src/libchdr/build -maxdepth 1 -name '*chdr*.dll' | head -n 1)
+          test -n "$dll"
+          echo "LIBCHDR_DLL=$dll" >> "$GITHUB_ENV"
+
+      - name: Windows kit (the kit builds its own allegrexrecomp.exe)
+        run: |
+          set -eu
+          MINGW="$PWD/dl/llvm-mingw-${LLVM_MINGW}-ucrt-x86_64"
+          SDL="dl/SDL2-${SDL2_MINGW}/x86_64-w64-mingw32"
+          # the Vulkan loader is a system DLL: only an import library is needed
+          { echo "LIBRARY vulkan-1.dll"; echo "EXPORTS"
+            grep -ho "VKAPI_CALL vk[A-Za-z0-9_]*" psprecomp/src/vk_mini.h psprecomp/src/vk_wsi.h | sed 's/VKAPI_CALL //' | sort -u
+          } > vulkan-1.def
+          "$MINGW/bin/llvm-dlltool.exe" -m i386:x86-64 -d vulkan-1.def -l libvulkan-1.a
+          python scripts/make_kit.py --target windows-x86_64 --out kit \
+            --compiler "$MINGW" --sdl2 "$SDL" \
+            --ffmpeg "dl/ffmpeg-${FFMPEG_BUILD}-win64-lgpl-shared-8.1" --vulkan-lib libvulkan-1.a \
+            --pspdecrypt tools-src/pspdecrypt/pspdecrypt.exe --libchdr "$LIBCHDR_DLL"
+
+      - name: Selftest of the kit on a real Windows (compiles the runtime, runs a test)
+        run: python launcher/metro_launcher.py --selftest --kit kit
+
+      - name: Launcher (PyInstaller onedir)
+        run: python scripts/build_launcher.py --kit kit --out dist --target windows-x86_64 --archive
+
+      - name: Selftest of the packaged launcher
+        run: dist/EmotionalSense-Metro/EmotionalSense-Metro.exe --selftest --kit dist/EmotionalSense-Metro/kit
+
+      - name: Guard
+        run: |
+          version=$(sed -n 's/^project(emotionalsense_metro VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          python scripts/release_guard.py dist/EmotionalSense-Metro
+          mkdir -p out
+          cp "dist/EmotionalSense-Metro-$version-windows-x86_64.zip" out/
+          python scripts/release_guard.py "out/EmotionalSense-Metro-$version-windows-x86_64.zip"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-x86_64
+          path: out/EmotionalSense-Metro-*
+
+  publish:
+    needs: [source, linux, windows]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: parts
+      - name: Install squashfs-tools (release_guard lists AppImages without running them)
+        run: sudo apt-get update && sudo apt-get install -y squashfs-tools
+      - name: Collect, guard, checksum
+        run: |
+          set -eu
+          mkdir -p release
+          cp parts/source/*.tar.gz release/
+          cp parts/linux-x86_64/EmotionalSense-Metro-* release/
+          cp parts/windows-x86_64/EmotionalSense-Metro-* release/
+          # the four PC packages, the one .zsync of the AppImage, and nothing else of this shape
+          test "$(ls release/EmotionalSense-Metro-* | wc -l)" = 4
+          test "$(ls release/*.AppImage.zsync | wc -l)" = 1
+          test "$(ls release/*.zip | wc -l)" = 1
+          # the source tarball is named ...-source.tar.gz (never "-src": RecompLauncher must not take it for a game package)
+          test "$(ls release/emotionalsense-metro-*-source.tar.gz | wc -l)" = 1
+          test "$(ls release/*-src.tar.gz 2>/dev/null | wc -l)" = 0
+          # pspdecrypt's corresponding source (GPL-3.0)
+          test "$(ls release/pspdecrypt-source-*.tar.gz | wc -l)" = 1
+          python3 scripts/release_guard.py release/*
+          (cd release && sha256sum * > SHA256SUMS && sha256sum -c SHA256SUMS)
+          cat release/SHA256SUMS
+      - name: Draft release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          pre=""
+          case $version in
+            *-rc*) pre="--prerelease" ;;       # v0.2.1-rc1, never "latest"
+          esac
+          gh release create "$GITHUB_REF_NAME" \
+            --draft $pre \
+            --title "$GITHUB_REF_NAME" \
+            --notes-file parts/source/notes.md \
+            release/*

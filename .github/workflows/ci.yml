@@ -1,0 +1,65 @@
+name: ci
+
+# The toolkit and the launcher only. The game itself is never built here: that
+# needs the ISO, which does not belong in a repository or in CI. The launcher's
+# own checks (translations, release guard, kit manifest) run on every push.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ninja-build libsdl2-dev libvulkan-dev python3-pil python3-pil.imagetk \
+            python3-tk python3-fonttools
+      - name: Configure
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+      - name: Build
+        run: ninja -C build
+      - name: Test
+        run: cd build && ctest --output-on-failure
+      - name: Kit manifest agrees with CMake
+        run: python3 scripts/make_manifest.py --check build
+      - name: Launcher assets (theme images; the screen tests draw with them)
+        run: python3 launcher/assets/build_assets.py
+      - name: Launcher tests (translation keys, language detection, release guard, manifest)
+        run: python3 -m unittest discover -s launcher/tests
+
+  mingw:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ninja-build cmake gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64 \
+            curl unzip zip
+          ./scripts/install-deps-mingw.sh
+      - name: Configure
+        run: |
+          cmake -B build-win -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-w64.cmake
+      - name: Build
+        run: ninja -C build-win
+      # gcc-mingw's headers declare usleep and strcasestr; llvm-mingw's (the
+      # Windows kit's compiler) do not. Same compiler as release.yml (pinned
+      # there, sha256 checked), -fsyntax-only over everything the kit builds.
+      - name: llvm-mingw cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/metro-llvm-mingw
+          key: llvm-mingw-${{ hashFiles('.github/workflows/release.yml') }}
+      - name: Sources compile with llvm-mingw (the Windows kit's compiler)
+        run: python3 scripts/check_win_syntax.py
