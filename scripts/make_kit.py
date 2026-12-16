@@ -21,6 +21,7 @@ Compilers: Linux = zig 0.17.1 (`zig cc`, ELF), Windows = llvm-mingw UCRT (clang
 
 import argparse
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -91,6 +92,37 @@ def check_lgpl(ffmpeg: Path):
 
 def write_embedded(src: bytes) -> str:
     return "".join(f"0x{src[i]:02x}," for i in range(len(src)))
+
+
+def check_ffmpeg_deps(deps: Path, compiler: Path, win: bool):
+    """The FFmpeg libraries have to find each other inside the kit. A transitive
+    NEEDED entry that is not copied only shows up when the player's game library
+    is loaded; fail at kit build time instead (libswresample was such a case)."""
+    lib = deps / "lib"
+    if not win:
+        readelf = shutil.which("readelf")
+        if not readelf:
+            sys.exit("make_kit: readelf not found; install binutils")
+        for p in sorted(lib.iterdir()):
+            if p.is_symlink() or not p.is_file() or not re.match(r"lib(avcodec|avutil|swresample)\.so\.", p.name):
+                continue
+            out = subprocess.run([readelf, "-d", str(p)], capture_output=True, text=True).stdout
+            for need in re.findall(r"\(NEEDED\).*?\[(.+?)\]", out):
+                if need.startswith(("libav", "libsw")) and not (lib / need).exists():
+                    sys.exit(f"make_kit: {p.name} needs {need}, which is not in the kit")
+    else:
+        objdump = next((compiler / "bin" / n for n in ("llvm-objdump.exe", "llvm-objdump")
+                        if (compiler / "bin" / n).is_file()), None)
+        if objdump is None:
+            sys.exit("make_kit: llvm-objdump not found in the compiler")
+        for p in sorted(lib.glob("*.dll")):
+            if not p.name.startswith(("avcodec-", "avutil-", "swresample-")):
+                continue
+            out = subprocess.run([str(objdump), "-p", str(p)], capture_output=True, text=True).stdout
+            for need in re.findall(r"DLL Name:\s*(\S+)", out):
+                if need.startswith(("avcodec-", "avutil-", "swresample-", "libwinpthread")) \
+                        and not (lib / need).is_file():
+                    sys.exit(f"make_kit: {p.name} imports {need}, which is not in the kit")
 
 
 def main() -> int:
@@ -248,6 +280,7 @@ def main() -> int:
                       "pspdecrypt": "bin/" + Path(a.pspdecrypt).name},
         }
     (out / "target.json").write_text(json.dumps(target, indent=2) + "\n", encoding="utf-8")
+    check_ffmpeg_deps(deps, Path(a.compiler), win)
     if not a.allegrexrecomp:
         sys.path.insert(0, str(ROOT / "launcher"))
         import metro_kit
