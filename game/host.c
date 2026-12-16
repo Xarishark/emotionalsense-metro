@@ -128,6 +128,7 @@ static void bridge_psprecomp_env(void) {
         const char *v = getenv(g_bridge_map[i].metro);
         if (v && *v) env_set_if_unset(g_bridge_map[i].psp, v);
     }
+    env_set_if_unset("EMOTIONALSENSE_HOST_TICK_US", "2000");   /* Metro: 2 ms host tick; P3 keeps its 400 us default */
 }
 
 /* Library mode: undo only the variables this host set, so another game starts clean without dropping the user's environment. */

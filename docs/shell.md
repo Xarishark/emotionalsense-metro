@@ -33,7 +33,7 @@ tempos de cada fase), `--auto-switch N` (N voltas CE → R → BS → R → CE p
 | Thread do GE (`ge.c`) | `pthread_detach`, laço infinito | `g_ge_stop` + `pthread_join` (`psp_ge_shutdown`) |
 | Threads de textura/pack/upscale (`render_vulkan.c`) | `pthread_detach`, laço infinito | `aux_spawn` guarda o `pthread_t`; `g_aux_stop` + `join` em `vk_shutdown` |
 | Vulkan | `vk_shutdown` só esperava a GPU | `vk_track.h` lembra todo objeto criado e `vk_shutdown` destrói tudo, o device e a instância |
-| Janela (`window.c`) | cria e destrói a janela SDL na própria thread | `psp_window_adopt(SDL_Window*)`: usa a janela do shell, não a destrói; `psp_window_stop()` espera a thread |
+| Janela (`window.c`) | cria e destrói a janela SDL na própria thread; em `--nowindow` o thread era `SDL_DetachThread` e o `psp_window_stop()` não o esperava (corrida no `dlclose` com `--auto-switch`/`mtrace`) | `psp_window_adopt(SDL_Window*)`: usa a janela do shell, não a destrói; `psp_window_start` **sempre** guarda o thread e `psp_window_stop()` espera os threads da janela/present antes de descarregar a biblioteca |
 | Áudio (`audio_hist.c`) | dispositivo SDL aberto até o fim | `psprecomp_audio_shutdown()` fecha o dispositivo e os anéis |
 | Memória, arquivos, tabela de funções, cópias de quadro, `/dev/null` do log | liberados pelo fim do processo | `psp_mem_free` (inclui o módulo, 50 MB), `psp_io_reset` (arquivos e diretórios), `psp_dispatch_free`, `psp_display_free`, `psp_log_close` |
 
@@ -141,5 +141,8 @@ diretórios do guest, `/dev/null` do log e três threads de fatia do FFmpeg no d
   cria uma comum. Medido com janela real: `software` e `vulkan` com CE sem save, BS e os dois com `auto`, todos terminaram em `--frames` (rc 10).
 - **`--nowindow`.** Equivale ao executável: o shell não abre janela nem inicia o SDL, carrega uma biblioteca, e o jogo abre a própria janela (e o dispositivo Vulkan); o código de saída
   do shell é o do jogo. É o que `metro_config.game_cmd` usa para o despejo de texturas do launcher, `--compress-textures` e `scripts/check_scripts.sh` (rotas `null`/`software`/`vulkan`).
+  O thread da janela é sempre esperado no `psp_window_stop()` (Rodada 52): 20 trocas com `--nowindow` e `LD_PRELOAD=libc_malloc_debug` terminam com `rc=0`, sem o crash de `present_main`/`dlclose`.
+- **Renderers `null`/`software`.** Só `software` usa o renderer SDL; com `null` o thread `psp_present` não cria renderer/textura nem faz `SDL_UpdateTexture`/`SDL_RenderPresent` (só a janela/input continua), o que tirou ~3 p.p. de CPU do `null` no título/seleção/música. O `software` continua com o caminho SDL.
+- **Tick do host e arenas.** O **host do Metro** define `EMOTIONALSENSE_HOST_TICK_US=2000` quando o usuário não definiu (400 µs continua sendo o padrão do `psprecomp`, para o P3 não mudar; a variável aceita 400..5000), ~0,4 p.p. de CPU a menos; o shell limita as arenas do glibc a 4 (`mallopt(M_ARENA_MAX, 4)`), levando o patamar do `--auto-switch 10` de ~108 para ~73 MB com 3 repetições.
 - **`--game KEY=LIB<US>DATA[<US>MS]`:** o separador é `\x1f` se aparecer em LIB (o launcher sempre o usa), senão a vírgula de antes.
 - **Devbridge** (Steam Deck): `push` leva `bin/libmetro_game_<ed>.so` e `bin/emotionalsense-metro-shell`; o `run-dev.sh` abre o shell com `--fullscreen auto` e as opções depois de `--`.

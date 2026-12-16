@@ -124,6 +124,11 @@ client's `gen` is 0 while it has nothing to draw and otherwise changes with its 
 is idle and a hash of the numbers otherwise, so the window keeps its layer while nothing changes. A client without `gen` makes the
 whole answer 0 (the window then calls the overlay every frame).
 
+No apresentador Vulkan direto (`psprecomp/src/vk_present_impl.h`), o passe de overlay é limitado por scissor à caixa dos
+pixels com alfa do layer (margem de 2 px) — os pixels transparentes não contribuem no blend premultiplicado. No PC a
+imagem saiu idêntica com e sem o scissor (`EMOTIONALSENSE_VK_PRESENT_SHOT`); `EMOTIONALSENSE_OVERLAY_FULL=1` restaura a
+caixa inteira para A/B ou rollback.
+
 ## Tests
 - `scripts/routes/exit_dialog.script`: title, cancel opens, cancel closes, opens again, Left, confirm: exit code 0.
 - `scripts/routes/options_dialog.script`: SELECT, four changes in three tabs, close, quit; `check_scripts.sh` then reads

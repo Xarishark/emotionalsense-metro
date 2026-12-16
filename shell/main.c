@@ -172,6 +172,9 @@ int main(int argc, char **argv) {
     if (want_switch && g_ngames < 2) printf("shell: switching is off, one game only\n");
 
     if (getenv("MALLOC_TRACE")) mtrace();   /* with LD_PRELOAD=libc_malloc_debug.so.0: a leak hunt */
+#if defined(__GLIBC__)
+    mallopt(M_ARENA_MAX, 4);   /* each library load creates threads: 20 switches kept ~29 MB of glibc arenas alive */
+#endif
     if (!nowindow && SDL_Init(SDL_INIT_VIDEO) != 0) { fprintf(stderr, "SDL_Init: %s\n", SDL_GetError()); return 1; }
     /* A Vulkan window only for a renderer that draws with Vulkan; software and null get an ordinary one (the game's SDL renderer shows it).
      * If SDL cannot make a Vulkan window (no driver, the dummy video driver) an ordinary one is made, as the executable did. */
