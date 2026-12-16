@@ -31,6 +31,9 @@ env:
   # The ubuntu-22.04 x86_64 build of the same release: the CI job `mingw`
   # (scripts/check_win_syntax.py) checks the sources with it.
   LLVM_MINGW_UBUNTU_SHA256: 919380403de87dca3c581c2053230cd298af5e891286628ba0613b7fed370926
+  # The FFmpeg files are mirrored in a pre-release of this repository (tag
+  # deps-ffmpeg-<FFMPEG_BUILD>, refresh with scripts/mirror_ffmpeg.sh). The jobs try
+  # the mirror first and fall back to the pinned BtbN autobuild.
   FFMPEG_TAG: autobuild-2026-11-30-12-45
   FFMPEG_BUILD: n8.1.3-1018-g945159fc5b
   FFMPEG_LINUX_SHA256: 179ac9ed630bb93420b17fd21a4c790cf32e10e6a171ea40decff096d103f727
@@ -181,7 +184,18 @@ jobs:
           set -eu
           mkdir -p dl
           cd dl
-          get() { curl -fsSL --retry 3 --connect-timeout 20 --max-time 600 -o "$1" "$2"; echo "$3  $1" | sha256sum -c -; }
+          get() {
+            local file="$1" sha="$2"; shift 2
+            for url in "$@"; do
+              if curl -fsSL --retry 3 --connect-timeout 20 --max-time 600 -o "$file" "$url" \
+                 && echo "$sha  $file" | sha256sum -c -; then
+                return 0
+              fi
+              rm -f "$file"
+            done
+            echo "::error::could not download $file from any source" >&2
+            return 1
+          }
           # zig: ziglang.org can stall for many minutes (it asks automated downloads to use
           # the community mirrors, https://ziglang.org/download/community-mirrors.txt).
           # Each source has a time limit; the pinned SHA-256 decides.
@@ -197,7 +211,9 @@ jobs:
             rm -f zig.tar.xz
           done
           [ -n "$ok" ] || { echo "::error::zig $ZIG_VERSION from no source matched its SHA-256"; exit 1; }
-          get ffmpeg-linux.tar.xz "https://github.com/BtbN/FFmpeg-Builds/releases/download/${FFMPEG_TAG}/ffmpeg-${FFMPEG_BUILD}-linux64-lgpl-shared-8.1.tar.xz" "$FFMPEG_LINUX_SHA256"
+          get ffmpeg-linux.tar.xz "$FFMPEG_LINUX_SHA256" \
+            "https://github.com/burnermanx/emotionalsense-metro/releases/download/deps-ffmpeg-${FFMPEG_BUILD}/ffmpeg-${FFMPEG_BUILD}-linux64-lgpl-shared-8.1.tar.xz" \
+            "https://github.com/BtbN/FFmpeg-Builds/releases/download/${FFMPEG_TAG}/ffmpeg-${FFMPEG_BUILD}-linux64-lgpl-shared-8.1.tar.xz"
           curl -fsSL -o appimagetool "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
           chmod +x appimagetool
           tar xf zig.tar.xz; tar xf ffmpeg-linux.tar.xz
@@ -278,11 +294,24 @@ jobs:
           set -eu
           mkdir -p dl
           cd dl
-          get() { curl -fsSL --retry 3 --connect-timeout 20 --max-time 600 -o "$1" "$2"; echo "$3  $1" | sha256sum -c -; }
-          get llvm-mingw.zip "https://github.com/mstorsjo/llvm-mingw/releases/download/${LLVM_MINGW}/llvm-mingw-${LLVM_MINGW}-ucrt-x86_64.zip" "$LLVM_MINGW_WIN_SHA256"
-          get ffmpeg-win.zip "https://github.com/BtbN/FFmpeg-Builds/releases/download/${FFMPEG_TAG}/ffmpeg-${FFMPEG_BUILD}-win64-lgpl-shared-8.1.zip" "$FFMPEG_WIN_SHA256"
+          get() {
+            local file="$1" sha="$2"; shift 2
+            for url in "$@"; do
+              if curl -fsSL --retry 3 --connect-timeout 20 --max-time 600 -o "$file" "$url" \
+                 && echo "$sha  $file" | sha256sum -c -; then
+                return 0
+              fi
+              rm -f "$file"
+            done
+            echo "::error::could not download $file from any source" >&2
+            return 1
+          }
+          get llvm-mingw.zip "$LLVM_MINGW_WIN_SHA256" "https://github.com/mstorsjo/llvm-mingw/releases/download/${LLVM_MINGW}/llvm-mingw-${LLVM_MINGW}-ucrt-x86_64.zip"
+          get ffmpeg-win.zip "$FFMPEG_WIN_SHA256" \
+            "https://github.com/burnermanx/emotionalsense-metro/releases/download/deps-ffmpeg-${FFMPEG_BUILD}/ffmpeg-${FFMPEG_BUILD}-win64-lgpl-shared-8.1.zip" \
+            "https://github.com/BtbN/FFmpeg-Builds/releases/download/${FFMPEG_TAG}/ffmpeg-${FFMPEG_BUILD}-win64-lgpl-shared-8.1.zip"
           7z x -y llvm-mingw.zip > /dev/null; 7z x -y ffmpeg-win.zip > /dev/null
-          get sdl2-mingw.tar.gz "https://github.com/libsdl-org/SDL/releases/download/release-${SDL2_MINGW}/SDL2-devel-${SDL2_MINGW}-mingw.tar.gz" "$SDL2_MINGW_SHA256"
+          get sdl2-mingw.tar.gz "$SDL2_MINGW_SHA256" "https://github.com/libsdl-org/SDL/releases/download/release-${SDL2_MINGW}/SDL2-devel-${SDL2_MINGW}-mingw.tar.gz"
           tar xf sdl2-mingw.tar.gz
 
       - name: libchdr.dll (BSD-3, shared library for CHD images, pinned revision)
