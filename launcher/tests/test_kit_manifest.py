@@ -46,7 +46,7 @@ class KitManifest(unittest.TestCase):
 
     def test_the_link_roles_have_a_place_in_the_target(self):
         for role in self.m["link_roles"]:
-            self.assertIn(role, ("m", "sdl2", "vulkan", "avcodec", "avutil", "threads", "dl"))
+            self.assertIn(role, ("m", "sdl2", "vulkan", "avcodec", "avutil", "swresample", "threads", "dl"))
         for role in self.m["shell_link_roles"]:
             self.assertIn(role, self.m["link_roles"])
 

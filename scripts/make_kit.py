@@ -144,7 +144,7 @@ def main() -> int:
     copy_tree(sdl / "include" / "SDL2" if (sdl / "include" / "SDL2").exists() else sdl / "include",
               deps / "include" / "SDL2")
     add_multiarch_sdl_headers(sdl, deps / "include" / "SDL2", a.sdl2_arch_include)
-    for sub in ("libavcodec", "libavutil"):
+    for sub in ("libavcodec", "libavutil", "libswresample"):
         copy_tree(ff / "include" / sub, deps / "include" / sub)
     # 4. compiler
     comp = out / "compiler"
@@ -174,8 +174,8 @@ def main() -> int:
 
     # 6. target.json
     if not win:
-        for f in sorted((ff / "lib").glob("libav*.so*")):
-            if f.name.startswith(("libavcodec", "libavutil")):
+        for f in sorted((ff / "lib").glob("libav*.so*")) + sorted((ff / "lib").glob("libswresample*.so*")):
+            if f.name.startswith(("libavcodec", "libavutil", "libswresample")):
                 shutil.copy2(f, deps / "lib" / f.name, follow_symlinks=False)
         for f in sorted((sdl / "lib").glob("libSDL2-2.0.so*")):
             shutil.copy2(f, deps / "lib" / f.name, follow_symlinks=False)
@@ -201,6 +201,7 @@ def main() -> int:
                 "vulkan": ["@find:libvulkan.so.1"],
                 "avcodec": [one_so("libavcodec")],
                 "avutil": [one_so("libavutil")],
+                "swresample": [one_so("libswresample")],
             },
             "cflags": ["-fPIC"],
             # the system Vulkan loader is newer than the glibc we target; its own
@@ -213,10 +214,10 @@ def main() -> int:
         }
     else:
         for f in sorted((ff / "bin").glob("*.dll")):
-            if f.name.startswith(("avcodec", "avutil")):
+            if f.name.startswith(("avcodec", "avutil", "swresample")):
                 shutil.copy2(f, deps / "lib" / f.name)
-        for f in sorted((ff / "lib").glob("libav*.dll.a")):
-            if f.name.startswith(("libavcodec", "libavutil")):
+        for f in sorted((ff / "lib").glob("libav*.dll.a")) + sorted((ff / "lib").glob("libswresample*.dll.a")):
+            if f.name.startswith(("libavcodec", "libavutil", "libswresample")):
                 shutil.copy2(f, deps / "lib" / f.name)
         shutil.copy2(sdl / "bin" / "SDL2.dll", deps / "lib" / "SDL2.dll")
         shutil.copy2(sdl / "lib" / "libSDL2.dll.a", deps / "lib" / "libSDL2.dll.a")
@@ -238,6 +239,7 @@ def main() -> int:
                 "vulkan": ["deps/lib/libvulkan-1.a"],
                 "avcodec": ["deps/lib/libavcodec.dll.a"],
                 "avutil": ["deps/lib/libavutil.dll.a"],
+                "swresample": ["deps/lib/libswresample.dll.a"],
             },
             "ldflags": WIN_SYSLIBS,
             "run_files": [f"deps/lib/{n}" for n in

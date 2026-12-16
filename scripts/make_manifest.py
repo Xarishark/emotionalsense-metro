@@ -128,7 +128,9 @@ def build_manifest() -> dict:
         "editions": editions,
         # Link libraries by role; the launcher maps each role to the file the
         # kit carries for the target (kit/target.json).
-        "link_roles": ["m", "sdl2", "vulkan", "avcodec", "avutil", "threads", "dl"],
+        # swresample is a direct dependency of the game library: the shell loads that
+        # library, and a RUNPATH does not resolve a transitive dependency of libavcodec.
+        "link_roles": ["m", "sdl2", "vulkan", "avcodec", "avutil", "swresample", "threads", "dl"],
         "shell_link_roles": ["m", "sdl2", "threads", "dl"],
     }
 

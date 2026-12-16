@@ -59,6 +59,23 @@ def make_icon(dst: Path):
     metro_icon.render(256).save(dst)
 
 
+def shareable(root: Path):
+    """Make everything in the package readable (and executables/dirs traversable) by
+    other users; the build runs with a restrictive umask, AppImage runs as its user."""
+    for p in [root, *root.rglob("*")]:
+        if p.is_symlink():
+            continue
+        mode = p.stat().st_mode
+        if p.is_dir():
+            want = 0o055
+        elif mode & 0o100:
+            want = 0o055
+        else:
+            want = 0o044
+        if mode & want != want:
+            p.chmod(mode | want)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--kit", type=Path, required=True)
@@ -132,6 +149,7 @@ def main() -> int:
     rl = ROOT / "recomplauncher.json"
     if rl.is_file():
         shutil.copy2(rl, root / rl.name)
+    shareable(root)
     print(f"onedir: {root}")
 
     if a.appimage:
@@ -149,6 +167,7 @@ def main() -> int:
             f"Exec={NAME}\nIcon={NAME}\nCategories=Game;\nTerminal=false\n"
             f"X-AppImage-Version={project_version()}\n", encoding="utf-8")
         make_icon(appdir / f"{NAME}.png")
+        shareable(appdir)
         tool = a.appimagetool or Path(shutil.which("appimagetool") or "")
         if not tool or not tool.exists():
             sys.exit("appimagetool not found (--appimagetool)")

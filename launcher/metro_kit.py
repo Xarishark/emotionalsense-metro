@@ -299,7 +299,11 @@ def build_game(kit: Kit, gen_dir: Path, out_dir: Path, jobs: int,
     libs = _expand_libs(kit, roles)
     wrap = [t["wrap_format"] % w for w in wraps] if mode == "game" else []
     extra = [str(kit.path(x)) for x in t.get("extra_objs", [])] if mode == "game" else []
-    shared_flags = ["-shared", "-Wl,-Bsymbolic"] if mode == "game" and t.get("shared") else []
+    # A shared game library is loaded by the shell, not the main executable: its RUNPATH
+    # only resolves its direct dependencies, so every library it carries must be a
+    # NEEDED entry (libswresample is a dependency of libavcodec, not referenced directly).
+    shared_flags = ["-shared", "-Wl,-Bsymbolic", "-Wl,--no-as-needed"] \
+        if mode == "game" and t.get("shared") else []
     link = (cc + ["-O3"] + shared_flags + wrap + [str(o) for o in other] + extra
             + ["-o", out_name, str(lib)] + libs + t.get("ldflags", []))
     progress(0.95, "link")
