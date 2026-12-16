@@ -10,5 +10,7 @@
  * counts as animating: the dispatcher then reports 0 (the window calls it every frame). At most METRO_OVERLAY_MAX clients. */
 #define METRO_OVERLAY_MAX 4
 int metro_overlay_add(int (*draw)(uint32_t *px, int w, int h), uint64_t (*gen)(void));
+/* Library mode: drop every registered client (the next init registers its own). */
+void metro_overlay_reset(void);
 
 #endif

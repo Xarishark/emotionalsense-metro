@@ -92,6 +92,18 @@ class TestConfigAndCli(unittest.TestCase):
             self.assertEqual(json.loads((Path(td) / "launcher.json").read_text())["speed"], "respect")
             self.assertEqual(metro_config.load_config(Path(td))["score"], "respect")
 
+    def test_link_charts_and_son_of_sun_full_options(self):
+        d = metro_config.validate_config({})
+        self.assertEqual((d["link_charts"], d["son_of_sun_full"]), ("on", "off"))
+        cfg = metro_config.validate_config({"link_charts": "off", "son_of_sun_full": "on"})
+        self.assertEqual((cfg["link_charts"], cfg["son_of_sun_full"]), ("off", "on"))
+        env = metro_config.build_run_env(cfg, {})
+        self.assertEqual(env["EMOTIONALSENSE_METRO_LINK_CHARTS"], "0")
+        self.assertEqual(env["EMOTIONALSENSE_METRO_SON_OF_SUN_FULL"], "1")
+        args = metro_launcher.build_parser().parse_args(["--link-charts", "off", "--son-of-sun-full", "on"])
+        merged = metro_launcher._apply_cli_overrides(dict(metro_config.CONFIG_DEFAULTS), args)
+        self.assertEqual((merged["link_charts"], merged["son_of_sun_full"]), ("off", "on"))
+
     def test_cli_respect_flags(self):
         args = metro_launcher.build_parser().parse_args(["--speed", "respect", "--fever", "original"])
         merged = metro_launcher._apply_cli_overrides(dict(metro_config.CONFIG_DEFAULTS), args)

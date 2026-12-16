@@ -90,6 +90,8 @@ CONFIG_DEFAULTS: dict = {
     "unlock_all": "on",       # on | off (unlock all songs/modes/items; preserves SD.BIN records)
     "key_match": "original",     # original (a wrong key counts the note) | strict (BREAK, as in BS-JP) (Black Square)
     "green_notes": "original",   # original | normal (green notes are ordinary and never mute the music) (Black Square)
+    "link_charts": "on",         # on | off: Link Disc charts on the Clazziquai Edition (needs the Black Square disc prepared)
+    "son_of_sun_full": "off",    # off | on: the full-length Son of Sun in the Arcade/Freestyle lists (Black Square; experimental)
     "buttons": "auto",        # auto | playstation | xbox | steamdeck | nintendo | keyboard
     "confirm": "original",    # original (Circle) | cross (Cross confirms outside song)
     "high_fps": "auto",       # auto | off | on | 75 | 90 | 120 | 144 | ...
@@ -165,6 +167,13 @@ def validate_config(raw: Mapping) -> dict:
     for bkey, bvals in BS_PLAY.items():
         if bkey in raw and str(raw[bkey]) in bvals:
             cfg[bkey] = str(raw[bkey])
+    for okey in ("link_charts", "son_of_sun_full"):
+        if okey in raw:
+            v = str(raw[okey]).lower()
+            if v in ("on", "1", "true"):
+                cfg[okey] = "on"
+            elif v in ("off", "0", "false"):
+                cfg[okey] = "off"
     if "buttons" in raw and str(raw["buttons"]) in BUTTONS_VALUES:
         cfg["buttons"] = str(raw["buttons"])
     if "confirm" in raw and str(raw["confirm"]) in CONFIRM_VALUES:
@@ -287,7 +296,8 @@ def build_launch_cmd(data_dir: Path, cfg: Mapping, extra_args: Optional[list[str
     if not eds:
         return build_run_cmd(data_dir, norm, extra_args)
     d = Path(data_dir)
-    metro_edition.migrate_ms(d, norm["edition"], log=lambda m: print(m, file=sys.stderr))
+    for k in eds:
+        metro_edition.migrate_ms(d, k, log=lambda m: print(m, file=sys.stderr))
     ms = metro_edition.shared_ms(d)
     scale = norm["scale"] if norm["scale"] > 0 else 2
     start = norm["edition"] if norm["edition"] in eds else eds[0]
@@ -300,7 +310,7 @@ def build_launch_cmd(data_dir: Path, cfg: Mapping, extra_args: Optional[list[str
                 "--game-arg", f"{s}={k}"]
         if norm["tex_pack"] != "off" and "tex_pack" not in metro_edition.unavailable(k):
             cmd += ["--game-arg", f"{s}=--tex-pack", "--game-arg", f"{s}={metro_texpack.pack_arg(edata, norm['tex_pack'], norm['tex_model'])}"]
-    return cmd + ["--"] + _game_options(norm, None) + list(extra_args or [])
+    return cmd + ["--"] + _game_options(norm, None, all_editions=True) + list(extra_args or [])
 
 
 def build_run_cmd(data_dir: Path, cfg: Mapping, extra_args: Optional[list[str]] = None) -> list[str]:
@@ -317,7 +327,7 @@ def build_run_cmd(data_dir: Path, cfg: Mapping, extra_args: Optional[list[str]] 
     return cmd
 
 
-def _game_options(norm: Mapping, edata: Optional[Path]) -> list[str]:
+def _game_options(norm: Mapping, edata: Optional[Path], all_editions: bool = False) -> list[str]:
     """The options both ways of running share; `edata` None leaves out the ones that are per edition (the shell passes those itself)."""
     cmd: list[str] = []
     if norm["renderer"] != "auto":
@@ -336,7 +346,7 @@ def _game_options(norm: Mapping, edata: Optional[Path]) -> list[str]:
     if norm["unlock_all"] != "on":
         cmd += ["--unlock-all", norm["unlock_all"]]
     for bkey in BS_PLAY:
-        if norm[bkey] != "original" and norm["edition"] == metro_edition.EDITION_ONLY[bkey]:
+        if norm[bkey] != "original" and (all_editions or norm["edition"] == metro_edition.EDITION_ONLY[bkey]):
             cmd += ["--" + bkey.replace("_", "-"), norm[bkey]]
     if norm["buttons"] != "auto":
         cmd += ["--buttons", norm["buttons"]]
@@ -369,6 +379,10 @@ def build_run_env(cfg: Mapping, base: Optional[Mapping[str, str]] = None) -> dic
     for bkey in BS_PLAY:
         if norm[bkey] != "original" and norm["edition"] == metro_edition.EDITION_ONLY[bkey]:
             env[f"EMOTIONALSENSE_METRO_{bkey.upper()}"] = norm[bkey]
+    if norm["link_charts"] == "off":
+        env["EMOTIONALSENSE_METRO_LINK_CHARTS"] = "0"
+    if norm["son_of_sun_full"] == "on":
+        env["EMOTIONALSENSE_METRO_SON_OF_SUN_FULL"] = "1"
     if norm["buttons"] != "auto":
         env["EMOTIONALSENSE_METRO_BUTTONS"] = norm["buttons"]
     if norm["confirm"] != "original":

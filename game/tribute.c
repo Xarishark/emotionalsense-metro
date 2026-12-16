@@ -222,7 +222,15 @@ static uint64_t overlay_gen(void) {
 void metro_tribute_init(void) {
     metro_overlay_add(overlay, overlay_gen);
 }
+void metro_tribute_shutdown(void) {
+    free_lines();
+    g_fired = g_played = g_hold = g_ms = 0;
+    g_vb_last = g_vb_acc = 0;
+    g_fade_tick = 0;
+    g_built_h = 0;
+}
 #else /* edition without this feature: the options stay accepted and have no effect */
 void metro_tribute_init(void) {}
+void metro_tribute_shutdown(void) {}
 void metro_tribute_tick(void) {}
 #endif

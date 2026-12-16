@@ -139,6 +139,9 @@ static int notice_draw(uint32_t *px, int w, int h) {
 }
 
 void metro_texqueue_init(void) {
+    g_dir[0] = '\0'; g_scene_play = -1;
+    atomic_store(&g_kind, 0); atomic_store(&g_n, 0); atomic_store(&g_out, 0);
+    g_seen = 0; g_status_vb = 0; atomic_store(&g_start, 0);
     const char *q = getenv("EMOTIONALSENSE_TEX_QUEUE");
     if (!q || !*q) return;
     snprintf(g_dir, sizeof g_dir, "%s", q);

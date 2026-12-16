@@ -85,14 +85,21 @@ void metro_bsplay_on_start(uint32_t sp) {
 static void skip_poll(void) {
     if (!g_skip_sp) return;
     const uint32_t sp = g_skip_sp;
-    if (psp_audio_skip_left(METRO_BGM_AUDIO_CHANNEL) > 0 && psp_display_vblanks() - g_skip_vb < 360) return;
-    g_skip_sp = 0;
-    const uint32_t t = sp + METRO_SP_OFF_TIMER;
-    uint32_t cb;
+    if (psp_read32(METRO_SCENE_WORD) != METRO_SCENE_MAINGAME) { g_skip_sp = 0; return; }
+    if (!mem_ok(sp + METRO_SP_OFF_TICK, 4) || !mem_ok(sp + METRO_SP_OFF_TIMER, METRO_TIMER_OFF_LAST_MS + 4)) { g_skip_sp = 0; return; }
     const uint32_t chart = psp_read32(sp + METRO_SP_OFF_CHART);
-    cb = psp_read32(chart + METRO_CHART_OFF_BPM);
+    if (!mem_ok(chart, METRO_CHART_OFF_BPM + 4)) { g_skip_sp = 0; return; }
+    uint32_t cb = psp_read32(chart + METRO_CHART_OFF_BPM);
     float bpm;
     memcpy(&bpm, &cb, sizeof bpm);
+    if (!(bpm > 20.0f && bpm < 400.0f)) { g_skip_sp = 0; return; }
+    if (psp_audio_skip_left(METRO_BGM_AUDIO_CHANNEL) > 0 && psp_display_vblanks() - g_skip_vb < 360) return;
+    g_skip_sp = 0;
+    if (psp_audio_skip_expired(METRO_BGM_AUDIO_CHANNEL)) {
+        psp_log("bsplay: audio skip expired without being consumed; score clock left alone\n");
+        return;
+    }
+    const uint32_t t = sp + METRO_SP_OFF_TIMER;
     const int played = (int)((double)psp_read32(sp + METRO_SP_OFF_TICK) * 60000.0 / ((double)bpm * 192.0)), delta = g_skip_ms - played;
     if (delta > 0) psp_write32(t + METRO_TIMER_OFF_LAST_MS, psp_read32(t + METRO_TIMER_OFF_LAST_MS) - (uint32_t)delta);
     psp_log("bsplay: BGM arrived at %d ms (vb %llu): score clock %d ms ahead (it had run %d ms)\n", g_skip_ms,

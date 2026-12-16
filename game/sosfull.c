@@ -3,6 +3,7 @@
 
 #ifndef METRO_SOS_KEY_ADDR
 void metro_sos_full_init(void) {}   /* this edition has no Son of Sun (full version) */
+void metro_sos_full_shutdown(void) {}
 void metro_sos_full_tick(void) {}
 #else
 
@@ -12,6 +13,7 @@ void metro_sos_full_tick(void) {}
 #include "psprecomp/mem.h"
 
 #include <libavutil/aes.h>
+#include <libavutil/mem.h>
 #include "linkvfile.h"
 
 #define DISC_TPA  "disc0:/PSP_GAME/USRDIR/data.tpa"
@@ -22,6 +24,7 @@ void metro_sos_full_tick(void) {}
 static int g_orig = -1, g_full = -1;   /* song ids, set when the Arcade part is active */
 static struct AVAES *g_aes[2];   /* [0] encrypt, [1] decrypt */
 static vfile g_v[2];
+static psp_io_vfile g_vf[2];
 
 static void aes_crypt(void *ctx, uint8_t *buf, size_t blocks, int decrypt) {
     (void)ctx;
@@ -157,7 +160,23 @@ fail:
     return -1;
 }
 
+/* Library mode: free the heap/FILEs of the virtual data.tpa before the module is unloaded (dlclose does not free them). */
+void metro_sos_full_shutdown(void) {
+    for (int i = 0; i < 2; i++) {
+        if (g_v[i].s) {
+            for (size_t j = 0; j < g_v[i].n; j++) if (g_v[i].s[j].mem) free((void *)g_v[i].s[j].mem);
+            free(g_v[i].s);
+        }
+        if (g_v[i].f) fclose(g_v[i].f);
+        memset(&g_v[i], 0, sizeof g_v[i]);
+        memset(&g_vf[i], 0, sizeof g_vf[i]);
+    }
+    for (int i = 0; i < 2; i++) { av_free(g_aes[i]); g_aes[i] = NULL; }
+    g_orig = g_full = -1;
+}
+
 void metro_sos_full_init(void) {
+    metro_sos_full_shutdown();   /* re-entrant: a second init starts clean */
     const char *env = getenv("EMOTIONALSENSE_METRO_SON_OF_SUN_FULL");
     /* shortcut: off by default until the broken combo/score in its play is fixed (2026-12-14); =1 turns it on. */
     if (!env || strcmp(env, "1")) { psp_log("son of sun full: off (EMOTIONALSENSE_METRO_SON_OF_SUN_FULL is not 1)\n"); return; }
@@ -172,22 +191,24 @@ void metro_sos_full_init(void) {
     if (!psp_io_host_path(DISC_TPA, tpa, sizeof tpa) || !psp_io_host_path(DISC_CSV, csv, sizeof csv)) { why = "disc files"; goto fail; }
     if (song_ids(csv, &orig, &full)) { why = "no sos/sosfull in the music list"; goto fail; }
     snprintf(d.a, sizeof d.a, "%d", orig); snprintf(d.b, sizeof d.b, "%d", full);
-    static psp_io_vfile vf[2];
     job jobs[2] = { { .path = LISTS_PKG, .fn = xf_lists }, { .path = "system/disc.tpk", .fn = xf_disc } }, j2[2] = { { .path = LISTS_PKG, .fn = xf_lists }, { .path = "system/disc.tpk", .fn = xf_disc } };
     if (make_tpa(&g_v[0], tpa, &d, jobs, 2, &why)) goto fail;
-    vf[0] = (psp_io_vfile){ g_v[0].size, vread, &g_v[0] };
-    psp_io_add_virtual(DISC_TPA, &vf[0]);
     int ms_lists = -1;
     if (psp_io_host_path(MS_TPA, ms, sizeof ms)) {   /* a data.tpa on the Memory Stick is read instead of the disc's */
         if (make_tpa(&g_v[1], ms, &d, j2, 2, &why)) goto fail;
-        vf[1] = (psp_io_vfile){ g_v[1].size, vread, &g_v[1] };
-        psp_io_add_virtual(MS_TPA, &vf[1]);
         ms_lists = j2[0].changed;
+    }
+    g_vf[0] = (psp_io_vfile){ g_v[0].size, vread, &g_v[0] };
+    psp_io_add_virtual(DISC_TPA, &g_vf[0]);
+    if (ms_lists >= 0) {
+        g_vf[1] = (psp_io_vfile){ g_v[1].size, vread, &g_v[1] };
+        psp_io_add_virtual(MS_TPA, &g_vf[1]);
     }
     g_orig = orig; g_full = full;
     psp_log("son of sun full: song %d after %d in %d lists, %d disc pictures (memory stick copy: %d lists)\n", full, orig, jobs[0].changed, jobs[1].changed, ms_lists);
     return;
 fail:
+    metro_sos_full_shutdown();
     psp_log("son of sun full: off (%s)\n", why);
 }
 
@@ -196,6 +217,21 @@ fail:
  * full has a chart in all five modes (4B 5B 6B 4BFX 6BFX) like the original, so no per-mode check is needed. */
 #define FS_LIST 0x001ACE38u
 #define FS_STRIDE 20u
+/* The full is only added when the profile has it unlocked in the current mode (the list builder's own check; unlock_all turns every entry on). */
+static int full_unlocked(uint32_t mode, uint32_t chart) {
+#if defined(METRO_UNLOCK_SONGS_BASE) && defined(METRO_UNLOCK_SONG_XOR)
+    if (mode >= 6u || chart > 3u) return 0;
+    if (chart == 3u) chart = 2u;   /* the game's 0x21924 maps chart 3 to 2 */
+    uint32_t addr = METRO_UNLOCK_SONGS_BASE + (uint32_t)g_full * 180u + mode * 30u + chart * 10u;
+    if (!psp_mem_ptr(addr, 2)) return 0;
+    uint16_t d = (uint16_t)(psp_read16(addr) ^ METRO_UNLOCK_SONG_XOR);
+    return (d & 3u) != 0u;
+#else
+    (void)mode;
+    (void)chart;
+    return 1;
+#endif
+}
 void metro_sos_full_tick(void) {
     if (g_full < 0 || psp_read32(METRO_SCENE_WORD) != METRO_SCENE_SELECT_MUSIC) return;
     uint32_t n = psp_read32(FS_LIST + 1044);
@@ -207,9 +243,13 @@ void metro_sos_full_tick(void) {
         if (id == (uint32_t)g_orig) at = i;
     }
     if (at >= n - 1) return;
+    if (!full_unlocked(psp_read32(FS_LIST + 1048) & 0xffu, psp_read32(FS_LIST + 1056) & 0xffu)) return;
     for (uint32_t i = n; i > at + 1; i--)
         for (uint32_t w = 0; w < FS_STRIDE; w += 4) psp_write32(FS_LIST + i * FS_STRIDE + w, psp_read32(FS_LIST + (i - 1) * FS_STRIDE + w));
     psp_write32(FS_LIST + (at + 1) * FS_STRIDE, (uint32_t)g_full);
+    /* The slot at at+1 still holds the old next entry's four owned per-entry fields; start them as the game's
+     * builder does (-1), not with the next song's live objects. */
+    for (uint32_t w = 4; w < FS_STRIDE; w += 4) psp_write32(FS_LIST + (at + 1) * FS_STRIDE + w, 0xFFFFFFFFu);
     psp_write32(FS_LIST + 1044, n + 1);
 }
 #endif

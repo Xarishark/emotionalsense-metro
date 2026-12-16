@@ -29,6 +29,7 @@
 #include "opt_json.h"
 #include "score.h"
 #include "speed.h"
+#include "overlay.h"
 #include "tribute.h"
 #include "texqueue.h"
 #include "mfont.h"
@@ -92,20 +93,27 @@ static const struct { const char *metro; const char *psp; } g_bridge_map[] = {
         { "EMOTIONALSENSE_METRO_TRACE_SAVE",  "EMOTIONALSENSE_TRACE_SAVE"  },
         { "EMOTIONALSENSE_METRO_DEBUG_FB",    "EMOTIONALSENSE_DEBUG_FB"    },
     };
+static char g_env_owned[64][64];
+static int g_env_owned_n;
+static void env_own(const char *k) { if (k && g_env_owned_n < 64) snprintf(g_env_owned[g_env_owned_n++], sizeof g_env_owned[0], "%s", k); }
+/* Like host_setenv_if_unset, and remembers only the keys this host actually set (never a user's own variable). */
+static void env_set_if_unset(const char *k, const char *v) {
+    if (!v || !*v || getenv(k)) return;
+    host_setenv_if_unset(k, v);
+    env_own(k);
+}
 static void bridge_psprecomp_env(void) {
     for (size_t i = 0; i < sizeof g_bridge_map / sizeof *g_bridge_map; i++) {
         const char *v = getenv(g_bridge_map[i].metro);
-        if (v && *v) host_setenv_if_unset(g_bridge_map[i].psp, v);
+        if (v && *v) env_set_if_unset(g_bridge_map[i].psp, v);
     }
 }
 
-/* host_setenv_if_unset keeps what it set for the life of the process: a shell that loads another game next must start clean. */
+/* Library mode: undo only the variables this host set, so another game starts clean without dropping the user's environment. */
 #ifdef METRO_SHELL_LIB
 static void host_unsetenv_bridged(void) {
-    static const char *const own[] = { "EMOTIONALSENSE_AUDIO_BUF_MS", "EMOTIONALSENSE_TEX_DUMP", "EMOTIONALSENSE_TEX_PACK",
-        "EMOTIONALSENSE_PACK_MIPS", "EMOTIONALSENSE_TEX_QUEUE", "EMOTIONALSENSE_VK_PRESENT", "EMOTIONALSENSE_METRO_CRASH" };
-    for (size_t i = 0; i < sizeof g_bridge_map / sizeof *g_bridge_map; i++) unsetenv(g_bridge_map[i].psp);
-    for (size_t i = 0; i < sizeof own / sizeof *own; i++) unsetenv(own[i]);
+    for (int i = 0; i < g_env_owned_n; i++) unsetenv(g_env_owned[i]);
+    g_env_owned_n = 0;
 }
 #endif
 
@@ -445,6 +453,12 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     uint64_t title_vb = 0;
     if (shell) shell->start_s = host_monotonic_seconds();
     host_stdio_init();
+    g_keep_png_n = 0;
+    memset(g_cnt_fn, 0, sizeof g_cnt_fn);
+    memset(g_cnt_n, 0, sizeof g_cnt_n);
+    g_hle_uid = 0;
+    memset(g_hle_tab, 0, sizeof g_hle_tab);
+    g_env_owned_n = 0;
     bridge_psprecomp_env();
     setvbuf(stdout, NULL, _IOLBF, 0);
 
@@ -551,6 +565,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     static char hfps_str[32];       /* the high_fps text the game started with, for the options dialog */
     static char tex_pack_val[1024] = "off";
     static char audio_buf_val[32] = "auto";
+    hfps_str[0] = 0; snprintf(tex_pack_val, sizeof tex_pack_val, "off"); snprintf(audio_buf_val, sizeof audio_buf_val, "auto");
     {
         char jval[1024];
         metro_speed_respect = 0;
@@ -606,17 +621,17 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
             psp_log("emotionalsense-metro: ignoring invalid --audio-offset value '%s', using 0\n", audio_offset_arg);
         }
     }
-    host_setenv_if_unset("EMOTIONALSENSE_AUDIO_BUF_MS", audio_buf_val);
+    env_set_if_unset("EMOTIONALSENSE_AUDIO_BUF_MS", audio_buf_val);
     psp_render_tex_upscale = tex_filter;
     if (tex_dump_arg && *tex_dump_arg) {
         host_mkdir(tex_dump_arg);
-        host_setenv_if_unset("EMOTIONALSENSE_TEX_DUMP", tex_dump_arg);
+        env_set_if_unset("EMOTIONALSENSE_TEX_DUMP", tex_dump_arg);
     }
     {
         static char pack_dir[1200], queue_dir[1200];
         if (!strcmp(tex_pack_val, "off") || !strcmp(tex_pack_val, "0")) {
             snprintf(pack_dir, sizeof pack_dir, "%s/.tex_pack_off", data);
-            host_setenv_if_unset("EMOTIONALSENSE_TEX_PACK", pack_dir);
+            env_set_if_unset("EMOTIONALSENSE_TEX_PACK", pack_dir);
         } else {
             if (!strcmp(tex_pack_val, "on") || !strcmp(tex_pack_val, "1")) {
                 snprintf(pack_dir, sizeof pack_dir, "%s/texpack", data);
@@ -624,14 +639,18 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
                 snprintf(pack_dir, sizeof pack_dir, "%s", tex_pack_val);
             }
             host_mkdir(pack_dir);
-            host_setenv_if_unset("EMOTIONALSENSE_TEX_PACK", pack_dir);
-            host_setenv_if_unset("EMOTIONALSENSE_PACK_MIPS", "1");   /* mip chain for the 4x textures (the P3 leaves it off) */
+            env_set_if_unset("EMOTIONALSENSE_TEX_PACK", pack_dir);
+            env_set_if_unset("EMOTIONALSENSE_PACK_MIPS", "1");   /* mip chain for the 4x textures (the P3 leaves it off) */
             snprintf(queue_dir, sizeof queue_dir, "%s/texqueue", data);
             host_mkdir(queue_dir);
-            host_setenv_if_unset("EMOTIONALSENSE_TEX_QUEUE", queue_dir);
+            env_set_if_unset("EMOTIONALSENSE_TEX_QUEUE", queue_dir);
         }
     }
-    metro_hfps_apply(hfps_mode, hfps_rate);
+    {
+        const int had_hfps_rate = getenv("EMOTIONALSENSE_HIGH_FPS_RATE") != NULL;
+        metro_hfps_apply(hfps_mode, hfps_rate);
+        if (!had_hfps_rate && getenv("EMOTIONALSENSE_HIGH_FPS_RATE")) env_own("EMOTIONALSENSE_HIGH_FPS_RATE");
+    }
     metro_speed_set_dir(data);
     metro_score_set_dir(data);
 
@@ -720,7 +739,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     } else {
         psp_render_select("vulkan");
     }
-    host_setenv_if_unset("EMOTIONALSENSE_VK_PRESENT", "direct");
+    env_set_if_unset("EMOTIONALSENSE_VK_PRESENT", "direct");
 
     {
         static char state[1200];
@@ -778,6 +797,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
             m.base, m.mem_end, m.entry, m.gp, m.nctors);
 
     if (shell && shell->pad_style > 0) { metro_buttons_auto = shell->pad_style - 1; psp_log("buttons: auto starts as %s (from the previous game)\n", metro_buttons_style_name(metro_buttons_auto)); }
+    metro_overlay_reset();
     metro_buttons_init();
     metro_texfix_init();
     metro_tribute_init();
@@ -862,12 +882,18 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     shell->pad_style = metro_buttons_auto + 1;
     shell->video_frames = metro_mpeg_frames;
     const int stuck = psp_runtime_shutdown();
+    if (stuck) {
+        psp_out("emotionalsense-metro: %d guest thread(s) would not end\n", stuck);
+        fflush(stdout);
+        return METRO_RUN_FAILED;
+    }
     metro_hle_shutdown();
-    if (stuck) psp_out("emotionalsense-metro: %d guest thread(s) would not end\n", stuck);
+    metro_link_charts_shutdown();
+    metro_sos_full_shutdown();
+    metro_tribute_shutdown();
 #ifdef METRO_SHELL_LIB
     host_unsetenv_bridged();
 #endif
     fflush(stdout);
-    if (stuck) return METRO_RUN_FAILED;
     return metro_dialog_exit_code() ? metro_dialog_exit_code() : ended_by_switch == METRO_SWITCH_RESTART ? METRO_RUN_RESTART : ended_by_switch == METRO_SWITCH_CE ? METRO_RUN_SWITCH_CE : ended_by_switch == METRO_SWITCH_BS ? METRO_RUN_SWITCH_BS : ended_by_title ? METRO_RUN_TITLE : ended_by_frames ? METRO_RUN_FRAMES : METRO_RUN_QUIT;
 }

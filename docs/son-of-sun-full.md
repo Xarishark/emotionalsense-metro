@@ -40,7 +40,8 @@ As tabelas do perfil têm 51 músicas (918 entradas de 10 bytes, 18 por música)
 
 ## Ligar (desligada por padrão desde 2026-12-14)
 No Arcade e no Freestyle, a jogada da full quebra combo, holds, fever e pontuação (na missão do DJ ECO, no Club Tour, ela funciona).
-Até a correção, a full só entra com `EMOTIONALSENSE_METRO_SON_OF_SUN_FULL=1` (testes). Sem opção no launcher.
+Até a correção, a full só entra com `EMOTIONALSENSE_METRO_SON_OF_SUN_FULL=1` (testes) ou `son_of_sun_full: on` no
+`launcher.json` / `--son-of-sun-full on` (experimental; ver [launcher.md](launcher.md)).
 
 ## Contêiner: bloco final
 O jogo lê o corpo cifrado de um `.tpk` em blocos inteiros de 16 B e os arquivos originais terminam alinhados. O corpo montado por `lk_tpk_build` agora

@@ -561,6 +561,9 @@ static int box_draw(uint32_t *px, int w, int h) {
 }
 
 void metro_speed_init(void) {
+    g_v = 20; g_fever_boost = 0; g_inited = 0; g_dirty = 0; g_dirty_vb = 0;
+    g_song_app = 0; g_song_applied = 0; g_last_sp_state = 0;
+    g_hide_on = 0; g_hud_still = 0;
     metro_overlay_add(box_draw, box_gen);
 }
 #else /* edition without this feature: the options stay accepted and have no effect */

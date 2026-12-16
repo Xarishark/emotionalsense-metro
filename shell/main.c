@@ -235,6 +235,11 @@ int main(int argc, char **argv) {
         metro_shell_api api = { .window = win, .title_hold = seq && frames == 0 ? hold : auto_loops && switches >= 2 * auto_loops ? 60 : 0, .switch_enabled = can_switch, .skip_opening = arrived_by_switch || auto_loops || force_skip, .pad_style = pad_style };
         const int rc = run(&api, ac, av);
         last_rc = rc;
+        if (rc == METRO_RUN_FAILED) {   /* guest threads may still be inside the library: never unload it */
+            fprintf(stderr, "shell: game did not end its guest threads; leaving without dlclose\n");
+            fflush(stderr);
+            _exit(1);
+        }
         if (api.pad_style > 0) pad_style = api.pad_style;   /* the next game starts with the symbols of the pad in use */
         const double t_ret = now_s();
         if (!getenv("SHELL_NO_DLCLOSE")) dlclose(h);

@@ -111,7 +111,7 @@ int lk_tpk_parse(uint8_t *buf, size_t len, lk_crypt_fn crypt, void *cctx, lk_tpk
                 int64_t r = lk_lzo1x_decompress(src, cs, d, cap);
                 if (r >= 0) { dl = (size_t)r; break; }
                 free(d);
-                if (cap > ((size_t)1 << 28)) goto bad;
+                if (cap >= ((size_t)1 << 28)) goto bad;
                 cap *= 4;
             }
         } else {
@@ -130,6 +130,7 @@ bad:
 }
 
 uint8_t *lk_tpk_build(const uint8_t hdr[12], const lk_rec *rec, size_t n, lk_crypt_fn crypt, void *cctx, size_t *len) {
+    if (n > 0xFFFFu) return NULL;
     size_t cap = 12;
     for (size_t i = 0; i < n; i++) cap += 16 + lk_lzo1x_store_cap(rec[i].size);
     uint8_t *b = malloc(cap + 16);
@@ -145,10 +146,10 @@ uint8_t *lk_tpk_build(const uint8_t hdr[12], const lk_rec *rec, size_t n, lk_cry
         wr32(b + p, rec[i].hash); wr32(b + p + 4, (uint32_t)cs); wr32(b + p + 8, (uint32_t)off); wr32(b + p + 12, 0);
         p += 16 + cs; off += cs;
     }
-    if (hdr[5] == 1 && hdr[4] == 1 && n && (p - 12) % 16) {   /* the game's own files end on a whole cipher block: the last LZO record gets zero padding after its end marker */
+    if (hdr[5] == 1 && n && (p - 12) % 16) {   /* the game's own files end on a whole cipher block */
         size_t pad = 16 - (p - 12) % 16;
         memset(b + p, 0, pad);
-        wr32(b + lastp + 4, rd32(b + lastp + 4) + (uint32_t)pad);
+        if (hdr[4] == 1) wr32(b + lastp + 4, rd32(b + lastp + 4) + (uint32_t)pad);   /* LZO ignores bytes after its end marker */
         p += pad;
     }
     wr32(b + 8, (uint32_t)(p - 12));
