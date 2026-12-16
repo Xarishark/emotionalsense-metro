@@ -1001,6 +1001,22 @@ static int      g_aus_no_audio;
 
 static uint8_t  g_afr[AT3_AU_HDR + AT3_BLOCK];
 static int      g_afr_valid;
+
+/* P3: the opening movie's ATRAC3+ audio is prefetched straight from movie/1.pmf into a host FIFO, independently of
+ * the guest's 1 MiB video+audio ringbuffer. The guest still reads and demuxes the file exactly as before (EOF and
+ * title timing unchanged); its audio payload is only counted as held, while GetAtracAu is served from this FIFO. */
+static fifo      g_pf_aud;
+static ts_list   g_pf_ats;
+static ts_interp g_pf_ats_i;
+static uint64_t  g_pf_aud_consumed;
+static int       g_pf_skip_guest, g_pf_skip_pf;
+static int       g_pf_active, g_pf_started, g_pf_done, g_pf_stop;
+static pthread_mutex_t g_pf_m = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t  g_pf_cv = PTHREAD_COND_INITIALIZER;
+static pthread_t g_pf_thread;
+static char      g_pf_path[1024];
+static void pf_stop(void);
+static void pf_try_start(void);
 static uint8_t *g_au_buf; static size_t g_au_len, g_au_cap;
 static int      g_au_valid;
 
@@ -1020,6 +1036,7 @@ static uint64_t pes_ts(const uint8_t *b) {
 }
 
 static void mpeg_reset_streams(void) {
+    pf_stop();
     fifo_clear(&g_vid); fifo_clear(&g_aud);
     g_vts.n = g_ats.n = 0;
     g_vts_i.valid = g_ats_i.valid = 0;
@@ -1074,6 +1091,96 @@ static void demux_pack(const uint8_t *p) {
         }
         o = end;
     }
+}
+
+
+/* ---- P3: opening movie audio prefetch -------------------------------------------------------------- */
+static void pf_demux_pack(const uint8_t *p) {
+    if (memcmp(p, "\x00\x00\x01\xba", 4)) return;
+    size_t o = 14 + (p[13] & 7);
+    while (o + 6 <= PS_PKT && !p[o] && !p[o + 1] && p[o + 2] == 1) {
+        uint8_t sid = p[o + 3];
+        size_t ln = ((size_t)p[o + 4] << 8) | p[o + 5];
+        size_t end = o + 6 + ln;
+        if (!ln || end > PS_PKT) end = PS_PKT;
+        if (sid == 0xBD) {
+            const uint8_t *b = p + o + 6;
+            size_t blen = end - (o + 6);
+            if (blen >= 3 && 3 + (size_t)b[2] <= blen) {
+                size_t hl = b[2];
+                uint64_t pts = 0, dts = 0; int has = 0;
+                if ((b[1] & 0x80) && hl >= 5) { pts = dts = pes_ts(b + 3); has = 1; }
+                if ((b[1] & 0xC0) == 0xC0 && hl >= 10) dts = pes_ts(b + 8);
+                const uint8_t *pay = b + 3 + hl;
+                size_t plen = blen - 3 - hl;
+                if (plen > 4) { pay += 4; plen -= 4; } else plen = 0;
+                if (plen) {
+                    pthread_mutex_lock(&g_pf_m);
+                    if (has) ts_add(&g_pf_ats, g_pf_aud.pushed, pts, dts);
+                    fifo_push(&g_pf_aud, pay, plen);
+                    pthread_cond_broadcast(&g_pf_cv);
+                    pthread_mutex_unlock(&g_pf_m);
+                }
+            }
+        }
+        o = end;
+    }
+}
+
+static void *pf_thread(void *arg) {
+    (void)arg;
+    FILE *f = fopen(g_pf_path, "rb");
+    if (!f) goto done;
+    if (fseek(f, 2048, SEEK_SET) != 0) { fclose(f); goto done; }
+    uint8_t *buf = (uint8_t *)malloc(PS_PKT);
+    if (!buf) { fclose(f); goto done; }
+    while (!g_pf_stop && fread(buf, 1, PS_PKT, f) == PS_PKT) pf_demux_pack(buf);
+    free(buf);
+    fclose(f);
+done:
+    pthread_mutex_lock(&g_pf_m);
+    g_pf_done = 1;
+    pthread_cond_broadcast(&g_pf_cv);
+    pthread_mutex_unlock(&g_pf_m);
+    return NULL;
+}
+
+static void pf_stop(void) {
+    int was = g_pf_active;
+    if (was) {
+        g_pf_stop = 1;
+        pthread_mutex_lock(&g_pf_m);
+        pthread_cond_broadcast(&g_pf_cv);
+        pthread_mutex_unlock(&g_pf_m);
+        pthread_join(g_pf_thread, NULL);
+    }
+    g_pf_active = g_pf_started = g_pf_stop = g_pf_done = 0;
+    pthread_mutex_lock(&g_pf_m);
+    fifo_clear(&g_pf_aud);
+    g_pf_aud.pushed = 0;
+    g_pf_ats.n = 0; g_pf_ats_i.valid = 0;
+    g_pf_aud_consumed = 0;
+    g_pf_skip_guest = g_pf_skip_pf = 0;
+    pthread_mutex_unlock(&g_pf_m);
+}
+
+static void pf_try_start(void) {
+    if (g_pf_started) return;
+    g_pf_started = 1;
+    if (!g_stream_size) return;
+    char path[1024];
+    if (!psp_io_host_path("disc0:/PSP_GAME/USRDIR/movie/1.pmf", path, sizeof path)) return;
+    FILE *f = fopen(path, "rb");
+    if (!f) return;
+    fseek(f, 0, SEEK_END);
+    long sz = ftell(f);
+    fclose(f);
+    if (sz <= 0 || (uint64_t)sz != g_stream_size + 2048ull) return;   /* only the opening movie, not a BGA stream */
+    snprintf(g_pf_path, sizeof g_pf_path, "%s", path);
+    g_pf_done = 0; g_pf_stop = 0;
+    if (pthread_create(&g_pf_thread, NULL, pf_thread, NULL) != 0) return;
+    g_pf_active = 1;
+    psp_log("mpeg: P3 audio prefetch: %s (%ld bytes)\n", path, sz);
 }
 
 #define ES_MPEG_DROP_AFTER_AUS 30
@@ -1198,6 +1305,7 @@ static void hle_MpegRingbufferAvailableSize(void) {
 
 static void hle_MpegRingbufferPut(void) {
     mpeg_count(0);
+    pf_try_start();
     int32_t want = (int32_t)psp_arg(1);
     int32_t avail = (int32_t)psp_arg(2);
     int32_t free_pkts = rb_free_pkts();
@@ -1399,6 +1507,82 @@ static void hle_MpegGetAtracAu(void) {
     uint32_t out_attr = psp_arg(3);
     if (out_attr) psp_write32(out_attr, 0);
     g_atrac_read = 1;
+    if (g_pf_active) {
+        /* Drop guest AUs already served from the prefetch FIFO. */
+        while (g_pf_skip_guest > 0) {
+            uint8_t *d = g_aud.len >= 2 ? fifo_ptr(&g_aud) : NULL;
+            while (d && !(d[0] == 0x0F && d[1] == 0xD0)) {
+                fifo_pop(&g_aud, 1); g_aud_consumed++;
+                d = g_aud.len >= 2 ? fifo_ptr(&g_aud) : NULL;
+            }
+            if (g_aud.len < AT3_AU_HDR + AT3_BLOCK || !d) break;
+            fifo_pop(&g_aud, AT3_AU_HDR + AT3_BLOCK);
+            g_aud_consumed += AT3_AU_HDR + AT3_BLOCK;
+            g_pf_skip_guest--;
+        }
+        /* A guest AU already in its FIFO: serve it normally below, and discard its prefetched twin. */
+        uint8_t *gd = g_aud.len >= 2 ? fifo_ptr(&g_aud) : NULL;
+        while (gd && !(gd[0] == 0x0F && gd[1] == 0xD0)) {
+            fifo_pop(&g_aud, 1); g_aud_consumed++;
+            gd = g_aud.len >= 2 ? fifo_ptr(&g_aud) : NULL;
+        }
+        if (g_aud.len >= AT3_AU_HDR + AT3_BLOCK && gd) {
+            pthread_mutex_lock(&g_pf_m);
+            int dropped = 0;
+            while (!dropped && g_pf_aud.len >= 2) {
+                uint8_t *pd = fifo_ptr(&g_pf_aud);
+                if (!(pd[0] == 0x0F && pd[1] == 0xD0)) { fifo_pop(&g_pf_aud, 1); g_pf_aud_consumed++; continue; }
+                if (g_pf_aud.len >= AT3_AU_HDR + AT3_BLOCK) {
+                    fifo_pop(&g_pf_aud, AT3_AU_HDR + AT3_BLOCK);
+                    g_pf_aud_consumed += AT3_AU_HDR + AT3_BLOCK;
+                    dropped = 1;
+                } else break;
+            }
+            if (g_pf_skip_pf > 0) { g_pf_skip_pf--; dropped = 1; }
+            if (!dropped) g_pf_skip_pf++;
+            pthread_mutex_unlock(&g_pf_m);
+        } else {
+            /* Guest FIFO short: serve the prefetched AU; the guest copy is skipped when it arrives. */
+            pthread_mutex_lock(&g_pf_m);
+            while (g_pf_skip_pf > 0 && g_pf_aud.len >= 2) {
+                uint8_t *pd = fifo_ptr(&g_pf_aud);
+                if (!(pd[0] == 0x0F && pd[1] == 0xD0)) { fifo_pop(&g_pf_aud, 1); g_pf_aud_consumed++; continue; }
+                if (g_pf_aud.len >= AT3_AU_HDR + AT3_BLOCK) { fifo_pop(&g_pf_aud, AT3_AU_HDR + AT3_BLOCK); g_pf_aud_consumed += AT3_AU_HDR + AT3_BLOCK; g_pf_skip_pf--; }
+                else break;
+            }
+            while (g_pf_active && !g_pf_done && g_pf_aud.len < AT3_AU_HDR + AT3_BLOCK) {
+                struct timespec ts;
+                clock_gettime(CLOCK_REALTIME, &ts);
+                ts.tv_nsec += 50 * 1000000L;
+                if (ts.tv_nsec >= 1000000000L) { ts.tv_sec++; ts.tv_nsec -= 1000000000L; }
+                pthread_cond_timedwait(&g_pf_cv, &g_pf_m, &ts);
+            }
+            while (g_pf_aud.len >= 2) {
+                uint8_t *pd = fifo_ptr(&g_pf_aud);
+                if (pd[0] == 0x0F && pd[1] == 0xD0) break;
+                fifo_pop(&g_pf_aud, 1); g_pf_aud_consumed++;
+            }
+            if (g_pf_aud.len < AT3_AU_HDR + AT3_BLOCK) {
+                pthread_mutex_unlock(&g_pf_m);
+                psp_audio_channel_stop(1);   /* movie audio ended: retire the channel instead of counting an end underrun */
+                psp_ret(SCE_MPEG_ERROR_NO_DATA);
+                return;
+            }
+            uint8_t *pd = fifo_ptr(&g_pf_aud);
+            memcpy(g_afr, pd, AT3_AU_HDR + AT3_BLOCK);
+            g_afr_valid = 1;
+            uint64_t pts = 0, dts = 0, out_dts = 0;
+            ts_take(&g_pf_ats, g_pf_aud_consumed, &pts, &dts);
+            uint64_t apts = ts_interp_next(&g_pf_ats_i, pts, dts, 2048ull * 90000ull, 44100ull, &out_dts);
+            fifo_pop(&g_pf_aud, AT3_AU_HDR + AT3_BLOCK);
+            g_pf_aud_consumed += AT3_AU_HDR + AT3_BLOCK;
+            g_pf_skip_guest++;
+            pthread_mutex_unlock(&g_pf_m);
+            au_write(au, apts, out_dts, AT3_BLOCK);
+            psp_ret(SCE_KERNEL_ERROR_OK);
+            return;
+        }
+    }
 
     for (;;) {
         if (g_aud.len < 2) { psp_ret(SCE_MPEG_ERROR_NO_DATA); return; }
@@ -1543,6 +1727,7 @@ static void hle_MpegAtracDecode(void) {
 
 /* Library mode: close the decoders the module left open (FFmpeg keeps worker threads per codec context). */
 void metro_hle_shutdown(void) {
+    pf_stop();
     if (g_avc) { avc_close(g_avc); g_avc = NULL; }
     if (g_mpeg_at3) { at3_close(g_mpeg_at3); g_mpeg_at3 = NULL; }
     for (int i = 0; i < MAX_ATRAC_IDS; i++) if (g_atrac[i].used) atrac_free(&g_atrac[i]);

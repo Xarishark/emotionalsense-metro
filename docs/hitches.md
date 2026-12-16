@@ -75,5 +75,35 @@ espaço conforme o vídeo é consumido; `RingbufferPut` entrega ~64 KiB (~6 AUs 
 - 4 MiB + trava de cauda (`remaining+1 MiB`): 19→1 underruns, mas o título **não aparece** (preso no fim do filme).
 - `stream_sound_poll` limitado a 1 ms não muda os 19 underruns (não é o feeder de áudio do filme).
 
-**Não enviado.** O próximo passo é pré-carregar/demuxar só o áudio do filme antes do leitor do jogo (ou corrigir o
-fim do filme para tolerar a leitura adiantada); qualquer uma das duas exige rodada própria.
+### Solução (Rodada 57) — pré-carga só do áudio da abertura
+
+`hle_djmax.c` lê `movie/1.pmf` numa thread própria e demuxa **só o áudio** (ATRAC3+) para um FIFO do host. O leitor e
+o ringbuffer do jogo continuam lendo/decodificando o arquivo como antes; o `GetAtracAu` serve do FIFO do jogo quando
+há AU e cai no FIFO pré-carregado quando o do jogo ainda está vazio (contadores de duplicata mantêm os dois em
+sincronia). Assim o EOF e o tempo de título continuam os do jogo, e o PTS vem dos mesmos PES, pelo mesmo
+`ts_take`/`ts_interp_next`. Só ativa quando o tamanho do stream é o do `movie/1.pmf` (abertura; BGA de música não
+ativa). No fim do áudio da abertura o canal 1 é aposentado com `psp_audio_channel_stop(1)` quando o `GetAtracAu`
+devolve `NO_DATA` — sem isso sobrava um underrun de fim de filme.
+
+| | antes | depois |
+|---|---|---|
+| BS abertura (canal 1) | 19 underruns | **0** |
+| CE abertura (canal 1) | 6 underruns | **0** |
+| BS título | vb 7535 | **vb 7534** |
+| CE título | vb 6853 | **vb 6852** |
+
+Áudio: mesmos `blocks`/`mean_dBFS` (BS 2705, −20,6 dBFS; CE 2461, −21,7 dBFS; `silence=0` no canal 1). Sobram só
+2 underruns de **fim de execução** nos canais 2/8 (título) no último vblank do run (BS vb 9000; CE vb 7200), artefato
+de encerramento do teste, não da abertura. Rotas de BGA (`bs_arcade_2b_play`, `arcade_2b_play`) passam sem ativar a
+pré-carga.
+
+### P2 residual — o que sobrou (Rodada 57, perfil de 1 ms)
+
+- **CE `MainGame` (~110 ms):** o perfil mostra `AES` (`0xE4398`/`0xE4148`), `VFPU` (`sv_q`/`lv_q`/`vfpu_regs`),
+  cópias do convidado (`0xFA644`) e o LZO do host, mais ~40 ms de espera em futex do baton enquanto outras threads
+  do jogo carregam. `MainGame - Start` já é 0,010 s; o resto é trabalho síncrono do jogo.
+- **BS retorno à seleção (~178 ms):** o frame de 180 ms tem 90 amostras, 82 na thread principal do jogo, quase todas
+  no carregamento (`psp_read32` 15, `0xF15FC` 12, `psp_write32` 9, LZO do host 8) — não é espera de host.
+- Não há caminho rápido de host que resolva isso sem redirecionar o carregamento do jogo (antecipar na seleção ou
+  dividir entre frames); AES/VFPU do convidado estão em funções chamadas por `psp_call_guest_fn`/mesma TU, fora do
+  `--wrap`.
