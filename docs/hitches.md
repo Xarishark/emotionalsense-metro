@@ -107,3 +107,17 @@ pré-carga.
 - Não há caminho rápido de host que resolva isso sem redirecionar o carregamento do jogo (antecipar na seleção ou
   dividir entre frames); AES/VFPU do convidado estão em funções chamadas por `psp_call_guest_fn`/mesma TU, fora do
   `--wrap`.
+
+### P2 residual — experimentos da Rodada 58 (sem ganho; nada enviado)
+
+- **Forçar inline dos acessores de memória** (`psp_read32`/`psp_write32`... em `mem.h`): o código gerado realmente chamava
+  as cópias out-of-line; com `always_inline` as chamadas sumiram, mas o tempo não mudou (CE `MainGame` 0,070 s vs
+  0,058–0,059 s; frame máx. 112 vs 110 ms); o custo está nos testes de faixa/cópias e no trabalho do jogo, não na
+  chamada. Revertido.
+- **Tuning do cap do stream feeder**: 1 ms continua o melhor (10 ms: `MainGame` 0,058 s, `Result` 0,030 s,
+  frame 110,27 ms; 1 ms: 0,058–0,059 s, `Result` 0,021–0,030 s, frame 110,45 ms). Mantido 1 ms.
+- **Pré-carga/ganchos**: o carregamento do `MainGame` (CE) e do retorno à seleção (BS) é AES/VFPU/cópias do
+  convidado + LZO do host; o AES do convidado está em funções chamadas por `psp_call_guest_fn`/mesma TU e o carregamento
+  é síncrono. Não há gancho de host seguro sem (a) substituir o leitor TPA/AES do convidado por host (via
+  `psp_call_guest_fn` + AES do `libavutil`) ou (b) antecipar o carregamento do `MainGame` na cena de seleção. Fica
+  para uma rodada dedicada; números do P2 residual seguem iguais.
