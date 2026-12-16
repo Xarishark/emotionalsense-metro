@@ -49,11 +49,32 @@
 #include <psprecomp/tex_compress.h>
 #include <psprecomp/window.h>
 
+#if defined(__ANDROID__) && defined(PSPRECOMP_SDL2)
+#include <SDL_main.h>
+#endif
+
+#ifdef __ANDROID__
+#include <jni.h>
+JNIEXPORT void JNICALL
+Java_com_burnermanx_emotionalsense_metro_GameActivity_nativeSetTouchState(
+        JNIEnv *env, jclass cls, jint buttons, jint lx, jint ly, jint triggers) {
+    (void)env;
+    (void)cls;
+    psp_window_set_touch_state((uint32_t)buttons, (uint8_t)lx, (uint8_t)ly, (uint32_t)triggers);
+}
+#endif
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <time.h>
+
+#ifdef __ANDROID__
+#define MAX_INTERNAL_SCALE 4   /* phones: memory and fill rate, as in the P3 host */
+#else
+#define MAX_INTERNAL_SCALE 8
+#endif
 
 void psp_recomp_register(void);   /* in generated metro_register.c */
 void metro_hle_register(void);    /* in game/hle_djmax.c */
@@ -729,7 +750,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     }
 
     if (internal_scale < 0) internal_scale = 0;
-    if (internal_scale > 8) internal_scale = 8;
+    if (internal_scale > MAX_INTERNAL_SCALE) internal_scale = MAX_INTERNAL_SCALE;
     psp_render_scale = internal_scale ? internal_scale : 1;
 
     if (renderer && *renderer) {

@@ -14,3 +14,8 @@ work/
 gen/
 __pycache__/
 launcher/assets/generated/
+build-android/
+android/.gradle/
+android/build/
+android/local.properties
+android/app/build/
