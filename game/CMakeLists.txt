@@ -7,6 +7,26 @@ set(METRO_GEN_DIR "" CACHE PATH
 set(METRO_EDITION "ce_kr" CACHE STRING
     "Target edition table under game/editions/<key>.h")
 
+# Lato (OFL) and Noto Sans subsets (OFL) embedded as C arrays at configure time. They are generated even when only
+# the toolkit/Android kit is built: the kit compiles the host's font sources (tribute.c, mfont.c) on the device.
+foreach(_w Light Bold)
+    string(TOLOWER ${_w} _lw)
+    set(_ttf "${PROJECT_SOURCE_DIR}/third_party/lato/Lato-${_w}.ttf")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_ttf}")
+    file(READ "${_ttf}" _hex HEX)
+    string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," _arr "${_hex}")
+    file(WRITE "${PROJECT_BINARY_DIR}/generated/lato_${_lw}.inc" "${_arr}")
+endforeach()
+foreach(_n regular:NotoSans-Regular-sub.ttf bold:NotoSans-Bold-sub.ttf kr:NotoSansCJKkr-Regular-sub.otf jp:NotoSansCJKjp-Regular-sub.otf)
+    string(REPLACE ":" ";" _p "${_n}")
+    list(GET _p 0 _k)
+    list(GET _p 1 _f)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/third_party/noto/${_f}")
+    file(READ "${PROJECT_SOURCE_DIR}/third_party/noto/${_f}" _hex HEX)
+    string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," _arr "${_hex}")
+    file(WRITE "${PROJECT_BINARY_DIR}/generated/noto_${_k}.inc" "${_arr}")
+endforeach()
+
 if(NOT METRO_GEN_DIR)
     message(STATUS "emotionalsense-metro: METRO_GEN_DIR not set -- building toolkit only.")
     return()
@@ -80,25 +100,6 @@ else()
 endif()
 
 add_dependencies(emotionalsense-metro version_header)
-# Lato (OFL) embedded as C arrays at configure time (third_party/lato), for the tribute text.
-foreach(_w Light Bold)
-    string(TOLOWER ${_w} _lw)
-    set(_ttf "${PROJECT_SOURCE_DIR}/third_party/lato/Lato-${_w}.ttf")
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_ttf}")
-    file(READ "${_ttf}" _hex HEX)
-    string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," _arr "${_hex}")
-    file(WRITE "${PROJECT_BINARY_DIR}/generated/lato_${_lw}.inc" "${_arr}")
-endforeach()
-# Noto Sans subsets (OFL, third_party/noto) embedded the same way, for the sceLibFont stand-in and the host's dialogs.
-foreach(_n regular:NotoSans-Regular-sub.ttf bold:NotoSans-Bold-sub.ttf kr:NotoSansCJKkr-Regular-sub.otf jp:NotoSansCJKjp-Regular-sub.otf)
-    string(REPLACE ":" ";" _p "${_n}")
-    list(GET _p 0 _k)
-    list(GET _p 1 _f)
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/third_party/noto/${_f}")
-    file(READ "${PROJECT_SOURCE_DIR}/third_party/noto/${_f}" _hex HEX)
-    string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," _arr "${_hex}")
-    file(WRITE "${PROJECT_BINARY_DIR}/generated/noto_${_k}.inc" "${_arr}")
-endforeach()
 set_source_files_properties(stb_impl.c PROPERTIES COMPILE_OPTIONS "-w")
 
 if(NOT CMAKE_CROSSCOMPILING)

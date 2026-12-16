@@ -1,110 +1,109 @@
-# EmotionalSense-Metro — Android (test harness)
+# EmotionalSense-Metro no Android (arm64, v0.1.0)
 
-Status: **primeiro estágio do port**, para rodar o jogo no aparelho e medir. O app é um
-harness mínimo (`GameActivity` sobre o `SDLActivity`); ainda **não** tem launcher/SAF,
-preparação do ISO no aparelho, compilador on-device nem atualização.
-O jogo em si é o mesmo código de `game/` e `psprecomp/` (as correções do `AUDIT.md`);
-só o ponto de entrada Android e o empacotamento são novos.
+App Android completo, portado da mecânica do EmotionalSense-P3 (SAF, foreground service, kit on-device, mini-APK do
+módulo, W^X) para o Metro. **Nada derivado dos jogos entra no APK nem no repositório**: o disco é o do jogador, extraído
+no aparelho; o C gerado, o `eboot.elf` e o `.so` do jogo ficam em `filesDir` e são compilados/instalados só no aparelho.
+O APK leva o app e o kit (compilador clang/lld do Termux, sysroot NDK, SDL2, FFmpeg LGPL, pspdecrypt GPL como processo
+separado, allegrexrecomp, `metro_prxreloc`, `libpsprecomp.a`, objetos do host e as fontes/locales/PNGs do launcher).
 
-## O que já funciona
+## Visual: o tema do launcher PC do Metro (decisão de 2026-12-16)
 
-- `game/host.c` inclui `SDL_main.h` no Android (`SDL_main` exportado pela biblioteca).
-- `game/CMakeLists.txt` já compila `libemotionalsense_metro_game.so` como `SHARED` no
-  Android; o build abaixo gera uma biblioteca por edição (`ce_kr`, `bs_kr`).
-- `android/` empacota `libSDL2.so`, `libavutil.so`, `libavcodec.so` e as duas bibliotecas
-  do jogo num APK de teste (`com.burnermanx.emotionalsense.metro`).
-- `android/app/src/main/java/org/libsdl/app/` é o `SDLActivity` do SDL2 2.30.11 (licença zlib),
-  copiado do estágio do P3; o restante do app é só o `GameActivity` deste port.
-- `GameActivity` aceita extras de `adb` para escolher edição, dados, renderer, frames,
-  rota e opções (`--es edition bs`, `--es frames 3600`, `--es script @...`, `--ez perf true`,
-  `--ez autoplay true`, `--es env 'K=V;K=V'`). O data dir é a pasta externa do app;
-  `disc/`, `module/`, `ms/`, `launcher.json`, `disc_lba.txt` e `routes/` são empurrados
-  por `adb push` (o `disc`/`module` de `r31` são somente leitura; `ms` é cópia).
-- **Controles de toque básicos** (`TouchOverlay.java` + JNI `nativeSetTouchState` em
-  `game/host.c`): D-pad, △○✕□, L/R, SELECT e START desenhados sobre a tela; cada toque vira
-  um bit de botão PSP (`psp_window_set_touch_state`). Liga quando não há rota (`--es script`)
-  e pode ser forçado/desligado com `--ez touch true|false`; nas rotas de medição fica
-  desligado para não alterar CPU/GPU. É um layout fixo de botões (sem analógico, gestos ou
-  pistas deslizantes); o overlay completo do P3 é o próximo refinamento.
+O launcher Android **não usa o visual do P3**: usa o mesmo visual do launcher PC do Metro, com os dois temas de
+`launcher/metro_theme.py` — **claro** (Clazziquai) e **escuro** (Black Square) — seguindo o modo claro/escuro do Android
+por padrão (`theme: system`). Os PNGs de fundo/cabeçalho/faixa são os gerados por `launcher/assets/build_assets.py`
+(copiados para `android/app/src/main/assets/theme/`), as cores são as tabelas de `metro_theme.py` (um teste compara),
+a tipografia é Lato Bold + Noto Sans CJK (assets OFL de `third_party/`, copiados pelo Gradle) e as telas são
+SETUP / LOADING / PLAY / OPTIONS com o mesmo desenho: cabeçalho, título grande, painéis, faixa de seleção, rodapé com
+ícones, abas de opções e dicas. O tema troca em runtime pela opção `theme`, pelo rodapé (toque em "Tema"), por
+Tab ou Y (controle/teclado), como no PC. `StageBackgroundView.kt` e as cores/visual do P3 não foram copiados.
 
-## Como foi montado (host Linux)
+## Como montar
 
-Dependências Android (SDL2 + FFmpeg LGPL) vieram do estágio já construído do P3
-(`~/Projects/Recomp/EmotionalSense/build-android/stage/arm64-v8a`), reutilizado só para
-esta primeira medição; o próximo passo do port é um `android_build_deps.sh` próprio do Metro.
+Requisitos: Android SDK (compileSdk 36), NDK 27.2.12479018, JBR do Android Studio e os mesmos downloads do P3
+(SDL2 2.30.11, FFmpeg 7.1, OpenSSL 3.4.0, Termux clang/lld, pspdecrypt no revision fixo). O script baixa/trava as
+versões; `build-android/dl` pode ser copiado de uma árvore já montada.
 
-```sh
-NDK=$HOME/Android/Sdk/ndk/27.2.12479018
-DEPS=$HOME/Projects/Recomp/EmotionalSense/build-android/stage/arm64-v8a
-WT=$HOME/.cache/metro-study/r36s/wt
-# exemplo CE; para BS troque METRO_GEN_DIR/METRO_EDITION e o nome do .so
-cmake -S "$WT" -B /tmp/metro-ce -G Ninja \
-  -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
-  -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 \
-  -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
-  -DPSPRECOMP_BUILD_RECOMPILER=OFF \
-  -DSDL2_INCLUDE_DIR="$DEPS/include;$DEPS/include/SDL2" \
-  -DSDL2_LIBRARY="$DEPS/jniLibs/arm64-v8a/libSDL2.so" \
-  -DCMAKE_SHARED_LINKER_FLAGS="-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384" \
-  -DMETRO_GEN_DIR="$HOME/.cache/metro-study/r36s/ld/gen" -DMETRO_EDITION=ce_kr \
-  -DFFMPEG_INCLUDE_DIRS="$DEPS/include" \
-  -DFFMPEG_LIBRARIES="$DEPS/jniLibs/arm64-v8a/libavcodec.so;$DEPS/jniLibs/arm64-v8a/libavutil.so"
-cmake --build /tmp/metro-ce --target emotionalsense-metro -j8
+```bash
+# 1. Kit + runtime + compilador on-device em build-android/stage/arm64-v8a/
+scripts/android_build_deps.sh --abi arm64-v8a --api 26
+
+# 2. APK (debug para testes; o release usa as mesmas chaves do PC quando ANDROID_KEYSTORE_* existem)
+export JAVA_HOME=/opt/android-studio/jbr ANDROID_HOME=$HOME/Android/Sdk
+(cd android && ./gradlew :app:assembleDebug)
+# saída: android/app/build/outputs/apk/debug/app-debug.apk (debug)
 ```
 
-O APK lê `build-android/stage/arm64-v8a/jniLibs/arm64-v8a/` (ignorado no git):
+Release (mesmo certificado em todos os upgrades do app):
 
-```sh
-mkdir -p "$WT/build-android/stage/arm64-v8a/jniLibs/arm64-v8a"
-cp "$DEPS/jniLibs/arm64-v8a/libSDL2.so" "$DEPS/jniLibs/arm64-v8a/libavcodec.so" \
-   "$DEPS/jniLibs/arm64-v8a/libavutil.so" "$WT/build-android/stage/arm64-v8a/jniLibs/arm64-v8a/"
-cp /tmp/metro-ce/game/libemotionalsense_metro_game.so \
-   "$WT/build-android/stage/arm64-v8a/jniLibs/arm64-v8a/libemotionalsense_metro_game_ce.so"
-# idem BS -> libemotionalsense_metro_game_bs.so
-cd "$WT/android" && JAVA_HOME=/opt/android-studio/jbr ANDROID_HOME=$HOME/Android/Sdk \
-  ./gradlew --offline -PandroidCompileSdk=36 assembleDebug
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+```bash
+ANDROID_KEYSTORE_PATH=... ANDROID_KEYSTORE_PASS=... ANDROID_KEY_ALIAS=... ANDROID_KEY_PASS=... \
+  (cd android && ./gradlew :app:assembleRelease)
 ```
 
-## Rodar
+O `build.gradle.kts` empacota `build-android/stage/arm64-v8a/kit/arm64-v8a/` como `assets/kit-arm64-v8a.tgz`
+(o `kit_manifest.json` ganha o `kit_version`) e gera `assets/gamemodule_manifest.bin` com aapt2. `packageAndroidKit`,
+`buildGameModuleManifest` e `stageMetroAssets` (locales do PC + fontes) rodam antes do `preBuild`. Um kit velho no
+stage gera um APK velho: rode o script de novo quando o host/psprecomp mudar (o stamp do kit entra no dex).
 
-```sh
-S=192.168.31.151:41917
-D=/sdcard/Android/data/com.burnermanx.emotionalsense.metro/files
-adb -s "$S" shell "am start -n com.burnermanx.emotionalsense.metro/.GameActivity \
-  --es edition ce --es data '$D' --es renderer vulkan --es internal_scale 1 \
-  --es frames 500 --ez perf true --es script '@$D/routes/title_ce.script' --es link_charts off"
+## Como funciona
+
+1. **LauncherActivity** (tema do Metro): SAF (`ACTION_OPEN_DOCUMENT`) escolhe ISO/CSO/ZSO; o SFO identifica a edição
+   (`ce_kr` = ULKS46190 1.04, `bs_kr` = ULKS46189 1.13). SETUP/LOADING/PLAY/OPTIONS; o log e o progresso do trabalho
+   vêm do `PrepareJob` (sobrevive à rotação e ao app em segundo plano) com notificação do `PrepareService`.
+2. **Preparo no aparelho** (`RecompPipeline`): extrai o disco para `filesDir` (ou `editions/bs_kr/`), grava
+   `disc_lba.txt`, executa `libpspdecrypt.so` como processo separado, confere o SHA-256 do EBOOT decifrado,
+   reloca com `libmetro_prxreloc.so`, roda `liballegrexrecomp.so funcs` + `emit ... metro --extern ...` para
+   `gen/metro_*.c`, compila com `libclang21.so` do kit e linka com `liblld.so`. O kit tem `objs/` do host por edição e
+   `--wrap=psp_func_<hex>` de `game/editions/<key>.h` (`METRO_FN_*`).
+3. **Instalação W^X**: o `.so` do jogo vai para um mini-APK `com.burnermanx.emotionalsense.metro.gamemodule`, STORED
+   e alinhado a 16 KiB, assinado pelo próprio app (chave RSA local em `filesDir/signing`) e instalado via
+   `PackageInstaller` (é preciso permitir "instalar apps desconhecidos"). `module_state.json` por edição decide
+   ISO → preparar → instalar → jogar; o mini-APK leva as bibliotecas de todas as edições preparadas.
+4. **GameActivity** (`SDLActivity`, processo `:game`): carrega `libSDL2.so`, `libavutil.so`, `libavcodec.so` e o `.so`
+   da edição pelo `nativeLibraryDir` do pacote do módulo (`System.load`). Passa `--data` (pasta da edição),
+   `--config filesDir`, `--edition`, `--ms filesDir/ms`; o host lê o `launcher.json` (o mesmo do PC) e o app aplica
+   por env/CLI o que o host não lê do JSON (`verbose`, `perf`, `trace_audio`, `link_charts`, `son_of_sun_full`,
+   `renderer`, `internal_scale`, `fps`). O diálogo de opções do jogo grava `launcher.json`; ao voltar, o launcher relê.
+   "Abrir o launcher"/"Reiniciar o jogo" usam JNI no host (`openLauncherFromGame`/`restartFromGame`).
+5. **Toque**: o overlay atual do Metro (PAD simples, `TouchOverlay.java`) é mantido; a opção Android "Controles na
+   tela" (`touch_mode`: auto/on/off) mostra/esconde (auto = esconde com gamepad físico). Os gestos/teclado do P3 não
+   foram portados.
+
+## Dados e custódia
+
+`filesDir/` = raiz de dados do PC: `launcher.json`, `disc/`, `disc_lba.txt`, `module/`, `gen/`, `build/`, `ms/`,
+`logs/` (ce_kr na raiz; `bs_kr` em `editions/bs_kr/`), `kit/`, `signing/`, `module_state.json`. Tudo é local; o app
+não tem permissão de INTERNET. `psp-files/` nunca é tocado pelo Android.
+
+## O que ficou fora (nível mínimo desta entrega)
+
+- **Pacote de texturas IA** (`tex_pack`, `tex_model`, `texpack_auto`, botões de criar/ampliar/remover) e rotas de
+  dump: não portados; a aba Texturas mostra só o filtro 4x (`tex_filter`).
+- **Verificador/instalador de atualização do app** (`AppUpdate`) e atualizações PBOOT: o Metro não tem updates de
+  edição (só `ce_kr`/`bs_kr` completos); o app não tem INTERNET.
+- **CHD**: o leitor PC usa libchdr; o kit Android não o tem. Aceita ISO, CSO e ZSO (o mesmo que o P3 aceita); CHD é
+  recusado com mensagem. A UI diz ISO/CSO/ZSO.
+- **Toque por gestos/teclado do P3** e os diálogos nativos desenhados pelo host do P3: não portados; o overlay do
+  Metro continua o PAD.
+- Opções PC só de janela (`scale`, `fullscreen`) não aparecem (Android é sempre tela cheia); `tex_pack`/`tex_model`/
+  `texpack_auto` e a ação "abrir pasta de dados" ficam fora. `open_data` foi trocado por "Exportar logs" (perf/renderer
+  é o que o jogador consegue compartilhar). `edition`, `language`, `theme`, `renderer`, `internal_scale`, `fps`,
+  `high_fps`, `tex_filter`, `buttons`, `confirm`, `speed`, `fever`, `score`, `unlock_all`, `key_match`, `green_notes`,
+  `link_charts`, `son_of_sun_full`, `audio_buf`, `audio_offset`, `verbose`, `perf` e `trace_audio` estão na UI.
+
+## Testes
+
+```bash
+python3 -m unittest discover -s launcher/tests -v     # inclui test_android_edition e test_android_config
+python3 scripts/release_guard.py <apk>                # o APK debug/release deve sair "clean"
+# CMake host: alvo metro_prxreloc + teste tools/test_prxreloc.py (mesma semântica do metro_prxreloc.py do PC)
 ```
 
-Para jogar à mão (overlay de toque ligado, sem rota):
+Strings: os textos vêm de `launcher/locales/*.json` (copiados pelo Gradle) e de `android/app/src/main/assets/android-locales/`
+(5 idiomas, mesmas chaves, teste estático). Onde o PC falava de CHD/computador, o texto Android sobrescreve a chave.
+O teste `test_android_config.py` compara defaults/choices/cores do tema com `metro_config.py`/`metro_theme.py`.
 
-```sh
-adb -s "$S" shell "am start -n com.burnermanx.emotionalsense.metro/.GameActivity \
-  --es edition ce --es data '$D' --es renderer vulkan --es internal_scale 1"
-# BS:
-adb -s "$S" shell "am start -n com.burnermanx.emotionalsense.metro/.GameActivity \
-  --es edition bs --es data '$D/bs' --es renderer vulkan --es internal_scale 1"
-```
+## Verificação nesta rodada
 
-`perf.log` e `renderer.log` ficam em `$D/logs` (ou `$D/bs/logs`); o `EmotionalSense` do
-`logcat` mostra as mesmas linhas. O processo do jogo é o do próprio pacote (sem `:game`).
-
-## Limitações conhecidas / próximos passos
-
-- Sem launcher/SAF: o disco é preparado no PC e empurrado por `adb push` (~4 min por
-  edição em Wi-Fi; CE e BS ocupam ~1,5 GB cada no aparelho).
-- Sem compilador on-device e sem `GameActivity` de troca de edição: cada execução escolhe
-  CE ou BS via `--es edition`; não há `--auto-switch` no Android.
-- Controles de toque são básicos (botões PSP fixos); as medições usam rotas
-  `EMOTIONALSENSE_METRO_SCRIPT` com o overlay desligado. O overlay do P3 (Kotlin, com
-  gestos/analógico) é o próximo refinamento; um gamepad físico já funciona pelo SDL.
-- O `internal_scale` é fixado em 1 na medição; a GPU (Adreno 512) fica perto do budget
-  de 16,7 ms/frame (ver `PERF.md`, seção Android).
-- O `host.c` já limita `MAX_INTERNAL_SCALE` a 4 no Android (como o host do P3) e o `psprecomp`
-  compartilhado traz ADPF/prioridade; ainda faltam `es_android_leave`/JNI completo do P3 (não há
-  launcher para onde voltar neste harness) e o overlay de toque é básico.
-- O overlay do host no Vulkan compõe só a caixa não transparente (scissor; Rodada 52,
-  `EMOTIONALSENSE_OVERLAY_FULL=1` restaura a caixa inteira): no Zenfone o overlay do título caiu
-  de 1,77/1,81 para **0,22 ms/frame** (CE) e de 1,58 para **0,20** (BS); ver `PERF.md`.
-- O host do Metro usa tick de 2 ms (`game/host.c`; `EMOTIONALSENSE_HOST_TICK_US=400` volta ao
-  antigo): A/B no aparelho deu −2,5 p.p. de CPU no título, `switches/s` ~1.130 vs ~2.120.
+O kit arm64 e o APK debug foram gerados/rodados conforme `DEVOLUTIVA.md` (worktree `round-60-android`). **Sem aparelho
+conectado**: nada foi instalado nem jogado; o launcher e o preparo no aparelho não foram medidos em hardware.
