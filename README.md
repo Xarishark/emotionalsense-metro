@@ -18,8 +18,8 @@
 - Your own **ISO of DJMAX Portable Clazziquai Edition** (Korea `ULKS-46190`, version 1.04) or **DJMAX Portable
   Black Square** (Korea `ULKS-46189`, version 1.13), or a **CHD** made from it (PC), or a CSO/ZSO image. Other
   discs (including Black Square Japan) are refused for now. Android accepts ISO, CSO and ZSO (not CHD).
-- A computer with a Vulkan graphics driver (the software renderer works too, but slowly) or an **ARM64
-  Android 8.0+** phone.
+- A computer with a Vulkan graphics driver (the software renderer works too, but slowly) or an **Android
+  8.0+** phone or tablet (arm64 or x86_64).
 - Nothing else: the compiler travels inside the launcher, so no CMake, git, compiler, `-dev` packages or
   network are needed to prepare the game.
 
@@ -34,6 +34,7 @@ check it against `SHA256SUMS`:
 | Windows x86-64 | `EmotionalSense-Metro-0.1.0-windows-x86_64.zip` |
 | Linux x86-64 | `EmotionalSense-Metro-0.1.0-linux-x86_64.AppImage` or `...-linux-x86_64.tar.gz` |
 | Android arm64 (8.0 or later) | `EmotionalSense-Metro-0.1.0-android-arm64.apk` |
+| Android x86_64 (8.0 or later) | `EmotionalSense-Metro-0.1.0-android-x86_64.apk` |
 
 A release also carries the source tarball and the source of the third-party GPL
 tool the launcher runs (see [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)).
@@ -41,9 +42,10 @@ tool the launcher runs (see [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)).
 The AppImage and the `tar.gz` hold the same launcher. Windows: unzip anywhere you
 can write to (not `Program Files`) and run `EmotionalSense-Metro.exe`. Linux: make
 the AppImage executable and run it, or unpack the `tar.gz` and run
-`EmotionalSense-Metro/EmotionalSense-Metro`. Android: install the APK (allow installs
-from your browser or file manager), open it, choose your disc image and press
-prepare; the game is recompiled and compiled on the phone (it takes several minutes)
+`EmotionalSense-Metro/EmotionalSense-Metro`. Android: install the APK for your
+device's architecture (arm64 or x86_64; allow installs from your browser or file
+manager), open it, choose your disc image and press prepare; the game is recompiled
+and compiled on the device (it takes several minutes)
 and the APK itself carries nothing from the game. See [`docs/android.md`](docs/android.md)
 for the Android architecture and what is not in this first Android build (no AI
 texture pack, no in-app update, no CHD).

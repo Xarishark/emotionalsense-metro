@@ -1,4 +1,4 @@
-# EmotionalSense-Metro no Android (arm64, v0.1.0)
+# EmotionalSense-Metro no Android (arm64 e x86_64, v0.1.0)
 
 App Android completo, portado da mecânica do EmotionalSense-P3 (SAF, foreground service, kit on-device, mini-APK do
 módulo, W^X) para o Metro. **Nada derivado dos jogos entra no APK nem no repositório**: o disco é o do jogador, extraído
@@ -24,8 +24,9 @@ Requisitos: Android SDK (compileSdk 36), NDK 27.2.12479018, JBR do Android Studi
 versões; `build-android/dl` pode ser copiado de uma árvore já montada.
 
 ```bash
-# 1. Kit + runtime + compilador on-device em build-android/stage/arm64-v8a/
+# 1. Kit + runtime + compilador on-device em build-android/stage/<abi>/ (arm64-v8a ou x86_64)
 scripts/android_build_deps.sh --abi arm64-v8a --api 26
+scripts/android_build_deps.sh --abi x86_64 --api 26
 
 # 2. APK (debug para testes; o release usa as mesmas chaves do PC quando ANDROID_KEYSTORE_* existem)
 export JAVA_HOME=/opt/android-studio/jbr ANDROID_HOME=$HOME/Android/Sdk
@@ -40,10 +41,12 @@ ANDROID_KEYSTORE_PATH=... ANDROID_KEYSTORE_PASS=... ANDROID_KEY_ALIAS=... ANDROI
   (cd android && ./gradlew :app:assembleRelease)
 ```
 
-O `build.gradle.kts` empacota `build-android/stage/arm64-v8a/kit/arm64-v8a/` como `assets/kit-arm64-v8a.tgz`
-(o `kit_manifest.json` ganha o `kit_version`) e gera `assets/gamemodule_manifest.bin` com aapt2. `packageAndroidKit`,
-`buildGameModuleManifest` e `stageMetroAssets` (locales do PC + fontes) rodam antes do `preBuild`. Um kit velho no
-stage gera um APK velho: rode o script de novo quando o host/psprecomp mudar (o stamp do kit entra no dex).
+O `build.gradle.kts` empacota `build-android/stage/<abi>/kit/<abi>/` como `assets/kit-<abi>.tgz` (o
+`kit_manifest.json` ganha o `kit_version`) e gera `assets/gamemodule_manifest.bin` com aapt2. `packageAndroidKit`,
+`buildGameModuleManifest` e `stageMetroAssets` (locales do PC + fontes) rodam antes do `preBuild`. O release do
+GitHub gera um APK por ABI (`-PandroidAbis=arm64-v8a` e `-PandroidAbis=x86_64`); o debug padrão empacota as ABIs
+cujos kits estão no stage. Um kit velho no stage gera um APK velho: rode o script de novo quando o host/psprecomp
+mudar (o stamp do kit entra no dex).
 
 ## Como funciona
 
@@ -105,5 +108,6 @@ O teste `test_android_config.py` compara defaults/choices/cores do tema com `met
 
 ## Verificação nesta rodada
 
-O kit arm64 e o APK debug foram gerados/rodados conforme `DEVOLUTIVA.md` (worktree `round-60-android`). **Sem aparelho
-conectado**: nada foi instalado nem jogado; o launcher e o preparo no aparelho não foram medidos em hardware.
+O kit arm64 e o APK debug foram gerados/rodados conforme `DEVOLUTIVA.md` (worktree `round-60-android`). O kit
+x86_64 e o APK debug x86_64 foram instalados no emulador; o fluxo SAF, preparo, instalação do módulo e jogo foi
+validado nesse emulador. **Sem aparelho arm64 conectado**: o mesmo fluxo ainda falta em hardware.
