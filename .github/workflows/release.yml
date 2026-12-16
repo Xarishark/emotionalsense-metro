@@ -340,8 +340,16 @@ jobs:
           path: out/EmotionalSense-Metro-*
 
   android:
-    name: android (arm64-v8a)
+    name: android (${{ matrix.abi }})
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - abi: arm64-v8a
+            arch: arm64
+          - abi: x86_64
+            arch: x86_64
     steps:
       - uses: actions/checkout@v7
         with:
@@ -365,10 +373,10 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" --install "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018"
 
-      - name: Build Android native dependencies and kit (arm64-v8a)
-        run: ./scripts/android_build_deps.sh --abi arm64-v8a --ndk "$ANDROID_HOME/ndk/27.2.12479018" --api 26
+      - name: Build Android native dependencies and kit (${{ matrix.abi }})
+        run: ./scripts/android_build_deps.sh --abi ${{ matrix.abi }} --ndk "$ANDROID_HOME/ndk/27.2.12479018" --api 26
 
-      - name: Build Android APK (arm64-v8a)
+      - name: Build Android APK (${{ matrix.abi }})
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
@@ -394,7 +402,7 @@ jobs:
             -alias "$ANDROID_KEY_ALIAS" > "${RUNNER_TEMP}/key.der"
           sha256sum "${RUNNER_TEMP}/key.der" | cut -d' ' -f1 > "${RUNNER_TEMP}/key.sha256"
           test -s "${RUNNER_TEMP}/key.der"
-          ./android/gradlew -p android assembleRelease -PandroidAbis=arm64-v8a -PandroidCompileSdk=36 --no-daemon
+          ./android/gradlew -p android assembleRelease -PandroidAbis=${{ matrix.abi }} -PandroidCompileSdk=36 --no-daemon
 
       - name: Guard
         run: |
@@ -403,10 +411,10 @@ jobs:
           apk=$(find android/app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -n 1)
           test -n "$apk"
           mkdir -p out
-          cp "$apk" "out/EmotionalSense-Metro-$version-android-arm64.apk"
-          python3 scripts/release_guard.py "out/EmotionalSense-Metro-$version-android-arm64.apk"
+          cp "$apk" "out/EmotionalSense-Metro-$version-android-${{ matrix.arch }}.apk"
+          python3 scripts/release_guard.py "out/EmotionalSense-Metro-$version-android-${{ matrix.arch }}.apk"
           apksigner="$ANDROID_HOME/build-tools/36.0.0/apksigner"
-          "$apksigner" verify --verbose --print-certs "out/EmotionalSense-Metro-$version-android-arm64.apk" \
+          "$apksigner" verify --verbose --print-certs "out/EmotionalSense-Metro-$version-android-${{ matrix.arch }}.apk" \
             > "${RUNNER_TEMP}/sig.txt"
           cat "${RUNNER_TEMP}/sig.txt"
           grep -q '^Verified using v2 scheme (APK Signature Scheme v2): true' "${RUNNER_TEMP}/sig.txt"
@@ -426,7 +434,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: android-arm64
+          name: android-${{ matrix.arch }}
           path: out/EmotionalSense-Metro-*
 
   publish:
@@ -447,11 +455,12 @@ jobs:
           cp parts/linux-x86_64/EmotionalSense-Metro-* release/
           cp parts/windows-x86_64/EmotionalSense-Metro-* release/
           cp parts/android-arm64/EmotionalSense-Metro-* release/
-          # the five packages (four PC, one APK), the one .zsync of the AppImage, and nothing else of this shape
-          test "$(ls release/EmotionalSense-Metro-* | wc -l)" = 5
+          cp parts/android-x86_64/EmotionalSense-Metro-* release/
+          # the six packages (four PC, two APKs), the one .zsync of the AppImage, and nothing else of this shape
+          test "$(ls release/EmotionalSense-Metro-* | wc -l)" = 6
           test "$(ls release/*.AppImage.zsync | wc -l)" = 1
           test "$(ls release/*.zip | wc -l)" = 1
-          test "$(ls release/*.apk | wc -l)" = 1
+          test "$(ls release/*.apk | wc -l)" = 2
           # the source tarball is named ...-source.tar.gz (never "-src": RecompLauncher must not take it for a game package)
           test "$(ls release/emotionalsense-metro-*-source.tar.gz | wc -l)" = 1
           test "$(ls release/*-src.tar.gz 2>/dev/null | wc -l)" = 0

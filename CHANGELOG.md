@@ -29,15 +29,16 @@ numbers): they become the release notes on GitHub. The technical list under
   symbols, adjust the audio buffer and the score delay, and run at high frame rates on fast screens.
 - **Your save stays yours.** The launcher keeps the PSP save in one place, backs it up, and never uploads
   anything. Crash reports are written locally and only sent when you choose to open an issue.
-- **Android: the same idea on your phone.** Choose your disc with the system file picker, prepare it on the
-  phone and play with touch controls or a gamepad. The APK carries only the launcher and the build kit.
+- **Android: the same idea on your phone or tablet.** Choose your disc with the system file picker, prepare it
+  on the device and play with touch controls or a gamepad. The APK carries only the launcher and the build
+  kit, on ARM and x86.
 - **Updates for the AppImage.** The AppImage carries its update information; tools such as AppImageUpdate
   can install the next release without downloading it by hand.
 
 ### Added
 
 - Linux x86-64 launcher as an AppImage (with `gh-releases-zsync` update information and the `.zsync` file)
-  and as a `.tar.gz`; Windows x86-64 launcher as a `.zip`; Android arm64 APK.
+  and as a `.tar.gz`; Windows x86-64 launcher as a `.zip`; Android arm64 and x86_64 APKs.
 - Build kit per PC target (zig on Linux, llvm-mingw on Windows): the compiler, SDL2, LGPL FFmpeg, libchdr,
   `pspdecrypt` (GPL-3.0, separate process), `allegrexrecomp`, the runtime and game sources, and the
   per-edition host objects. The kit builds the game from the player's own disc on the player's machine.

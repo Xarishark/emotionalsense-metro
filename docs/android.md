@@ -1,4 +1,4 @@
-# Android (arm64): arquitetura do port do Metro
+# Android (arm64 e x86_64): arquitetura do port do Metro
 
 Documento técnico do app Android do EmotionalSense-Metro (v0.1.0), portado da **mecânica** do EmotionalSense-P3.
 O visual é o do launcher PC do Metro (ver `android/README.md`).
@@ -38,11 +38,11 @@ mantém as margens do PC. O launcher é landscape (`sensorLandscape`), imersivo.
 
 ## Kit (`scripts/android_build_deps.sh`)
 
-- ABI padrão `arm64-v8a` (x86_64 ainda suportado), API 26, NDK 27.2.12479018.
+- ABIs `arm64-v8a` e `x86_64` no release (um APK para cada), API 26, NDK 27.2.12479018.
 - SDL2 2.30.11 (Java do SDL já está versionado em `android/app/src/main/java/org/libsdl/app/`, idêntico ao 2.30.11),
   FFmpeg 7.1 LGPL compartilhado (atrac3/atrac3p/h264), OpenSSL 3.4.0 só estático para o pspdecrypt, pspdecrypt no
   revision fixo (GPL-3.0, processo separado), Termux clang 21/lld 21 + libLLVM/libc++/libiconv/libz/libzstd/libxml2
-  com SONAMEs renomeados, sysroot mínimo do NDK, `libclang_rt.builtins-aarch64-android.a`.
+  com SONAMEs renomeados, sysroot mínimo do NDK, `libclang_rt.builtins-<arch>-android.a` (aarch64 ou x86_64).
 - `libpsprecomp.a`, `allegrexrecomp` standalone, `metro_prxreloc` (C, do P3, mesma semântica do
   `launcher/metro_prxreloc.py`; o Python continua no PC) e os objetos do host: os que incluem `game/edition.h` são
   compilados por edição em `objs/<key>/`, os outros uma vez em `objs/`.
