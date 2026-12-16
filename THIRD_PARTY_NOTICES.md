@@ -7,6 +7,7 @@ from them are **not** part of any release.
 
 | Component | Where | Licence | Source / notes |
 |---|---|---|---|
+| **psprecomp** | git submodule; runtime and sources in the kit | MIT (`licenses/psprecomp-LICENSE.txt`) | https://github.com/burnermanx/psprecomp (fork of https://github.com/sp00nznet/psprecomp) |
 | **pspdecrypt** | `kit/bin/pspdecrypt` (separate program, run by `subprocess`, never linked) | **GPL-3.0** | https://github.com/John-K/pspdecrypt at revision `c156627db7634d395c380c0a9589130f603307fc`; the source archive of that revision is attached to every release; see `licenses/pspdecrypt-SOURCE-OFFER.txt` |
 | **libchdr** | `kit/bin/libchdr.so` or `chdr.dll`, loaded by the launcher with `ctypes` to read CHD disc images | BSD-3-Clause (`licenses/libchdr-LICENSE.txt`) | https://github.com/rtissera/libchdr at revision `47d794151b2b64f6aba60304e6480f4f5a2bc24b`, built by `release.yml`. It carries, compiled in: LZMA SDK 26.02 (public domain), miniz 3.1.2 (MIT), zstd 1.5.7 (BSD-3-Clause, dual GPL-2.0, used under BSD), dr_flac (public domain or MIT-0); their texts are in `licenses/libchdr-deps-LICENSES.txt`. No licence asks for the source to be attached |
 | SDL2 | shared library beside the game | zlib (`licenses/SDL2-zlib.txt`) | https://libsdl.org |
