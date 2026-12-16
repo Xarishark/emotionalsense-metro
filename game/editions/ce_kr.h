@@ -214,6 +214,8 @@
 #define METRO_FN_SCORE_START           0005D818
 #define METRO_FN_SCENE_STEP            00017FD4
 #define METRO_FN_HUD_SET_RECORD        000606E8
+#define METRO_FN_MEMSET                000FA700     /* guest memset(dst, val, n), hot in the load copies */
+#define METRO_FN_LZO_DECOMPRESS        000E8048     /* guest lzo1x decompress: same stream as lk_lzo1x_decompress */
 
 /* Return addresses inside Fever (metro_funcs_043.c) calling Panel::SetSpeedIndex (0x00052108) */
 #define METRO_RA_FEVER_SPEED_END       0x0004CC1Cu  /* Fever::End restores saved speed index */
