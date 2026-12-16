@@ -28,7 +28,8 @@ Two choices: **Open folder** (opens the report's folder in the file manager) and
   exist, the crash comes first, then the Vulkan one.
 - The player attaches the report to the issue; `launcher/metro_launcher.py` also builds a pre-filled `issue_url` and
   `renderer_issue_url` (form `crash.yml`) for tools that want it, but no button opens it.
-- The GUI only; the CLI (`--run`) prints nothing extra and the Android app is not covered yet (it would need the same
-  folder listing in the app's UI).
+- The PC GUI only; the CLI (`--run`) prints nothing extra. On Android the launcher shares the `perf.log` and
+  `renderer.log` files through the system share sheet (`LogShareProvider`); the crash-report dialog above is not
+  in the Android app yet.
 
 `.github/ISSUE_TEMPLATE/crash.yml` is the form the link points to. Tests: `launcher/tests/test_crash_report.py`.

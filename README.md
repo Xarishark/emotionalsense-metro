@@ -44,7 +44,9 @@ the AppImage executable and run it, or unpack the `tar.gz` and run
 `EmotionalSense-Metro/EmotionalSense-Metro`. Android: install the APK (allow installs
 from your browser or file manager), open it, choose your disc image and press
 prepare; the game is recompiled and compiled on the phone (it takes several minutes)
-and the APK itself carries nothing from the game.
+and the APK itself carries nothing from the game. See [`docs/android.md`](docs/android.md)
+for the Android architecture and what is not in this first Android build (no AI
+texture pack, no in-app update, no CHD).
 
 Both **RecompLauncher** and **Quiver Launcher** read the `recomplauncher.json` in
 the package: they install the release, ask for your disc, prepare it with the
