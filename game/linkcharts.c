@@ -35,47 +35,161 @@ static void aes_crypt(void *ctx, uint8_t *buf, size_t blocks, int decrypt) {
 
 #include "linkvfile.h"
 
-/* ---- the Link Disc's charts ------------------------------------------------------------------------------------------ */
-static lk_rec *g_link; static size_t g_nlink;   /* PTFF records of linkdata09..56, sorted by hash */
+/* ---- the Link Disc's charts: metadata now, payload decoded on first read ---------------------------------------------- */
+typedef struct { uint32_t hash, csize, size; uint64_t foff; uint8_t file, lzo, *dec; } lmeta;   /* one decoded-capable record */
+static lmeta *g_link; static size_t g_nlink;   /* linkdata09..56 + 61 records, sorted by hash */
+static char g_link_dir[1400];
+static uint8_t g_faes[62], g_flzo[62];         /* per linkdata file: body AES, records LZO */
+static struct { uint8_t *buf; size_t len; } g_fc[62];   /* decrypted compressed linkdata file, loaded only when a record is read */
 static void *g_own[4096]; static size_t g_nown;   /* heap blocks retained by the virtual files */
 static void own_add(void *p) { if (p && g_nown < sizeof g_own / sizeof g_own[0]) g_own[g_nown++] = p; }
 
 static int cmp_rec(const void *a, const void *b) {
-    uint32_t x = ((const lk_rec *)a)->hash, y = ((const lk_rec *)b)->hash;
+    uint32_t x = ((const lmeta *)a)->hash, y = ((const lmeta *)b)->hash;
     return x < y ? -1 : x > y;
 }
-static const lk_rec *link_find(uint32_t h) {
-    lk_rec k = { h, 0, NULL };
+static const lmeta *link_find(uint32_t h) {
+    lmeta k = { h, 0, 0, 0, 0, 0, NULL };
     return bsearch(&k, g_link, g_nlink, sizeof k, cmp_rec);
 }
 
+static uint8_t *lzo_decode(const uint8_t *src, uint32_t cs, uint32_t *outlen) {
+    size_t cap = (size_t)cs * 8 + 4096;
+    for (;;) {
+        uint8_t *d = malloc(cap);
+        if (!d) return NULL;
+        int64_t r = lk_lzo1x_decompress(src, cs, d, cap);
+        if (r >= 0) { *outlen = (uint32_t)r; return d; }
+        free(d);
+        if (cap >= ((size_t)1 << 28)) return NULL;
+        cap *= 4;
+    }
+}
+
+/* Parse one .tpk buffer into metadata, decoding each record only to learn its real size and kind; payloads are freed. */
+static int meta_parse_buf(uint8_t *b, size_t n, uint64_t base, int file, int want_kind, lmeta **out, size_t *nout) {
+    *out = NULL; *nout = 0;
+    if (n < 12) return -1;
+    size_t count = b[6] | (size_t)(b[7] << 8);
+    uint8_t *body = b + 12; size_t bl = n - 12;
+    if (b[5] == 1) aes_crypt(&g_cx, body, bl / 16, 1);
+    lmeta *arr = NULL; size_t na = 0, cap = 0, pos = 0;
+    for (size_t k = 0; k < count; k++) {
+        if (pos + 16 > bl) goto bad;
+        uint32_t h = rd32(body + pos), cs = rd32(body + pos + 4);
+        if (cs > bl - pos - 16) goto bad;
+        const uint8_t *src = body + pos + 16;
+        uint8_t *tmp = NULL; uint32_t size;
+        if (b[4] == 1) { tmp = lzo_decode(src, cs, &size); if (!tmp) goto bad; }
+        else size = cs;
+        const uint8_t *p = tmp ? tmp : src;
+        int keep = !want_kind || (size >= 4 && (!memcmp(p, "PTFF", 4) || !memcmp(p, "MIG.", 4)));
+        if (keep) {
+            if (na == cap) {
+                size_t nc = cap ? cap * 2 : 512;
+                lmeta *q = realloc(arr, nc * sizeof *q);
+                if (!q) { free(tmp); goto bad; }
+                arr = q; cap = nc;
+            }
+            arr[na++] = (lmeta){ h, cs, size, base + 12 + pos + 16, (uint8_t)file, b[4], NULL };
+        }
+        free(tmp);
+        pos += 16 + cs;
+    }
+    *out = arr; *nout = na;
+    return 0;
+bad:
+    free(arr);
+    return -1;
+}
+
 static int load_link_charts(const char *dir) {
+    snprintf(g_link_dir, sizeof g_link_dir, "%s", dir);
     size_t cap = 0;
     for (int i = 9; i <= 61; i++) {
         if (i > 56 && i != 61) continue;   /* 09..56: one CE song each; 61: the disc art of every song and difficulty */
-        char p[1400]; size_t n;
+        char p[1500]; size_t n;
         snprintf(p, sizeof p, "%s/linkdata%02d.tpk", dir, i);
         uint8_t *b = slurp(p, &n);
         if (!b) continue;
-        lk_tpk t;
-        if (lk_tpk_parse(b, n, aes_crypt, &g_cx, &t) == 0) {
-            for (size_t k = 0; k < t.n; k++) {
-                if (t.rec[k].size < 4 || (memcmp(t.rec[k].data, "PTFF", 4) && memcmp(t.rec[k].data, "MIG.", 4))) continue;   /* charts and gim pictures */
+        g_faes[i] = n > 5 ? b[5] : 0; g_flzo[i] = n > 4 ? b[4] : 0;
+        lmeta *arr = NULL; size_t na = 0;
+        if (meta_parse_buf(b, n, 0, i, 1, &arr, &na) == 0) {
+            for (size_t k = 0; k < na; k++) {
                 if (g_nlink == cap) {
                     cap = cap ? cap * 2 : 512;
-                    lk_rec *p = realloc(g_link, cap * sizeof *g_link);
-                    if (!p) { free(b); return -1; }
-                    g_link = p;
+                    lmeta *q = realloc(g_link, cap * sizeof *g_link);
+                    if (!q) { free(arr); free(b); return -1; }
+                    g_link = q;
                 }
-                g_link[g_nlink++] = t.rec[k];
-                t.rec[k].data = NULL;   /* ownership moved */
+                g_link[g_nlink++] = arr[k];
             }
-            lk_tpk_free(&t);
+            free(arr);
         }
         free(b);
     }
     qsort(g_link, g_nlink, sizeof *g_link, cmp_rec);
     return g_nlink ? 0 : -1;
+}
+
+/* The linkdata file's compressed bytes, decrypted once on first use; only the files a played scene touches are kept. */
+static uint8_t *fcache_get(int file, size_t *len) {
+    if (file <= 0 || file >= 62) return NULL;
+    if (g_fc[file].buf) { *len = g_fc[file].len; return g_fc[file].buf; }
+    char p[1500]; size_t n;
+    snprintf(p, sizeof p, "%s/linkdata%02d.tpk", g_link_dir, file);
+    uint8_t *b = slurp(p, &n);
+    if (!b) return NULL;
+    if (g_faes[file] && n > 12) aes_crypt(&g_cx, b + 12, (n - 12) / 16, 1);
+    g_fc[file].buf = b; g_fc[file].len = n;
+    *len = n; return b;
+}
+
+/* A lazy segment carries a linkdata record: raw = its LZO bytes (for a rebuilt LZO TPK), else decoded bytes. */
+static int lazy_load(void *ctx, const uint8_t **out, size_t *len) {
+    uintptr_t u = (uintptr_t)ctx; const int raw = (int)(u & 1);
+    lmeta *m = (lmeta *)(u & ~(uintptr_t)1);
+    size_t fn;
+    uint8_t *fb = fcache_get(m->file, &fn);
+    if (!fb || m->foff + m->csize > fn) return -1;
+    const uint8_t *src = fb + m->foff;
+    if (raw) { *out = src; *len = m->csize; return 0; }
+    if (m->dec) { *out = m->dec; *len = m->size; return 0; }
+    if (!m->lzo) { if (m->csize != m->size) return -1; *out = src; *len = m->size; return 0; }
+    uint8_t *d = malloc(m->size ? m->size : 1);
+    if (!d) return -1;
+    int64_t r = lk_lzo1x_decompress(src, m->csize, d, m->size);
+    if (r < 0 || (uint32_t)r != m->size) { free(d); return -1; }
+    m->dec = d; *out = d; *len = m->size;
+    return 0;
+}
+static void lazy_release(void *ctx) {
+    uintptr_t u = (uintptr_t)ctx;
+    if (u & 1) return;   /* raw: the bytes live in the file cache */
+    lmeta *m = (lmeta *)(u & ~(uintptr_t)1);
+    free(m->dec); m->dec = NULL;
+}
+
+/* Init-time comparison only: decode one linkdata record into a temporary buffer (no cache kept). */
+static uint8_t *link_decode_temp(const lmeta *m, uint32_t *outlen) {
+    char p[1500]; size_t n;
+    snprintf(p, sizeof p, "%s/linkdata%02d.tpk", g_link_dir, m->file);
+    uint8_t *b = slurp(p, &n);
+    if (!b) return NULL;
+    if (g_faes[m->file] && n > 12) aes_crypt(&g_cx, b + 12, (n - 12) / 16, 1);
+    if (m->foff + m->csize > n) { free(b); return NULL; }
+    uint8_t *out;
+    if (m->lzo) {
+        out = malloc(m->size ? m->size : 1);
+        int64_t r = out ? lk_lzo1x_decompress(b + m->foff, m->csize, out, m->size) : -1;
+        if (!out || r < 0 || (uint32_t)r != m->size) { free(out); out = NULL; }
+    } else if (m->csize == m->size) {
+        out = malloc(m->size ? m->size : 1);
+        if (out) memcpy(out, b + m->foff, m->size);
+    } else out = NULL;
+    free(b);
+    if (out) *outlen = m->size;
+    return out;
 }
 
 /* ---- the music list: the CE's rows with the Link Disc's columns (the 6kfx ones stay: the CE has no 6B FX) ------------- */
@@ -192,13 +306,22 @@ static int displaced(const char *song, const char *mode, int e, const uint8_t *c
     for (size_t d = 1; d < sizeof k_difs / sizeof *k_difs; d++) {
         char path[300];
         snprintf(path, sizeof path, "song/%s/%s_%s_%s%s.pt", song, song, mode, k_difs[d], e ? "_e" : "");
-        const lk_rec *l = link_find(lk_djb2(path));
-        if (l && l->size == len && !memcmp(l->data, cur, len)) return 1;
+        const lmeta *l = link_find(lk_djb2(path));
+        if (!l || l->size != len) continue;
+        uint32_t ll; uint8_t *ld = link_decode_temp(l, &ll);
+        if (ld && ll == len && !memcmp(ld, cur, len)) { free(ld); return 1; }
+        free(ld);
     }
     return 0;
 }
 
-typedef struct { const uint8_t *data; uint32_t len; int idx; uint32_t hash; } want;   /* idx: record replaced, -1 appended */
+/* One record to add/replace in a song package: lr != NULL is a lazy linkdata payload; else `data` is an owned copy. */
+typedef struct { const lmeta *lr; const uint8_t *data; uint32_t len; int idx; uint32_t hash; } want;   /* idx: record replaced, -1 appended */
+
+static int add_want(vfile *v, const want *w) {
+    if (w->lr) return add_lazy(v, (void *)((uintptr_t)w->lr), w->len);
+    return add_mem(v, w->data, w->len);
+}
 
 typedef struct {
     vfile *v; FILE *fb, *fd;            /* base file, disc file (the same FILE without Season 2) */
@@ -229,19 +352,27 @@ static void build_song(bctx *c, const char *song) {
             for (int e = 0; e < 2; e++) {
                 snprintf(path, sizeof path, "song/%s/%s_%s_%s%s.pt", song, song, k_modes[m], k_difs[d], e ? "_e" : "");
                 uint32_t h = lk_djb2(path);
-                const lk_rec *lk = link_find(h);
+                const lmeta *lk = link_find(h);
                 int bi = pkg_find(&pb, h);
                 uint8_t *cur = NULL; uint32_t curlen = 0;
                 if (bi >= 0) { cur = pkg_data(c->fb, &pb, bi); curlen = pb.r[bi].cs; }
                 if (lk) {
-                    if (bi < 0) { w[nw++] = (want){ lk->data, lk->size, -1, h }; c->st.added++; }
-                    else if (!cur || curlen != lk->size || memcmp(cur, lk->data, curlen)) { w[nw++] = (want){ lk->data, lk->size, bi, h }; c->st.replaced++; }
+                    if (bi < 0) { w[nw++] = (want){ lk, NULL, lk->size, -1, h }; c->st.added++; }
+                    else {
+                        int diff = !cur || curlen != lk->size;
+                        if (!diff) {
+                            uint32_t ll; uint8_t *ld = link_decode_temp(lk, &ll);
+                            if (!ld || ll != curlen || memcmp(cur, ld, curlen)) diff = 1;
+                            free(ld);
+                        }
+                        if (diff) { w[nw++] = (want){ lk, NULL, lk->size, bi, h }; c->st.replaced++; }
+                    }
                 } else if (d == 0 && bi >= 0 && pd.n && cur && displaced(song, k_modes[m], e, cur, curlen)) {
                     /* Season 2 put this mode's HD/MX chart in the NM slot (the Link Disc gives it its own slot): the disc's NM goes back */
                     int di = pkg_find(&pd, h);
                     uint8_t *orig = di >= 0 ? pkg_data(c->fd, &pd, di) : NULL;
                     if (orig) {
-                        w[nw++] = (want){ orig, pd.r[di].cs, bi, h }; own_add(orig); orig = NULL; restored++;
+                        w[nw++] = (want){ NULL, orig, pd.r[di].cs, bi, h }; own_add(orig); orig = NULL; restored++;
                     }
                     free(orig);
                 }
@@ -252,8 +383,8 @@ static void build_song(bctx *c, const char *song) {
         for (int n = 1; n <= 2; n++) {
             snprintf(path, sizeof path, "song/%s/%s_%s_%d.gim", song, song, k_pdifs[d], n);
             uint32_t h = lk_djb2(path);
-            const lk_rec *lk = link_find(h);
-            if (lk && pkg_find(&pb, h) < 0 && nw < 64) { w[nw++] = (want){ lk->data, lk->size, -1, h }; c->st.art++; }
+            const lmeta *lk = link_find(h);
+            if (lk && pkg_find(&pb, h) < 0 && nw < 64) { w[nw++] = (want){ lk, NULL, lk->size, -1, h }; c->st.art++; }
         }
     if (!nw) { free(pb.r); free(pd.r); return; }
     c->st.restored += restored; c->st.songs++; c->st.s2_songs += restored > 0;
@@ -280,14 +411,14 @@ static void build_song(bctx *c, const char *song) {
             uint8_t *h = hd + hp; hp += 16;
             wr32(h, pb.r[i].hash); wr32(h + 4, len); wr32(h + 8, (uint32_t)off); wr32(h + 12, pb.r[i].w3);
             add_mem(c->v, h, 16);
-            if (k >= 0) add_mem(c->v, w[k].data, len); else add_file(c->v, pb.r[i].foff, len);
+            if (k >= 0) add_want(c->v, &w[k]); else add_file(c->v, pb.r[i].foff, len);
         }
         off += len;
     }
     for (int j = 0; j < nw; j++) if (w[j].idx < 0) {
         uint8_t *h = hd + hp; hp += 16;
         wr32(h, w[j].hash); wr32(h + 4, w[j].len); wr32(h + 8, (uint32_t)off); wr32(h + 12, 0);
-        add_mem(c->v, h, 16); add_mem(c->v, w[j].data, w[j].len); off += w[j].len;
+        add_mem(c->v, h, 16); add_want(c->v, &w[j]); off += w[j].len;
     }
     wr32(c->tab + 16 * ei + 4, (uint32_t)(12 + total));
     wr32(c->tab + 16 * ei + 8, (uint32_t)start);
@@ -328,45 +459,86 @@ static int key_ok(const uint8_t *tab, uint16_t count, uint64_t fsize) {
 }
 
 /* system/disc.tpk holds the disc picture of every song and difficulty (system/disc/<song>_<dif>.gim); the CE has NM and HD only and falls back to the
- * "random" picture for the rest. The ones the Link Disc carries are added. */
+ * "random" picture for the rest. The Link Disc's pictures are appended as lazy LZO records: the base TPK body is kept as a file segment (one read from
+ * data.tpa) and only the added records' compressed bytes are read (lazily) from linkdata. */
 static void add_disc_art(bctx *c, char names[][64], int nsong) {
     uint32_t ph = lk_djb2("system/disc.tpk");
     int ei = find_entry(c->tab, c->count, ph);
     if (ei < 0) return;
     uint32_t size = rd32(c->tab + 16 * ei + 4);
+    uint64_t at = rd32(c->tab + 16 * ei + 8);
+    uint8_t hdr[12];
+    if (size < 12 || !read_at(c->fb, at, hdr, 12)) return;
+    if (hdr[4] != 1 || hdr[5] != 0) {   /* the base disc TPK is LZO and clear on this game; leave it untouched otherwise */
+        psp_log("link charts: system/disc.tpk has an unexpected format (hdr4=%u hdr5=%u); disc art not added\n", (unsigned)hdr[4], (unsigned)hdr[5]);
+        return;
+    }
     uint8_t *buf = malloc(size ? size : 1);
-    lk_tpk t;
-    lk_rec *all = NULL;
-    if (!buf || !read_at(c->fb, rd32(c->tab + 16 * ei + 8), buf, size) || lk_tpk_parse(buf, size, aes_crypt, &g_cx, &t)) { free(buf); return; }
-    all = malloc((t.n + (size_t)nsong * 4 + 1) * sizeof *all);
-    size_t n = t.n;
-    if (all) {
-        memcpy(all, t.rec, t.n * sizeof *all);
-        for (int i = 0; i < nsong; i++)
-            for (size_t d = 0; d < 4; d++) {
-                char path[300];
-                snprintf(path, sizeof path, "system/disc/%s_%s.gim", names[i], k_pdifs[d]);
-                uint32_t h = lk_djb2(path);
-                const lk_rec *lk = link_find(h);
-                int have = 0;
-                for (size_t k = 0; k < t.n; k++) if (t.rec[k].hash == h) have = 1;
-                if (lk && !have) all[n++] = *lk;
-            }
-    }
-    if (all && n > t.n) {
-        size_t nl;
-        uint8_t *img = lk_tpk_build(t.hdr, all, n, aes_crypt, &g_cx, &nl);
-        if (img) {
-            uint64_t start = c->v->size;
-            add_mem(c->v, img, nl);
-            own_add(img);
-            wr32(c->tab + 16 * ei + 4, (uint32_t)nl);
-            wr32(c->tab + 16 * ei + 8, (uint32_t)start);
-            c->cursor = c->v->size;
-            c->st.art += (int)(n - t.n);
+    lmeta *base = NULL; size_t nb = 0;
+    if (!buf || !read_at(c->fb, at, buf, size) || meta_parse_buf(buf, size, at, 0, 0, &base, &nb) != 0) { free(buf); free(base); return; }
+    free(buf);
+    const lmeta **add = malloc(((size_t)nsong * 4 + 1) * sizeof *add);
+    if (!add) { free(base); return; }
+    size_t na = 0;
+    for (int i = 0; i < nsong; i++)
+        for (size_t d = 0; d < 4; d++) {
+            char path[300];
+            snprintf(path, sizeof path, "system/disc/%s_%s.gim", names[i], k_pdifs[d]);
+            uint32_t h = lk_djb2(path);
+            int have = 0;
+            for (size_t k = 0; k < nb; k++) if (base[k].hash == h) have = 1;
+            const lmeta *lk = link_find(h);
+            if (!have && lk && lk->lzo) add[na++] = lk;
         }
+    if (!na) { free(add); free(base); return; }
+    uint64_t total_dec = 0, base_body = 0;
+    for (size_t k = 0; k < nb; k++) { total_dec += base[k].size; base_body += 16 + base[k].csize; }
+    uint64_t added_body = 0;
+    for (size_t j = 0; j < na; j++) added_body += 16 + add[j]->csize;
+    uint64_t body = base_body + added_body;
+    uint8_t *hd = malloc(12 + 16 * na);
+    if (!hd) { free(add); free(base); return; }
+    own_add(hd);
+    memcpy(hd, hdr, 12);
+    size_t ncount = nb + na;
+    hd[6] = (uint8_t)ncount; hd[7] = (uint8_t)(ncount >> 8);
+    wr32(hd + 8, (uint32_t)body);
+    uint64_t start = c->v->size;
+    add_mem(c->v, hd, 12);
+    add_file(c->v, at + 12, base_body);   /* base records, unchanged (headers + LZO payloads; drop any trailing pad) */
+    for (size_t j = 0; j < na; j++) {
+        uint8_t *h = hd + 12 + 16 * j;
+        wr32(h, add[j]->hash); wr32(h + 4, add[j]->csize); wr32(h + 8, (uint32_t)total_dec); wr32(h + 12, 0);
+        add_mem(c->v, h, 16);
+        add_lazy(c->v, (void *)((uintptr_t)add[j] | 1), add[j]->csize);   /* raw LZO bytes */
+        total_dec += add[j]->size;
     }
-    free(all); lk_tpk_free(&t); free(buf);
+    wr32(c->tab + 16 * ei + 4, (uint32_t)(12 + body));
+    wr32(c->tab + 16 * ei + 8, (uint32_t)start);
+    c->cursor = start + 12 + body;
+    c->st.art += (int)na;
+    if (getenv("EMOTIONALSENSE_LINK_CHECK")) {
+        uint32_t nl = (uint32_t)(12 + body);
+        uint8_t *img = malloc(nl ? nl : 1);
+        int64_t r = img ? vread(c->v, start, img, nl) : -1;
+        lk_tpk t = { 0 };
+        int rc = (r == (int64_t)nl) ? lk_tpk_parse(img, nl, aes_crypt, &g_cx, &t) : -2;
+        psp_log("link check: disc virtual %u bytes, read %lld, parse %d, records %zu (base %zu + added %zu)\n",
+                nl, (long long)r, rc, t.n, nb, na);
+        if (rc != 0 && img) {
+            size_t cnt = img[6] | ((size_t)img[7] << 8), pos = 0, bl = nl - 12;
+            for (size_t k = 0; k < cnt; k++) {
+                if (pos + 16 > bl) { psp_log("link check: rec %zu hdr past body (%zu/%zu)\n", k, pos, bl); break; }
+                uint32_t h = rd32(img + 12 + pos), cs = rd32(img + 12 + pos + 4);
+                if (cs > bl - pos - 16) { psp_log("link check: rec %zu cs=%u past body (pos %zu, bl %zu)\n", k, cs, pos, bl); break; }
+                uint32_t dl; uint8_t *d = lzo_decode(img + 12 + pos + 16, cs, &dl);
+                if (!d) { psp_log("link check: rec %zu hash=%08X cs=%u LZO fail (pos %zu)\n", k, h, cs, pos); break; }
+                free(d); pos += 16 + cs;
+            }
+        }
+        lk_tpk_free(&t); free(img);
+    }
+    free(add); free(base);
 }
 
 /* One virtual data.tpa over `base` (the disc's file, or Season 2's with `disc` the disc's); 0 on success. */
@@ -397,6 +569,7 @@ static int make_tpa(vfile *v, const char *base, const char *disc, char names[][6
         tabd = tabdb;
     }
     v->f = fb;
+    v->load = lazy_load; v->release = lazy_release;
     add_mem(v, tabb, 12 + 16 * (uint64_t)cnt);       /* patched below, same buffer */
     add_file(v, 12 + 16 * (uint64_t)cnt, bsize - 12 - 16 * (uint64_t)cnt);
     {
@@ -429,8 +602,10 @@ void metro_link_charts_shutdown(void) {
     }
     for (size_t i = 0; i < g_nown; i++) free(g_own[i]);
     g_nown = 0;
-    for (size_t i = 0; i < g_nlink; i++) free(g_link[i].data);
+    for (size_t i = 0; i < g_nlink; i++) free(g_link[i].dec);
     free(g_link); g_link = NULL; g_nlink = 0;
+    for (int i = 0; i < 62; i++) { free(g_fc[i].buf); g_fc[i].buf = NULL; g_fc[i].len = 0; }
+    memset(g_faes, 0, sizeof g_faes); memset(g_flzo, 0, sizeof g_flzo); g_link_dir[0] = 0;
     av_free(g_cx.enc); av_free(g_cx.dec);
     memset(&g_cx, 0, sizeof g_cx);
     memset(g_vf, 0, sizeof g_vf);

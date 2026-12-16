@@ -33,7 +33,7 @@ Os `.gim` de `system/disc/` (e os jackets `song/<m>/<m>_<dif>_<1|2>.gim`) que o 
 A lista de músicas (`common_script.tpk`) ganha, linha a linha pelo nome da música, as colunas do Link Disc (níveis HD/MX, `dptypekey`,
 `dplevel`, "abertura inicial"), menos as `6kfx_*` (ficam 0). O `data.tpa` e a lista são **arquivos virtuais** do `iofilemgr`:
 a tabela corrigida e os pacotes novos são servidos na leitura (pedaços do arquivo original mais pedaços em memória); nada de
-cópia de 330 MB. Custo medido: 35 a 90 ms na partida.
+cópia de 330 MB. Custo medido: **39–50 ms** na partida (93 ms com Season 2; antes 35–90 ms).
 
 Linha no log (`EMOTIONALSENSE_METRO_LOG=1`): `link charts: N songs, +A charts, R replaced, L list rows updated; season 2: ...`.
 
@@ -50,5 +50,5 @@ variável; ver [launcher.md](launcher.md)).
 ## Limites
 - 6B FX não existe no CE (código e UI): fora.
 - A lista só é trocada se o disco do BS estiver preparado; edição BS e BS-JP não usam.
-- Memória: os registros lidos somam **29,9 MB** (11,2 MB de charts PTFF + 18,7 MB de imagens MIG); 21,0 MB são usados nos arquivos virtuais e 8,9 MB não são. Um protótipo da Rodada 52 que liberava os 8,9 MB não usados não reduziu o RSS (o delta título CE com/sem Link Charts ficou em **37,1 MB**, contra 37,3 MB antes; o ganho de RSS do título veio do apresentador `null`, não daqui) e foi revertido. Carregar os 21 MB usados sob demanda (segmentos preguiçosos nos arquivos virtuais) continua como oportunidade; o total fica vivo até o fim do processo (no shell, até o `dlclose`).
-- Android/Windows: compila no NDK; não medido lá.
+- **Memória (Rodada 53):** os registros somam 29,9 MB (11,2 PTFF + 18,7 MIG), mas o init guarda só **metadados** (hash, tamanho, offset/csize, arquivo); o payload só é decodificado quando o jogo lê. O arquivo `linkdata` comprimido é decriptado uma vez e cacheado apenas quando uma leitura o toca (título: nenhum; seleção: `linkdata61`; música: o `linkdata` da música). Os TPKs remontados usam segmentos preguiçosos (`game/linkvfile.h`: `add_lazy`/`load`/`release`); o `system/disc.tpk` novo mantém o corpo LZO original como segmento do `data.tpa` e anexa só as 24 artes do Link Disc como LZO cru. Leitura medida: **0 B no título, 4,0 MB na seleção, 9,4 MB na música**; RSS CE `null`: título **84,1 MB** (vs 118,4; link off 81,3; delta 2,8 MB em vez de 37,1), seleção **88,9 MB** (vs 121,3), música **87,4→93,3 MB** (vs 119,0→124,1). CPU/fps iguais; capturas Vulkan de seleção e gameplay (`link_4b_mx`) ficaram **byte-idênticas** às do build anterior; `EMOTIONALSENSE_LINK_CHECK=1` valida o TPK do disco no init (121 registros: 97 base + 24 Link Disc).
+- Android/Windows: compila no NDK; o Link Charts continua desligado nas medições Android (`link_charts=off`).
