@@ -1736,7 +1736,9 @@ void metro_hle_shutdown(void) {
     free(g_au_buf); g_au_buf = NULL;
 }
 
+void metro_hitch_init(void);
 void metro_hle_register(void) {
+    metro_hitch_init();
     /* SysMemUserForUser */
     psp_hle_register(0xF919F628, "SysMemUserForUser", "sceKernelTotalFreeMemSize",             hle_KernelTotalFreeMemSize);
     psp_hle_register(0x1B4217BC, "SysMemUserForUser", "sceKernelSetCompiledSdkVersion603_605", hle_ok);
