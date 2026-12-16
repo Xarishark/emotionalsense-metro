@@ -19,7 +19,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            ninja-build libsdl2-dev libvulkan-dev python3-pil python3-pil.imagetk \
+            ninja-build pkg-config libsdl2-dev libavcodec-dev libavutil-dev libvulkan-dev \
+            python3-pil python3-pil.imagetk \
             python3-tk python3-fonttools
       - name: Configure
         run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON

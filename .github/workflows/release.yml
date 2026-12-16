@@ -140,8 +140,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            ninja-build cmake g++ make libsdl2-dev libvulkan-dev xz-utils libfuse2 file \
-            squashfs-tools libssl-dev zlib1g-dev python3-tk
+            ninja-build cmake g++ make pkg-config libsdl2-dev libavcodec-dev libavutil-dev \
+            libvulkan-dev xz-utils libfuse2 file squashfs-tools libssl-dev zlib1g-dev python3-tk
           python -m pip install pyinstaller pillow numpy fonttools brotli
 
       - name: Manifest agrees with CMake
@@ -339,8 +339,98 @@ jobs:
           name: windows-x86_64
           path: out/EmotionalSense-Metro-*
 
+  android:
+    name: android (arm64-v8a)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build python3 curl unzip xz-utils zstd binutils
+
+      - name: Android SDK components (API 36, build-tools 36.0.0, NDK 27.2.12479018)
+        run: |
+          set -eu
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" --install "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018"
+
+      - name: Build Android native dependencies and kit (arm64-v8a)
+        run: ./scripts/android_build_deps.sh --abi arm64-v8a --ndk "$ANDROID_HOME/ndk/27.2.12479018" --api 26
+
+      - name: Build Android APK (arm64-v8a)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+        # A release APK must carry the project's own key: Android installs an update only over an
+        # app signed by the same key, and the debug key Gradle would fall back to is made afresh on
+        # every runner. A missing secret stops the release instead.
+        run: |
+          set -eu
+          missing=""
+          for s in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASS ANDROID_KEY_ALIAS ANDROID_KEY_PASS; do
+            eval "v=\${$s:-}"
+            [ -n "$v" ] || missing="$missing $s"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::release signing secrets missing:$missing"
+            exit 1
+          fi
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "${RUNNER_TEMP}/release.keystore"
+          export ANDROID_KEYSTORE_PATH="${RUNNER_TEMP}/release.keystore"
+          keytool -exportcert -keystore "$ANDROID_KEYSTORE_PATH" -storepass:env ANDROID_KEYSTORE_PASS \
+            -alias "$ANDROID_KEY_ALIAS" > "${RUNNER_TEMP}/key.der"
+          sha256sum "${RUNNER_TEMP}/key.der" | cut -d' ' -f1 > "${RUNNER_TEMP}/key.sha256"
+          test -s "${RUNNER_TEMP}/key.der"
+          ./android/gradlew -p android assembleRelease -PandroidAbis=arm64-v8a -PandroidCompileSdk=36 --no-daemon
+
+      - name: Guard
+        run: |
+          set -eu
+          version=$(sed -n 's/^project(emotionalsense_metro VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          apk=$(find android/app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -n 1)
+          test -n "$apk"
+          mkdir -p out
+          cp "$apk" "out/EmotionalSense-Metro-$version-android-arm64.apk"
+          python3 scripts/release_guard.py "out/EmotionalSense-Metro-$version-android-arm64.apk"
+          apksigner="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          "$apksigner" verify --verbose --print-certs "out/EmotionalSense-Metro-$version-android-arm64.apk" \
+            > "${RUNNER_TEMP}/sig.txt"
+          cat "${RUNNER_TEMP}/sig.txt"
+          grep -q '^Verified using v2 scheme (APK Signature Scheme v2): true' "${RUNNER_TEMP}/sig.txt"
+          test "$(grep -c '^Signer #[0-9]* certificate SHA-256 digest:' "${RUNNER_TEMP}/sig.txt")" = 1
+          if grep -q 'certificate DN: .*CN=Android Debug' "${RUNNER_TEMP}/sig.txt"; then
+            echo "::error::the APK is signed with a debug key"
+            exit 1
+          fi
+          got=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "${RUNNER_TEMP}/sig.txt")
+          want=$(cat "${RUNNER_TEMP}/key.sha256")
+          if [ "$got" != "$want" ]; then
+            echo "::error::the APK's signer ($got) is not the release key ($want)"
+            exit 1
+          fi
+          echo "signed with the release key: $got"
+          rm -f "${RUNNER_TEMP}/release.keystore"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android-arm64
+          path: out/EmotionalSense-Metro-*
+
   publish:
-    needs: [source, linux, windows]
+    needs: [source, linux, windows, android]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -356,10 +446,12 @@ jobs:
           cp parts/source/*.tar.gz release/
           cp parts/linux-x86_64/EmotionalSense-Metro-* release/
           cp parts/windows-x86_64/EmotionalSense-Metro-* release/
-          # the four PC packages, the one .zsync of the AppImage, and nothing else of this shape
-          test "$(ls release/EmotionalSense-Metro-* | wc -l)" = 4
+          cp parts/android-arm64/EmotionalSense-Metro-* release/
+          # the five packages (four PC, one APK), the one .zsync of the AppImage, and nothing else of this shape
+          test "$(ls release/EmotionalSense-Metro-* | wc -l)" = 5
           test "$(ls release/*.AppImage.zsync | wc -l)" = 1
           test "$(ls release/*.zip | wc -l)" = 1
+          test "$(ls release/*.apk | wc -l)" = 1
           # the source tarball is named ...-source.tar.gz (never "-src": RecompLauncher must not take it for a game package)
           test "$(ls release/emotionalsense-metro-*-source.tar.gz | wc -l)" = 1
           test "$(ls release/*-src.tar.gz 2>/dev/null | wc -l)" = 0

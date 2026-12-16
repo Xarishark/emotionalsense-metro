@@ -16,8 +16,8 @@
 ## What you need
 
 - Your own **ISO of DJMAX Portable Clazziquai Edition** (Korea `ULKS-46190`, version 1.04) or **DJMAX Portable
-  Black Square** (Korea `ULKS-46189`, version 1.13), or a **CHD** made from it, or a CSO/ZSO image. Other
-  discs (including Black Square Japan) are refused for now.
+  Black Square** (Korea `ULKS-46189`, version 1.13), or a **CHD** made from it (PC), or a CSO/ZSO image. Other
+  discs (including Black Square Japan) are refused for now. Android accepts ISO, CSO and ZSO (not CHD).
 - A computer with a Vulkan graphics driver (the software renderer works too, but slowly) or an **ARM64
   Android 8.0+** phone.
 - Nothing else: the compiler travels inside the launcher, so no CMake, git, compiler, `-dev` packages or
@@ -54,7 +54,7 @@ install the next release.
 
 ## First use
 
-1. Start the launcher and choose your ISO, CHD, CSO or ZSO. It extracts the disc,
+1. Start the launcher and choose your ISO, CHD, CSO or ZSO (on Android, ISO, CSO or ZSO). It extracts the disc,
    decrypts `EBOOT.BIN`, recompiles the game to C and compiles it with the compiler
    it carries. This happens once (about a minute on a modern machine) and again when
    the launcher or the disc changes.
@@ -63,8 +63,11 @@ install the next release.
    texts are machine-written and need review by a native speaker.
 3. The first start of a new data folder asks for a player name, like the PSP game.
 4. Android: the same flow; the first preparation takes longer on a phone. With both
-   discs prepared, the title screen's L/R switch changes editions inside the same
-   window when both saves exist.
+   discs prepared, PC changes editions from the title screen's L/R switch inside the
+   same window (when both saves exist); Android chooses the edition in the launcher's
+   Options and runs one edition at a time. Android's touch controls are the simple
+   PAD overlay (plus a physical gamepad); the AI texture pack and the in-app program
+   update are PC-only.
 
 ## Where your data lives
 
@@ -94,6 +97,9 @@ under `editions/bs_kr/`. Nothing is written to the registry, and nothing is sent
 The PSP game confirms with circle; Western players expect cross. The launcher's
 **Confirm button** option is `Original` (circle) or `Cross`; it only applies to menus,
 never to the lanes. Quitting from the title screen returns to the launcher.
+
+Android uses the on-screen PAD overlay (the launcher's touch control option shows or
+hides it) or a physical gamepad.
 
 ## Options
 
@@ -154,6 +160,10 @@ no disc content and no environment variables, and your home folder appears as `~
 - **Free space / prepare time**: the extracted disc, generated C and game need
   several hundred MB in the data folder; Android preparation takes minutes on a
   phone. Keep the screen on during preparation.
+- **Android: cannot install or update**: allow installs from your browser or file
+  manager; the APK is signed by the project's own key (not Google's). Updates need
+  the same key, so keep installing the APK from this repository's releases. Decline
+  Play Protect's upload scan if it offers one.
 - **Save not found after moving**: the save is in the data folder; copy the whole
   folder (or use `--data`). The launcher never writes to a read-only `psp-files/`
   folder.
