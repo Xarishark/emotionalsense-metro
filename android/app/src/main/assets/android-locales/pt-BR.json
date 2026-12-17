@@ -6,6 +6,7 @@
   "hint.theme": "Claro (visual Clazziquai), escuro (visual Black Square) ou o do sistema. Toque em Tema (ou Y/Tab) para trocar.",
   "prepare.step.kit": "Extraindo o kit de compilação",
   "prepare.step.install": "Instalando o módulo do jogo",
+  "prepare.cancel": "Cancelar",
   "android.install": "Instalar módulo",
   "android.status.kit": "Kit: {value}",
   "android.status.disc": "Disco: {value}",

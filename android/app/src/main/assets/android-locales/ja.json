@@ -6,6 +6,7 @@
   "hint.theme": "ライト（Clazziquai 風）、ダーク（Black Square 風）、またはシステムの設定。テーマ（または Y/Tab）で切り替えます。",
   "prepare.step.kit": "ビルドキットを展開中",
   "prepare.step.install": "ゲームモジュールをインストール中",
+  "prepare.cancel": "キャンセル",
   "android.install": "モジュールをインストール",
   "android.status.kit": "キット: {value}",
   "android.status.disc": "ディスク: {value}",

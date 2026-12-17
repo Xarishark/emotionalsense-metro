@@ -99,12 +99,12 @@ public class TouchOverlay extends View {
         set(btns.get(k++).r, fx + pad, fy, s);
         set(btns.get(k++).r, fx, fy + pad, s);
         set(btns.get(k++).r, fx - pad, fy, s);
-        // Shoulders and Start/Select along the top
+        // Shoulders and Start/Select along the top (leave center gap for the title-screen overlay buttons)
         float sw = s * 2.2f, sh = s * 1.25f, top = margin * 0.6f;
         btns.get(k++).r.set(margin, top, margin + sw, top + sh);
         btns.get(k++).r.set(width - margin - sw, top, width - margin, top + sh);
-        btns.get(k++).r.set(width * 0.5f - sw * 1.25f, top, width * 0.5f - sw * 0.25f, top + sh);
-        btns.get(k++).r.set(width * 0.5f + sw * 0.25f, top, width * 0.5f + sw * 1.25f, top + sh);
+        btns.get(k++).r.set(width * 0.5f - sw * 1.55f, top, width * 0.5f - sw * 0.55f, top + sh);
+        btns.get(k++).r.set(width * 0.5f + sw * 0.55f, top, width * 0.5f + sw * 1.55f, top + sh);
     }
 
     @Override

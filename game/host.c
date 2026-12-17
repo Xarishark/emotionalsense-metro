@@ -65,6 +65,20 @@ Java_com_burnermanx_emotionalsense_metro_GameActivity_nativeSetTouchState(
     psp_window_set_touch_state((uint32_t)buttons, (uint8_t)lx, (uint8_t)ly, (uint32_t)triggers);
 }
 
+JNIEXPORT jboolean JNICALL
+Java_com_burnermanx_emotionalsense_metro_GameActivity_nativeOnTitle(JNIEnv *env, jclass cls) {
+    (void)env;
+    (void)cls;
+    return metro_dialog_on_title() ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL
+Java_com_burnermanx_emotionalsense_metro_GameActivity_nativeOpenOptions(JNIEnv *env, jclass cls) {
+    (void)env;
+    (void)cls;
+    metro_dialog_request_options();
+}
+
 /* "Open the launcher" and "Restart the game" in the in-game options dialog: GameActivity starts the launcher or
  * the game activity again (a new process, same extras); this one then ends with its exit code. */
 static void metro_android_leave(const char *method) {
@@ -485,7 +499,10 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     const char *cfg_arg = NULL;
     int ended_by_frames = 0, ended_by_title = 0, ended_by_switch = 0;
     metro_switch_enabled = shell ? shell->switch_enabled : 0;
-    metro_skip_opening = shell ? shell->skip_opening : 0;
+    {
+        const char *skip_env = getenv("EMOTIONALSENSE_METRO_SKIP_OPENING");
+        metro_skip_opening = shell ? shell->skip_opening : (skip_env && !strcmp(skip_env, "1"));
+    }
     metro_shell_mode = shell != NULL && shell->window != NULL;   /* --nowindow (tools, routes): the executable's behaviour, restart leaves with 76 */
     uint64_t title_vb = 0;
     if (shell) shell->start_s = host_monotonic_seconds();

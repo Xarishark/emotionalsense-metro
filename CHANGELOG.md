@@ -14,6 +14,13 @@ numbers): they become the release notes on GitHub. The technical list under
 
 ## [Unreleased]
 
+### Changed
+
+- Android launcher migrated to a native **Jetpack Compose** UI (`MetroComposeUi.kt`) with Android 16 edge-to-edge
+  support (`enableEdgeToEdge` + predictive back), keeping the light (Clazziquai) and dark (Black Square) themes
+  while supporting portrait and landscape layouts, a 1-tap **Clazziquai | Black Square** switcher (main screen and
+  Options), and top-center title-screen buttons for in-game options and seamless fade-to-black disc swapping.
+
 ### Fixed
 
 - Keysounds (notes) in both editions are no longer cancelled out on mono phone speakers: Pentavision's pan

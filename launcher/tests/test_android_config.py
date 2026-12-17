@@ -87,6 +87,26 @@ class AndroidConfig(unittest.TestCase):
         for lg in ("pt-BR", "es", "ja", "ko"):
             self.assertEqual(set(json.loads((base_dir / f"{lg}.json").read_text())), base, lg)
 
+    def test_android_kotlin_txt_keys_exist(self):
+        pc_keys = set(json.loads((ROOT / "launcher/locales/en.json").read_text()))
+        android_keys = set(json.loads((ROOT / "android/app/src/main/assets/android-locales/en.json").read_text()))
+        all_keys = pc_keys | android_keys
+
+        missing = []
+        for kt_path in sorted(APP.glob("*.kt")):
+            src = kt_path.read_text()
+            for m in re.finditer(r'Txt\.(?:s|has|wrapKey)\("([^"]+)"', src):
+                key = m.group(1)
+                if "$" not in key and key not in all_keys:
+                    missing.append((kt_path.name, key))
+        self.assertEqual(missing, [])
+
+        body = KT.split("val UI_TABS", 1)[1].split("\n    )", 1)[0]
+        tabs = re.findall(r'"(\w+)" to listOf\(', body)
+        self.assertGreater(len(tabs), 0)
+        for tab in tabs:
+            self.assertIn(f"options.tab.{tab}", all_keys)
+
 
 class AndroidTheme(unittest.TestCase):
     def test_theme_colours_match_python(self):

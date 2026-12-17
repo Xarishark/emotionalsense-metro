@@ -12,10 +12,11 @@ O launcher Android **não usa o visual do P3**: usa o mesmo visual do launcher P
 `launcher/metro_theme.py` — **claro** (Clazziquai) e **escuro** (Black Square) — seguindo o modo claro/escuro do Android
 por padrão (`theme: system`). Os PNGs de fundo/cabeçalho/faixa são os gerados por `launcher/assets/build_assets.py`
 (copiados para `android/app/src/main/assets/theme/`), as cores são as tabelas de `metro_theme.py` (um teste compara),
-a tipografia é Lato Bold + Noto Sans CJK (assets OFL de `third_party/`, copiados pelo Gradle) e as telas são
-SETUP / LOADING / PLAY / OPTIONS com o mesmo desenho: cabeçalho, título grande, painéis, faixa de seleção, rodapé com
-ícones, abas de opções e dicas. O tema troca em runtime pela opção `theme`, pelo rodapé (toque em "Tema"), por
-Tab ou Y (controle/teclado), como no PC. `StageBackgroundView.kt` e as cores/visual do P3 não foram copiados.
+a tipografia é Lato Bold + Noto Sans CJK (assets OFL de `third_party/`, copiados pelo Gradle) e as telas
+SETUP / LOADING / PLAY / OPTIONS são desenhadas em **Jetpack Compose** nativo (`MetroComposeUi.kt`), adaptadas para
+retrato e paisagem com troca rápida de edição (Clazziquai / Black Square) em 1 toque no topo da tela principal. O tema
+troca em runtime pelo cabeçalho, pela opção `theme`, por Tab ou Y (controle/teclado). `StageBackgroundView.kt` e as
+cores/visual do P3 não foram copiados.
 
 ## Como montar
 

@@ -12,19 +12,21 @@ O launcher Android reproduz `launcher/metro_theme.py` + `launcher/metro_gui.py`,
 | Fundo, cabeçalho, faixa de seleção | `android/app/src/main/assets/theme/{light,dark}-{bg,header,band}.png`, gerados por `launcher/assets/build_assets.py` e copiados |
 | Cores | `MetroTheme.kt` (mesmos números de `LIGHT`/`DARK`; `test_android_config.py` compara) |
 | Tipografia | `third_party/lato/Lato-Bold.ttf` + `third_party/noto/NotoSansCJK{jp,kr}-Regular-sub.otf`, copiados para `assets/fonts/` pelo Gradle (`stageMetroAssets`) |
-| Telas | SETUP, LOADING, PLAY, OPTIONS desenhadas no Canvas como o PC (título, painéis, abas, rodapé, ícones de OK/Voltar/Tema) |
-| Tema | `theme` de `launcher.json` (`system`/`light`/`dark`); `system` lê `Configuration.UI_MODE_NIGHT_MASK`; troca por toque no rodapé, opção, Tab ou Y |
+| Telas | SETUP, LOADING, PLAY, OPTIONS em **Jetpack Compose** (`MetroComposeUi.kt`) mantendo as cores de `MetroTheme.kt`, com troca rápida de edição CE ↔ BS em 1 toque |
+| Tema | `theme` de `launcher.json` (`system`/`light`/`dark`); `system` lê `Configuration.UI_MODE_NIGHT_MASK`; troca por toque no cabeçalho, opção, Tab ou Y |
 | Textos | `launcher/locales/*.json` (copiados pelo Gradle) + `android-locales/*.json` próprios; pt-BR/en/es/ja/ko |
 | Ícone do app | adaptativo simples em `res/mipmap-anydpi-v26/` (dourado + rubi), sem arte de jogo |
 
-O layout usa uma altura lógica de 540 (como o PC) e largura lógica `540 * aspecto`; fundo/faixa esticam, o conteúdo
-mantém as margens do PC. O launcher é landscape (`sensorLandscape`), imersivo.
+Desde a Rodada 68, o launcher usa Jetpack Compose nativo em edge-to-edge (`enableEdgeToEdge` para Android 16 +
+`OnBackPressedCallback`, retrato e paisagem com insets); a `GameActivity` roda em `sensorLandscape` fullscreen e
+exibe, apenas na tela título, botões flutuantes no topo-centro para abrir as opções in-game (`nativeOnTitle` /
+`nativeOpenOptions`) e trocar rapidamente entre CE e BS com fade para preto.
 
 ## Componentes
 
 | Arquivo | Papel |
 |---|---|
-| `LauncherActivity.kt` | estado, SAF, jobs, ações, desenho das telas e entrada (toque, teclado, controle) |
+| `LauncherActivity.kt`, `MetroComposeUi.kt` | estado, SAF, jobs, ações, entrada e UI Jetpack Compose (inclui seletor rápido CE ↔ BS) |
 | `MetroConfig.kt` | defaults/choices/`launcher.json` (porta de `metro_config.py`) |
 | `MetroTheme.kt`, `MetroAssets.kt` | temas e assets/fontes |
 | `Edition.kt` | `ce_kr`/`bs_kr` (porta de `metro_edition.py`; teste compara) |
