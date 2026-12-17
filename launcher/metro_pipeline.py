@@ -294,11 +294,15 @@ class Pipeline:
         )
         lines: list[str] = []
         assert p.stdout is not None
+        last_beat = time.monotonic()
         for line in p.stdout:
             line = line.rstrip("\n")
             lines.append(line)
             if not quiet:
                 self.log(line)
+            elif time.monotonic() - last_beat > 1.5:   # a quiet command stays silent for minutes otherwise: keep a sign of life
+                self.log(line)
+                last_beat = time.monotonic()
             if self.cancelled():
                 p.terminate()
                 raise PipelineError("cancelled")

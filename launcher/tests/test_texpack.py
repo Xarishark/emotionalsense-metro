@@ -385,6 +385,22 @@ class TestJob(unittest.TestCase):
                 with self.assertRaises(dl.TexPackError):
                     tp.compress_pack(ed, exe)
 
+    def test_compress_pack_beats_when_the_game_stays_silent(self):
+        # The "frozen UI" bug: BC7 compression prints nothing for minutes, so the
+        # progress text must still advance. A fake game that sleeps past one beat
+        # interval without printing must produce at least one heartbeat log line.
+        with tempfile.TemporaryDirectory() as td:
+            ed = Path(td)
+            (ed / "texpack").mkdir()
+            exe = ed / "fakegame"
+            exe.write_text("#!/bin/sh\nsleep 3\necho 'compressed 4, failed 0'\n")
+            exe.chmod(0o755)
+            beats: List[str] = []
+            with mock.patch("platform.machine", return_value="x86_64"):
+                self.assertEqual(tp.compress_pack(ed, exe, beats.append), 4)
+            self.assertTrue(any("compressing textures" in b for b in beats),
+                            f"expected a heartbeat log, got {beats!r}")
+
 
 @unittest.skipUnless(os.environ.get("METRO_GAME"), "set METRO_GAME to the game binary to test --compress-textures")
 class TestHostCompress(unittest.TestCase):
