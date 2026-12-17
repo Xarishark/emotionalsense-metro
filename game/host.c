@@ -658,6 +658,9 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
             psp_log("emotionalsense-metro: ignoring invalid --audio-offset value '%s', using 0\n", audio_offset_arg);
         }
     }
+#if !METRO_HAS_FEVER
+    metro_fever_respect = 0;   /* the BS native Auto Fever is unreliable: accepted but inert here (launcher, shell extras, CLI/env) */
+#endif
     env_set_if_unset("EMOTIONALSENSE_AUDIO_BUF_MS", audio_buf_val);
     psp_render_tex_upscale = tex_filter;
     if (tex_dump_arg && *tex_dump_arg) {

@@ -1,0 +1,31 @@
+# Route: bs_options_dialog (Black Square: existing SD.BIN -> Title -> SELECT opens the options -> changes four options across
+# the three tabs -> CROSS closes them -> CROSS asks to quit -> LEFT, CIRCLE: exit code 0). Same as options_dialog.script, but the
+# Game tab has no Fever row on the Black Square (METRO_HAS_FEVER=0, the native auto-fever is unreliable): Score is the second row,
+# so it takes one DOWN from Auto velocity instead of two.
+# Button masks (PSP): 0001=SELECT, 0020=RIGHT, 0040=DOWN, 0080=LEFT, 0100=L, 0200=R, 2000=CIRCLE, 4000=CROSS, 0008=START
+
+# Skip opening 1.pmf
+120:0008:6
+160:2000:6
+
+# Title steady by ~280: SELECT
+300:0001:6
+# Game tab: Auto velocity -> respect, Score (second row) -> respect
+340:0020:6
+380:0040:6
+460:0020:6
+# Controls tab: Button symbols -> xbox (auto -> playstation -> xbox: two presses)
+500:0200:6
+540:0020:6
+560:0020:6
+# Video and audio tab: Audio buffer (fourth row) -> low
+580:0200:6
+620:0040:6
+660:0040:6
+700:0040:6
+740:0020:6
+# close, then quit
+820:4000:6
+880:4000:6
+940:0080:6
+980:2000:6

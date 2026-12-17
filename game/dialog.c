@@ -60,12 +60,12 @@ int metro_switch_request(void) { return g_switch_req; }
 
 /* ---- the options: only what the recomp has and can change with the game open (or by restarting it) ---- */
 enum { LIVE_NO, LIVE_YES };
-typedef struct { const char *key, *label; int tab, live, n; const char *val[8], *str[8]; int bs; } opt_def;   /* bs: only where METRO_HAS_BSPLAY */
+typedef struct { const char *key, *label; int tab, live, n; const char *val[8], *str[8]; int bs, ce; } opt_def;   /* bs: only where METRO_HAS_BSPLAY; ce: only where METRO_HAS_FEVER */
 static const char *const k_tabs[] = { "Game", "Controls", "Video and audio" };
 #define NTABS 3
 static const opt_def k_opt[] = {
     { "speed", "Auto velocity", 0, LIVE_YES, 2, { "original", "respect" }, { "Original", "Respect" } },
-    { "fever", "Auto fever", 0, LIVE_YES, 2, { "original", "respect" }, { "Original", "Respect" } },
+    { "fever", "Auto fever", 0, LIVE_YES, 2, { "original", "respect" }, { "Original", "Respect" }, 0, 1 },
     { "score", "Score (1,000,000 points)", 0, LIVE_YES, 2, { "original", "respect" }, { "Original", "Respect" } },
     { "unlock_all", "Unlock everything", 0, LIVE_NO, 2, { "on", "off" }, { "On", "Off" } },
     { "key_match", "Wrong key on a note", 0, LIVE_YES, 2, { "original", "strict" }, { "Counts (original)", "Strict (BREAK)" }, 1 },
@@ -112,7 +112,7 @@ void metro_dialog_seed(const char *key, const char *val) {
 
 static void select_tab(int t) {
     g_tab = t; g_row = 0; g_top = 0; g_nvis = 0;
-    for (int o = 0; o < NOPT; o++) if (k_opt[o].tab == t && (!k_opt[o].bs || METRO_HAS_BSPLAY)) g_vis[g_nvis++] = o;
+    for (int o = 0; o < NOPT; o++) if (k_opt[o].tab == t && (!k_opt[o].bs || METRO_HAS_BSPLAY) && (!k_opt[o].ce || METRO_HAS_FEVER)) g_vis[g_nvis++] = o;
 }
 
 static int rows_total(void) { return g_nvis + 2 * g_launcher_row; }

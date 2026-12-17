@@ -1,7 +1,8 @@
 # Black Square: três opções de jogabilidade (Rodada 42)
 
-Só no Black Square (ULKS-46189). O Clazziquai não tem essas mecânicas e não mostra as opções. O padrão de todas é o
-comportamento original do disco.
+Só no Black Square (ULKS-46189). O Clazziquai não tem essas mecânicas e não mostra as opções. No host cru o padrão de todas é o
+comportamento original do disco; desde a Rodada 66 o launcher (PC e Android) parte de `key_match=strict` (autocorrect desligado)
+e `green_notes=normal` (notas verdes desligadas). Escolhas explícitas antigas, inclusive `original`, são preservadas.
 
 | Opção | Valores | CLI do host | Variável de ambiente | Chave em `launcher.json` |
 |---|---|---|---|---|

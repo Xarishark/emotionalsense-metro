@@ -168,8 +168,9 @@ def migrate_ms(data: Path, key: str, log=print) -> list:
 UNAVAILABLE: dict[str, frozenset] = {}
 
 
-# Options of one edition only: not shown at all in the other (the Black Square's play options; the CE has none of those mechanics).
-EDITION_ONLY: dict[str, str] = {"key_match": "bs_kr", "green_notes": "bs_kr"}
+# Options of one edition only: not shown at all in the other (the Black Square's play options; the CE has none of those mechanics;
+# the Respect auto-fever, whose native BS path is unreliable, is the CE's only).
+EDITION_ONLY: dict[str, str] = {"key_match": "bs_kr", "green_notes": "bs_kr", "fever": "ce_kr"}
 
 
 def unavailable(edition: str) -> frozenset:

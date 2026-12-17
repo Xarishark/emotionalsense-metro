@@ -82,7 +82,7 @@ no pre-generated masks.
   | Tab | Row | Values | Live |
   |---|---|---|---|
   | Game | Auto velocity (`speed`) | Original, Respect | yes |
-  | Game | Auto fever (`fever`) | Original, Respect | yes |
+  | Game (Clazziquai only) | Auto fever (`fever`) | Original, Respect | yes |
   | Game | Score (`score`) | Original, Respect | yes |
   | Game | Unlock everything (`unlock_all`) | On, Off | restart |
   | Game (Black Square only) | Wrong key on a note (`key_match`) | Counts (original), Strict (BREAK) | live |
@@ -93,6 +93,9 @@ no pre-generated masks.
   | Video and audio | AI texture pack (`tex_pack`) | Off, On | restart |
   | Video and audio | Texture filter (`tex_filter`) | Off, Lanczos 4x | restart |
   | Video and audio | Audio buffer (`audio_buf`) | Auto, Low, Normal, High | restart |
+
+  On the Black Square the Fever row is hidden (`METRO_HAS_FEVER=0`, Round 66): Score becomes the second Game row and the
+  `bs_options_dialog` route exercises that layout, while the CE keeps `options_dialog`.
 
   Not in the dialog: `audio_offset` (a number, the launcher keeps it as one and the host reads it from the command line), the
   keyboard map (the Metro launcher has none), a custom texture pack path, the renderer and window options (launcher only).

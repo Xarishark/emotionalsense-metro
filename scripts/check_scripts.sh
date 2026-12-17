@@ -586,7 +586,8 @@ for r in $routes; do
                 echo "PASS [bs_exit_dialog]: Black Square title -> quit box -> exit code 0"
                 ;;
             bs_options_dialog)
-                run_route bs_options_dialog 1100 "$sc" "" options_dialog
+                # the Black Square's Game tab has no Fever row (METRO_HAS_FEVER=0): its own route with Score as the second row
+                run_route bs_options_dialog 1100 "$sc" ""
                 for kv in 'speed": "respect' 'score": "respect' 'buttons": "xbox' 'audio_buf": "low'; do
                     grep -q "\"$kv\"" "$sc/launcher.json" || { echo "FAIL [bs_options_dialog]: launcher.json lacks $kv" >&2; exit 1; }
                 done

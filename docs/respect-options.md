@@ -1,7 +1,9 @@
 # Opções Respect (CE-KR, ULKS-46190)
 
-Três recursos opcionais, independentes, todos com padrão `original` (comportamento idêntico ao jogo base).
-**Club Tour / Missão sempre roda `original`**, qualquer que seja a opção.
+Três recursos opcionais, independentes. O host sozinho tem todos com padrão `original` (comportamento idêntico ao jogo base);
+desde a Rodada 66 o launcher (PC e Android) parte de `respect` para Fever e Pontuação e mantém Velocidade `original`.
+**Club Tour / Missão sempre roda `original`**, qualquer que seja a opção. No Black Square o Auto Fever fica **desligado e
+oculto** (o caminho nativo não é confiável): o host força `original` venha o valor de onde vier (JSON, ambiente ou CLI).
 
 | Opção | Valores | CLI do host | Variável de ambiente | Chave em `launcher.json` |
 |---|---|---|---|---|
@@ -12,7 +14,7 @@ Três recursos opcionais, independentes, todos com padrão `original` (comportam
 
 As três opções só do Black Square (abertura analógica, tecla errada, notas verdes) estão em [bs-play-options.md](bs-play-options.md).
 
-Precedência: CLI > variável de ambiente > `launcher.json` > padrão (`original` para Respect, `on` para Desbloqueio). Valor inválido é ignorado com aviso no log.
+Precedência: CLI > variável de ambiente > `launcher.json` > padrão (`original` para Respect no host cru, `on` para Desbloqueio). Valor inválido é ignorado com aviso no log. O launcher grava o dicionário completo, então escolhas explícitas antigas — inclusive `original` — são preservadas; os padrões novos (`fever`/`score` = `respect`) valem para instalações novas ou chaves ausentes.
 O launcher (CLI `--speed/--fever/--score/--unlock-all`, combos "Speed/Fever/Score" e caixa "Unlock all songs & items" no GTK) repassa os valores ao host.
 
 ## Auto Velocity (`--speed respect`)
@@ -28,7 +30,7 @@ O launcher (CLI `--speed/--fever/--score/--unlock-all`, combos "Speed/Fever/Scor
 - O Fever dispara sozinho quando o medidor enche (`READY` = 1), **sem o desconto do Auto Fever nativo do CE**, e pode acumular até x5; impede também a aceleração da pista nos níveis altos (inclusive o restaurar da velocidade ao terminar).
 - Se o jogo desabilita o Fever no modo/equipamento atual (ou é Club Tour), ele continua como no jogo. Com `--fever original` nada muda (nem o Auto Fever que o jogo oferece pelo menu).
 - **Onde está o desconto (CE, medido na Rodada 35):** a flag `Fever+0x166` manda `0x0004BAA8` para `0x0004BAE4` em vez de `0x0004D264` (o caminho do botão). O `0x0004BAE4` limita o nível a 2 (x3, `slt` em `0x0004BBC4`) e lê o medidor da coluna `+78` da tabela por nível (stride 22 a partir de `Fever+0x4C`: 50 / 120 / 250 / 300 / 400); o caminho do botão vai até o nível 4 (x5) e usa a coluna `+76` (50 / 80 / 130 / 200 / 270). O ganho por julgamento (`+72`) é o mesmo nos dois. Medido, mesma rota: flag nativa `max` 50 -> 120 -> 250, nível 2 no máximo; por botão/trigger `max` 50 -> 80 -> 130 -> 200 -> 270, nível 4.
-- **Solução (CE-KR):** `Fever+0x166` fica 0 e o host envolve `Fever::Tick` (`0x0004C774`, `METRO_FN_FEVER_TICK`): quando `READY` = 1 chama o mesmo `0x0004BAA8` do botão, antes do Tick original. Não depende de entender o desconto inteiro. A BS segue com a flag nativa (fica para depois: `METRO_FN_FEVER_TICK` só existe no `ce_kr.h`).
+- **Solução (CE-KR):** `Fever+0x166` fica 0 e o host envolve `Fever::Tick` (`0x0004C774`, `METRO_FN_FEVER_TICK`): quando `READY` = 1 chama o mesmo `0x0004BAA8` do botão, antes do Tick original. Não depende de entender o desconto inteiro. A BS segue com a flag nativa (`METRO_FN_FEVER_TICK` só existe no `ce_kr.h`) e, desde a Rodada 66, **nunca ativa Auto Fever**: o comportamento nativo não é confiável, a opção fica oculta nos menus e o host do BS força `original` (`METRO_HAS_FEVER=0` em `game/editions/bs_kr.h`) depois de ler JSON, ambiente e CLI.
 - Trace: `EMOTIONALSENSE_METRO_TRACE_RESPECT=1` (`fev(... lvl=<0..4> cur/max)`); `EMOTIONALSENSE_METRO_POKE` aceita várias escritas separadas por `;`. Rota `respect_fever` da `check_scripts.sh` (autoplay + POKE da tabela de ganho, só para encher o medidor logo) prova o nível 4.
 
 ## Pontuação Respect (`--score respect`)
@@ -52,6 +54,7 @@ Fórmulas puras testadas em `tests/test_respect_calc.c` (`ctest`).
 ## Black Square (Round 33)
 Speed (L/R in the song, L/R in the selection, AV 0,1), Fever (Auto Fever + no speed-up) and the 1M score with New Record work on the BS with its own table (`game/editions/bs_kr.h`, section "Respect"). How each address was found is in [bringup-bs.md](bringup-bs.md) §7. Differences from the CE that the code now knows: the Panel writes only `Panel+0x1B44` lanes (5 in 4B) of the 11-lane arrays, so the host does too (`METRO_PANEL_OFF_LANES`); the BS has a second Fever restore site (`METRO_RA_FEVER_SPEED_BREAK2`); `Fever + 0x16` (no speed-up) is 1 from the start in the BS. `metro_scores.json` is per edition because the BS data folder is `<data>/editions/bs_kr`. Measured: AV 1.5 at 120 BPM (before the chart BPM is read) and at 150 BPM gives `tgt` 1.25 and 1.0; L/R change it by 0.1; a whole SuperSonic played from its own chart scores 962212 (sum 64372, 669 judged units) with `score: respect result ... saved=1`.
 **Not observed in the BS:** a Fever activation (the gauge never filled in the scripted runs), so the four `Panel::SetSpeedIndex` return addresses of Fever were matched by the shape of their call sites, not seen firing.
+**Round 66:** because that native Auto Fever path was never observed working, the BS no longer offers it: the option is hidden in every menu (launcher, Android, in-game dialog) and the host forces `original` whatever the source. Speed and Score Respect still work on the BS.
 
 ## Widgets de velocidade no Black Square (Rodada 34)
 Capturados em Vulkan (janela real, `--high-fps off`, com e sem pack de texturas): na seleção a barra do host com o décimo (`1.5x` → três L → `1.2x`; duas R → `1.7x`) no lugar da do jogo, pílulas L/R com o rótulo do estilo (LB/RB no Xbox); no HUD da música os dígitos do host (`2.6`, `2.7`) ao lado do rótulo "SPEED x" que o jogo desenha. Achado: no BS os dígitos do HUD **não apareciam**. O rótulo chegava ao repouso (x 419) com o retângulo escondido igual de um quadro para o outro, então o hash de `box_gen` não mudava quando `g_hud_still` passava de `HUD_STILL` e o overlay guardado (sem dígitos) era reaproveitado. Correção: o hash inclui `g_hud_still >= HUD_STILL` (`game/speed.c`); vale também para o CE (um redesenho a mais, na hora em que os dígitos passam a ser desenhados). Os dígitos do host são brancos sem contorno e em fundo claro (como no CE) ficam fracos; não alterei.

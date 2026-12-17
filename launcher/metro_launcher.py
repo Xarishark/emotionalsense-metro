@@ -251,15 +251,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--speed", choices=metro_config.RESPECT_VALUES, default=None,
                    help="Auto Velocity: BPM-normalized lane speed, 0.1 steps via L/R (Club Tour stays original)")
     p.add_argument("--fever", choices=metro_config.RESPECT_VALUES, default=None,
-                   help="Auto Fever and no lane speed-up in Fever (Club Tour stays original)")
+                   help="Clazziquai Edition: Auto Fever and no lane speed-up in Fever (Club Tour stays original; Black Square always original)")
     p.add_argument("--score", choices=metro_config.RESPECT_VALUES, default=None,
                    help="Respect 1,000,000-point score (Club Tour stays original)")
     p.add_argument("--unlock-all", choices=metro_config.UNLOCK_VALUES, default=None,
                    help="Unlock all songs, modes and items without overwriting records (default: on)")
     p.add_argument("--key-match", choices=metro_config.BS_PLAY["key_match"], default=None,
-                   help="Black Square: strict judgement, a wrong key at a note's time is a BREAK (default: original)")
+                   help="Black Square: strict judgement, a wrong key at a note's time is a BREAK (default: strict)")
     p.add_argument("--green-notes", choices=metro_config.BS_PLAY["green_notes"], default=None,
-                   help="Black Square: green notes become ordinary notes and never mute the music (default: original)")
+                   help="Black Square: green notes become ordinary notes and never mute the music (default: normal)")
     p.add_argument("--link-charts", choices=metro_config.UNLOCK_VALUES, default=None,
                    help="Clazziquai Edition: use the Link Disc charts of the Black Square disc (default: on)")
     p.add_argument("--son-of-sun-full", choices=metro_config.UNLOCK_VALUES, default=None,
