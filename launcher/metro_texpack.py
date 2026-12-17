@@ -393,13 +393,27 @@ def compress_pack(edata: Path, game_exe: Path, log: Callable[[str], None] = lamb
         return 0
     env = metro_env.child_env()
     env["LD_LIBRARY_PATH"] = os.pathsep.join(x for x in (str(game_exe.parent), env.get("LD_LIBRARY_PATH", "")) if x)
+    t0 = time.monotonic()
+    stop = threading.Event()
+    # BC7 compression prints nothing for minutes: the heartbeat must be time-driven, not keyed off output lines.
+    def beat_loop():
+        while not stop.wait(2):
+            log(f"compressing textures... ({int(time.monotonic() - t0)}s)")
+
+    beat = threading.Thread(target=beat_loop, daemon=True)
+    beat.start()
     try:
-        r = subprocess.run(metro_env.game_cmd(game_exe, ["--compress-textures", str(d)]), env=env, capture_output=True, text=True, timeout=900)
+        r = subprocess.run(metro_env.game_cmd(game_exe, ["--compress-textures", str(d)]), env=env,
+                            capture_output=True, text=True, errors="replace", timeout=900)
     except subprocess.TimeoutExpired:
         raise TexPackError("compress: --compress-textures timed out")
-    m = re.search(r"compressed (\d+), failed (\d+)", r.stdout or "")
+    finally:
+        stop.set()
+        beat.join()
+    out = (r.stdout or "") + (r.stderr or "")
+    m = re.search(r"compressed (\d+), failed (\d+)", out)
     if r.returncode != 0 or not m:
-        raise TexPackError("compress: " + ((r.stderr or r.stdout or "").strip()[-200:] or f"exit {r.returncode}"))
+        raise TexPackError("compress: " + (out.strip()[-200:] or f"exit {r.returncode}"))
     log(f"{m.group(1)} textures compressed (BC7)")
     return int(m.group(1))
 

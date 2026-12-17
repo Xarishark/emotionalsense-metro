@@ -817,6 +817,7 @@ class App:
                     ui.last_log = v
                 elif kind == "ts":
                     ui.step = v
+                    ui.last_log = v
                 elif kind == "tdone":
                     ui.tp_state, ui.tp_text = "done", t("texpack.done", made=v[0], total=v[1])
                     if ui.cfg["tex_pack"] == "off":
