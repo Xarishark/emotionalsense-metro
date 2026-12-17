@@ -67,10 +67,12 @@ O único armazenamento é `filesDir/launcher.json` (mais `metro_prefs` só para 
 e `--ms`. O jogo escreve o mesmo `launcher.json` pelo diálogo de opções; o launcher relê ao voltar.
 
 A UI expõe: `renderer`, `internal_scale` (1..8; host limita a 4 no Android), `fps`, `high_fps`, `tex_filter`,
-`buttons`, `confirm`, `touch_mode` (Android), `speed`, `fever`, `score`, `unlock_all`, `key_match`, `green_notes`
-(só em bs_kr), `link_charts`, `son_of_sun_full`, `audio_buf`, `audio_offset`, `edition` (com duas edições
-preparadas), `language`, `theme`, `verbose`, `perf`, `trace_audio` e "Exportar logs". Fora: `scale`, `fullscreen`,
-pacote de texturas IA (`tex_pack`/`tex_model`/`texpack_auto` e ações), e a ação "abrir pasta de dados".
+`buttons`, `confirm`, `touch_mode` (Android), `speed`, `fever` (só em ce_kr; no BS fica oculto e sempre `original`),
+`score`, `unlock_all`, `key_match`, `green_notes` (só em bs_kr), `link_charts`, `son_of_sun_full`, `audio_buf`,
+`audio_offset`, `edition` (com duas edições preparadas), `language`, `theme`, `verbose`, `perf`, `trace_audio` e
+"Exportar logs". Fora: `scale`, `fullscreen`, pacote de texturas IA (`tex_pack`/`tex_model`/`texpack_auto` e ações),
+e a ação "abrir pasta de dados". Os padrões são os mesmos do PC (`MetroConfig.kt` espelha `metro_config.py`; desde a
+Rodada 66 `fever`/`score` = `respect`, `key_match` = `strict`, `green_notes` = `normal`).
 
 ## Host
 

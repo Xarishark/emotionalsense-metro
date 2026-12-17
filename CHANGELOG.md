@@ -65,3 +65,14 @@ numbers): they become the release notes on GitHub. The technical list under
 - Documentation: new README with the download table, requirements, first use, controls, options, data
   location and common problems; `docs/launcher.md`, `docs/diagnostics.md` and the Android documentation
   updated.
+- New launcher defaults: the million-point score on both editions, Auto Fever on Clazziquai Edition only,
+  and on Black Square autocorrect off (`key_match` `strict`) and green notes off (`green_notes` `normal`);
+  speed stays `original`. Explicit choices already saved, including `original`, are kept. The Black Square
+  never enables Auto Fever (the native path is unreliable): the option is hidden in the launcher, on Android
+  and in the in-game options dialog, and the host ignores it whatever the source.
+
+### Fixed
+
+- The launcher no longer stalls at 71% during recompilation: a silent child process blocked the output read,
+  freezing the progress bar and the cancel button. Output is drained on its own thread and the recomp step
+  reports real milestones.

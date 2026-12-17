@@ -85,11 +85,11 @@ CONFIG_DEFAULTS: dict = {
     "perf": False,            # EMOTIONALSENSE_METRO_PERF=1
     "trace_audio": False,     # EMOTIONALSENSE_METRO_TRACE_AUDIO=1
     "speed": "original",      # original | respect (Auto Velocity; Club Tour always original)
-    "fever": "original",      # original | respect (Auto Fever, no lane speed-up)
-    "score": "original",      # original | respect (1,000,000-point score)
+    "fever": "respect",      # original | respect (Auto Fever, no lane speed-up)
+    "score": "respect",      # original | respect (1,000,000-point score)
     "unlock_all": "on",       # on | off (unlock all songs/modes/items; preserves SD.BIN records)
-    "key_match": "original",     # original (a wrong key counts the note) | strict (BREAK, as in BS-JP) (Black Square)
-    "green_notes": "original",   # original | normal (green notes are ordinary and never mute the music) (Black Square)
+    "key_match": "strict",     # original (a wrong key counts the note) | strict (BREAK, as in BS-JP) (Black Square)
+    "green_notes": "normal",   # original | normal (green notes are ordinary and never mute the music) (Black Square)
     "link_charts": "on",         # on | off: Link Disc charts on the Clazziquai Edition (needs the Black Square disc prepared)
     "son_of_sun_full": "off",    # off | on: the full-length Son of Sun in the Arcade/Freestyle lists (Black Square; experimental)
     "buttons": "auto",        # auto | playstation | xbox | steamdeck | nintendo | keyboard
@@ -373,7 +373,7 @@ def _game_options(norm: Mapping, edata: Optional[Path], all_editions: bool = Fal
     if norm["fps"] > 0:
         cmd += ["--fps", str(norm["fps"])]
     for rkey in RESPECT_KEYS:
-        if norm[rkey] != "original":
+        if norm[rkey] != "original" and (all_editions or norm["edition"] == metro_edition.EDITION_ONLY.get(rkey, norm["edition"])):
             cmd += [f"--{rkey}", norm[rkey]]
     if norm["unlock_all"] != "on":
         cmd += ["--unlock-all", norm["unlock_all"]]
@@ -404,7 +404,7 @@ def build_run_env(cfg: Mapping, base: Optional[Mapping[str, str]] = None) -> dic
     env = metro_env.game_env(base)
     env["EMOTIONALSENSE_LAUNCHER_BACK"] = "1"      # the in-game options then offer "Restart the game" and "Open the launcher"
     for rkey in RESPECT_KEYS:
-        if norm[rkey] != "original":
+        if norm[rkey] != "original" and norm["edition"] == metro_edition.EDITION_ONLY.get(rkey, norm["edition"]):
             env[f"EMOTIONALSENSE_METRO_{rkey.upper()}"] = norm[rkey]
     if norm["unlock_all"] != "on":
         env["EMOTIONALSENSE_METRO_UNLOCK_ALL"] = norm["unlock_all"]

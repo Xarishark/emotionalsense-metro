@@ -61,13 +61,13 @@
       "defaults": { "speed": "\"original\"" }
     },
     {
-      "id": "fever", "label": "Fever mode", "group": "Gameplay",
-      "help": "Respect: the Fever starts by itself and the lane keeps your speed. Original: the X button, as on the PSP. The Club Tour always uses Original.",
+      "id": "fever", "label": "Clazziquai Edition: Fever mode", "group": "Gameplay",
+      "help": "Clazziquai Edition: Respect starts Fever by itself and keeps your speed; Original uses the X button, as on the PSP. Club Tour always uses Original; Black Square always uses Original.",
       "choices": [
         { "label": "Original", "set": { "fever": "\"original\"" } },
         { "label": "Respect", "set": { "fever": "\"respect\"" } }
       ],
-      "defaults": { "fever": "\"original\"" }
+      "defaults": { "fever": "\"respect\"" }
     },
     {
       "id": "score", "label": "Scoring system", "group": "Gameplay",
@@ -76,7 +76,7 @@
         { "label": "Original", "set": { "score": "\"original\"" } },
         { "label": "Respect", "set": { "score": "\"respect\"" } }
       ],
-      "defaults": { "score": "\"original\"" }
+      "defaults": { "score": "\"respect\"" }
     },
     {
       "id": "unlock_all", "label": "Unlock all songs and items", "group": "Gameplay",
@@ -94,7 +94,7 @@
         { "label": "Original", "set": { "key_match": "\"original\"" } },
         { "label": "Strict", "set": { "key_match": "\"strict\"" } }
       ],
-      "defaults": { "key_match": "\"original\"" }
+      "defaults": { "key_match": "\"strict\"" }
     },
     {
       "id": "green_notes", "label": "Black Square: green notes", "group": "Gameplay",
@@ -103,7 +103,7 @@
         { "label": "Original", "set": { "green_notes": "\"original\"" } },
         { "label": "Normal", "set": { "green_notes": "\"normal\"" } }
       ],
-      "defaults": { "green_notes": "\"original\"" }
+      "defaults": { "green_notes": "\"normal\"" }
     },
     {
       "id": "link_charts", "label": "Link Disc charts", "group": "Gameplay",

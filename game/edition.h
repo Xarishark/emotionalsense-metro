@@ -17,6 +17,9 @@
 #ifndef METRO_HAS_RESPECT
 #define METRO_HAS_RESPECT 0        /* speed, fever, score, New Record (speed.c, fever.c, score.c) */
 #endif
+#ifndef METRO_HAS_FEVER
+#define METRO_HAS_FEVER 0          /* Respect auto-fever: the CE's by-trigger path works; the BS's native one is unreliable (forced off) */
+#endif
 #ifndef METRO_HAS_BUTTONS
 #define METRO_HAS_BUTTONS 0        /* glyph rules + confirm swap (buttons.c) */
 #endif

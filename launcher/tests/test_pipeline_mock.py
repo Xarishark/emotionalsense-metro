@@ -20,6 +20,22 @@ from test_prxreloc import _make_synthetic_prx  # noqa: E402
 
 
 class TestPipelineMocked(unittest.TestCase):
+    def test_silent_command_reports_activity_and_can_be_cancelled(self):
+        logs = []
+        pipe = metro_pipeline.Pipeline(metro_pipeline.PipelineOptions(Path("unused")),
+                                       log=logs.append, cancelled=lambda: len(logs) > 1)
+        # The first log is the command. No output, not even a newline, follows it.
+        with self.assertRaisesRegex(metro_pipeline.PipelineError, "cancelled"):
+            pipe.run_cmd([sys.executable, "-c", "import time; time.sleep(4)"], quiet=True)
+
+    def test_quiet_command_preserves_output_and_error_tail(self):
+        logs = []
+        pipe = metro_pipeline.Pipeline(metro_pipeline.PipelineOptions(Path("unused")), log=logs.append)
+        self.assertEqual(pipe.run_cmd([sys.executable, "-c", "print('ok', end='')"], quiet=True), "ok")
+        with self.assertRaisesRegex(metro_pipeline.PipelineError, r"command failed \(7\)"):
+            pipe.run_cmd([sys.executable, "-c", "print('failure'); raise SystemExit(7)"], quiet=True)
+        self.assertEqual(logs[-1], "failure")
+
     def test_pipeline_verify_extract_decrypt_recomp_compile_with_mocks(self):
         sfo_raw = build_sfo({"DISC_ID": "ULKS46190", "DISC_VERSION": "1.04", "TITLE": "CE MOCK"})
         iso_raw = build_synthetic_iso(sfo_raw, b"~PSP_ENCRYPTED_STUB")
@@ -51,7 +67,8 @@ class TestPipelineMocked(unittest.TestCase):
                     pspdecrypt=fake_pspdecrypt,
                     allegrexrecomp=fake_recomp,
                 )
-                pipe = metro_pipeline.Pipeline(opts, log=lambda _m: None)
+                progress = []
+                pipe = metro_pipeline.Pipeline(opts, log=lambda _m: None, progress=lambda f, _: progress.append(f))
                 commands: list[list[str]] = []
 
                 def fake_run_cmd(cmd, cwd=None, env=None, quiet=False):
@@ -78,6 +95,8 @@ class TestPipelineMocked(unittest.TestCase):
                 pipe.run_cmd = fake_run_cmd  # type: ignore[method-assign]
                 exe = pipe.run()
 
+                self.assertEqual(progress, sorted(progress))
+                self.assertTrue(any(5 / 7 < f < 6 / 7 for f in progress), "no progress during recomp")
                 self.assertTrue(exe.is_file())
                 self.assertTrue((data_dir / "disc" / "PSP_GAME" / "PARAM.SFO").is_file())
                 self.assertTrue((data_dir / "disc_lba.txt").is_file())

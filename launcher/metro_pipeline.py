@@ -15,11 +15,13 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import queue
 import re
 import shutil
 import struct
 import subprocess
 import sys
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -294,19 +296,47 @@ class Pipeline:
         )
         lines: list[str] = []
         assert p.stdout is not None
-        last_beat = time.monotonic()
-        for line in p.stdout:
-            line = line.rstrip("\n")
-            lines.append(line)
-            if not quiet:
-                self.log(line)
-            elif time.monotonic() - last_beat > 1.5:   # a quiet command stays silent for minutes otherwise: keep a sign of life
-                self.log(line)
-                last_beat = time.monotonic()
-            if self.cancelled():
-                p.terminate()
-                raise PipelineError("cancelled")
-        rc = p.wait()
+        # Pipes cannot be polled with select() on Windows. Keep cancellation independent of output.
+        output = queue.SimpleQueue()
+
+        def read_output() -> None:
+            try:
+                with p.stdout as stream:
+                    for line in stream:
+                        output.put(line.rstrip("\n"))
+            except OSError as exc:
+                output.put(exc)
+            finally:
+                output.put(None)
+
+        threading.Thread(target=read_output, daemon=True).start()
+        start = last_log = time.monotonic()
+        eof = False
+        try:
+            while not eof or p.poll() is None:
+                if self.cancelled():
+                    raise PipelineError("cancelled")
+                try:
+                    if eof:
+                        p.wait(timeout=0.25)
+                        break
+                    line = output.get(timeout=0.25)
+                    if line is None:
+                        eof = True
+                        continue
+                    if isinstance(line, OSError):
+                        raise PipelineError(f"reading {cmd[0]}: {line}") from line
+                    lines.append(line)
+                except (queue.Empty, subprocess.TimeoutExpired):
+                    line = None
+                now = time.monotonic()
+                if (line is not None and not quiet) or now - last_log >= 1.5:
+                    self.log(line or f"{Path(cmd[0]).name} ... {now - start:.0f}s")
+                    last_log = now
+        finally:
+            if p.poll() is None:
+                p.kill()
+            rc = p.wait()
         if rc != 0:
             if quiet:
                 for ln in lines[-40:]:
@@ -497,17 +527,21 @@ class Pipeline:
             raise PipelineError("allegrexrecomp not found")
         self.gen.mkdir(parents=True, exist_ok=True)
         self.run_cmd([tool, "funcs", self.elf], quiet=True)
+        self._frac(0.25, "Generating C files")
         fresh = self.edata / "gen.new"
         if fresh.exists():
             shutil.rmtree(fresh)
         fresh.mkdir(parents=True)
         out = self.run_cmd([tool, "emit", self.elf, fresh, "metro"], quiet=True)
+        self._frac(0.5, "Updating generated files")
         new_names = {p.name for p in fresh.iterdir()}
         for old in list(self.gen.iterdir()):
             if old.name not in new_names:
                 old.unlink()
         changed = 0
         for p in fresh.iterdir():
+            if self.cancelled():
+                raise PipelineError("cancelled")
             dst = self.gen / p.name
             if not dst.exists() or dst.read_bytes() != p.read_bytes():
                 shutil.copy2(p, dst)
@@ -517,6 +551,7 @@ class Pipeline:
         delay_script = (kit.path("bin/check_delay_slots.py") if kit is not None
                         else REPO / "scripts" / "check_delay_slots.py")
         if delay_script.is_file():
+            self._frac(0.75, "Checking delay slots")
             import runpy
             saved_argv, sys.argv = sys.argv, [str(delay_script), str(self.gen)]
             try:

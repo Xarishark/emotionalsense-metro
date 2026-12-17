@@ -11,6 +11,7 @@
 
 /* Host features this edition supports (see edition.h). */
 #define METRO_HAS_RESPECT          1
+#define METRO_HAS_FEVER            1   /* auto-fever by trigger (fever.c), not the discounted native one */
 #define METRO_HAS_BUTTONS          1
 #define METRO_HAS_TEXFIX           1
 #define METRO_HAS_TRIBUTE          1

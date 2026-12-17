@@ -75,18 +75,25 @@ class TestConfigAndCli(unittest.TestCase):
 
     def test_respect_options(self):
         d = metro_config.validate_config({})
-        for k in ("speed", "fever", "score"):
-            self.assertEqual(d[k], "original")
+        # Round 66: the defaults are the Respect score and (CE-only) auto-fever; speed stays the PSP's
+        self.assertEqual((d["speed"], d["fever"], d["score"]), ("original", "respect", "respect"))
         cfg = metro_config.validate_config({"speed": "respect", "fever": "bogus", "score": "respect"})
-        self.assertEqual((cfg["speed"], cfg["fever"], cfg["score"]), ("respect", "original", "respect"))
+        self.assertEqual((cfg["speed"], cfg["fever"], cfg["score"]), ("respect", "respect", "respect"))
         cmd = metro_config.build_run_cmd(Path("/tmp/m"), cfg)
         self.assertEqual(cmd[cmd.index("--speed") + 1], "respect")
+        self.assertEqual(cmd[cmd.index("--fever") + 1], "respect")
         self.assertEqual(cmd[cmd.index("--score") + 1], "respect")
-        self.assertNotIn("--fever", cmd)
         env = metro_config.build_run_env(cfg, {})
         self.assertEqual(env["EMOTIONALSENSE_METRO_SPEED"], "respect")
+        self.assertEqual(env["EMOTIONALSENSE_METRO_FEVER"], "respect")
         self.assertEqual(env["EMOTIONALSENSE_METRO_SCORE"], "respect")
-        self.assertNotIn("EMOTIONALSENSE_METRO_FEVER", env)
+        # the Black Square never receives the auto-fever (its native path is unreliable); the saved choice is kept
+        bs = metro_config.validate_config({"edition": "bs_kr", "speed": "respect", "fever": "respect", "score": "respect"})
+        self.assertEqual(bs["fever"], "respect")
+        bs_cmd = metro_config.build_run_cmd(Path("/tmp/m"), bs)
+        self.assertNotIn("--fever", bs_cmd)
+        self.assertEqual(bs_cmd[bs_cmd.index("--score") + 1], "respect")
+        self.assertNotIn("EMOTIONALSENSE_METRO_FEVER", metro_config.build_run_env(bs, {}))
         with tempfile.TemporaryDirectory() as td:
             metro_config.save_config(Path(td), cfg)
             self.assertEqual(json.loads((Path(td) / "launcher.json").read_text())["speed"], "respect")
@@ -107,7 +114,7 @@ class TestConfigAndCli(unittest.TestCase):
     def test_cli_respect_flags(self):
         args = metro_launcher.build_parser().parse_args(["--speed", "respect", "--fever", "original"])
         merged = metro_launcher._apply_cli_overrides(dict(metro_config.CONFIG_DEFAULTS), args)
-        self.assertEqual((merged["speed"], merged["fever"], merged["score"]), ("respect", "original", "original"))
+        self.assertEqual((merged["speed"], merged["fever"], merged["score"]), ("respect", "original", "respect"))
         with self.assertRaises(SystemExit):
             with redirect_stderr(io.StringIO()):
                 metro_launcher.build_parser().parse_args(["--score", "x"])
@@ -137,10 +144,14 @@ class TestConfigAndCli(unittest.TestCase):
         self.assertEqual(merged["unlock_all"], "off")
 
     def test_black_square_play_options(self):
-        """Round 42: three BS-only options, original by default; they reach the game only for the Black Square."""
+        """Round 42/66: the BS-only options (autocorrect off, green notes off by default) reach only the Black Square."""
         d = metro_config.validate_config({"edition": "bs_kr"})
-        self.assertEqual([d[k] for k in metro_config.BS_PLAY], ["original"] * 2)
-        self.assertFalse([a for a in metro_config.build_run_cmd(Path("/tmp/m"), d) if a in ("--analog-intro", "--key-match", "--green-notes")])
+        self.assertEqual([d[k] for k in metro_config.BS_PLAY], ["strict", "normal"])
+        # the defaults differ from "original", so they are passed to the Black Square
+        cmd_d = metro_config.build_run_cmd(Path("/tmp/m"), d)
+        self.assertEqual(cmd_d[cmd_d.index("--key-match") + 1], "strict")
+        self.assertEqual(cmd_d[cmd_d.index("--green-notes") + 1], "normal")
+        self.assertNotIn("--analog-intro", cmd_d)
         on = {"key_match": "strict", "green_notes": "normal"}
         bs = metro_config.validate_config({"edition": "bs_kr", **on})
         cmd = metro_config.build_run_cmd(Path("/tmp/m"), bs)
@@ -151,10 +162,10 @@ class TestConfigAndCli(unittest.TestCase):
         ce = metro_config.validate_config({"edition": "ce_kr", **on})
         self.assertNotIn("--key-match", metro_config.build_run_cmd(Path("/tmp/m"), ce))
         self.assertNotIn("EMOTIONALSENSE_METRO_KEY_MATCH", metro_config.build_run_env(ce, {}))
-        self.assertEqual(metro_config.validate_config({"key_match": "bogus"})["key_match"], "original")
+        self.assertEqual(metro_config.validate_config({"key_match": "bogus"})["key_match"], "strict")
         args = metro_launcher.build_parser().parse_args(["--green-notes", "normal"])
         merged = metro_launcher._apply_cli_overrides(dict(metro_config.CONFIG_DEFAULTS), args)
-        self.assertEqual((merged["key_match"], merged["green_notes"]), ("original", "normal"))
+        self.assertEqual((merged["key_match"], merged["green_notes"]), ("strict", "normal"))
         # Round 44: the analog-opening skip is hidden; a launcher.json with it changes nothing in the run
         hid = metro_config.validate_config({"edition": "bs_kr", "analog_intro": "skip"})
         self.assertNotIn("--analog-intro", metro_config.build_run_cmd(Path("/tmp/m"), hid))

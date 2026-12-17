@@ -16,6 +16,7 @@
 #define METRO_HAS_AUDIO_OFFSET     1
 #define METRO_HAS_UNLOCK           1
 #define METRO_HAS_RESPECT          1
+#define METRO_HAS_FEVER            0   /* the native Auto Fever is unreliable here: forced off and hidden (Round 66) */
 #define METRO_HAS_TRIBUTE          1
 #define METRO_HAS_HFPS_MOTION      1
 #define METRO_HAS_BUTTONS          1
