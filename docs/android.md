@@ -77,8 +77,10 @@ Rodada 66 `fever`/`score` = `respect`, `key_match` = `strict`, `green_notes` = `
 ## Host
 
 `game/host.c` ganhou, só no Android, `metro_android_leave` (JNI `openLauncherFromGame`/`restartFromGame`) para os
-códigos 75/76 do diálogo de opções, como o P3. `GameActivity` define os dois métodos. O `EMOTIONALSENSE_LAUNCHER_BACK=1`
-faz o diálogo oferecer essas linhas. Nada mudou no PC.
+códigos 75/76 do diálogo de opções, como o P3. `GameActivity` define os dois métodos; `restartFromGame` faz relay
+pela `LauncherActivity` (`EXTRA_RELAUNCH_EDITION`, atraso de 350 ms) para o processo `:game` encerrar antes de abrir a
+nova instância. O `EMOTIONALSENSE_LAUNCHER_BACK=1` faz o diálogo oferecer essas linhas. Em `game/hle_djmax.c`,
+`hle_SasSetVolume` normaliza volumes negativos de pan da Pentavision (evita cancelamento de fase no alto-falante mono).
 
 ## Limites conhecidos
 

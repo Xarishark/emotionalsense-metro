@@ -75,7 +75,7 @@ static void metro_android_leave(const char *method) {
     jmethodID mid = cls ? (*env)->GetMethodID(env, cls, method, "()V") : NULL;
     if (mid) (*env)->CallVoidMethod(env, act, mid);
     if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
-    SDL_Delay(400);                      /* let the system take the intent before the process goes */
+    SDL_Delay(150);                      /* let the system take the intent before the process goes */
 }
 #endif
 
