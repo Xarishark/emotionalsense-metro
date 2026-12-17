@@ -181,8 +181,13 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         runOnUiThread {
             overlay?.resetState()
             safeSetTouchState(0, 128, 128, 0)
-            startActivity(Intent(this, GameActivity::class.java).putExtras(intent)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+            // Relay through LauncherActivity (main process) so this :game process exits cleanly before a fresh one starts.
+            val i = Intent(this, LauncherActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                putExtra(LauncherActivity.EXTRA_RELAUNCH_EDITION, edition)
+                putExtra(EXTRA_TOUCH_MODE, touchMode)
+            }
+            startActivity(i)
             finish()
         }
     }

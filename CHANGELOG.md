@@ -14,6 +14,16 @@ numbers): they become the release notes on GitHub. The technical list under
 
 ## [Unreleased]
 
+### Fixed
+
+- Keysounds (notes) in both editions are no longer cancelled out on mono phone speakers: Pentavision's pan
+  formula passes a negative left volume (`-4032` / `-2539`) to `__sceSasSetVolume`, which inverted the left
+  channel's phase by 180° and cancelled ~98.5% when downmixed to mono; `hle_SasSetVolume` now keeps the
+  magnitude without phase inversion.
+- Android: choosing "Restart the game" from the in-game options dialog no longer aborts with
+  `reset requires all guest threads to have ended` (restarts are relayed via `LauncherActivity` after the
+  `:game` process exits).
+
 ## [0.1.0] - 2026-12-24
 
 - **A new way to play two DJMAX Portable classics on PC and Android.** Clazziquai Edition and Black Square

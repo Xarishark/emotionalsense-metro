@@ -46,6 +46,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         private const val STATE_ISO_URI = "iso_uri"
         private const val STATE_ISO_NAME = "iso_name"
         private const val PREFS = "metro_prefs"
+        const val EXTRA_RELAUNCH_EDITION = "relaunch_edition"
     }
 
     enum class Screen { SETUP, LOADING, PLAY, OPTIONS }
@@ -115,6 +116,28 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
                 }
             }.start()
         }
+        handleRelaunchIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleRelaunchIntent(intent)
+    }
+
+    private fun handleRelaunchIntent(inIntent: Intent?) {
+        val targetEd = inIntent?.getStringExtra(EXTRA_RELAUNCH_EDITION)?.takeIf { Edition.get(it) != null } ?: return
+        inIntent.removeExtra(EXTRA_RELAUNCH_EDITION)
+        cfg = MetroConfig.load(filesDir)
+        cfg["edition"] = targetEd
+        edition = targetEd
+        touchMode = inIntent.getStringExtra(GameActivity.EXTRA_TOUCH_MODE)
+            ?: getSharedPreferences(PREFS, MODE_PRIVATE).getString("touch_mode", "auto") ?: "auto"
+        Txt.useLanguage(MetroConfig.effectiveLanguage(cfg))
+        theme = MetroThemes.resolve(cfg["theme"] as? String ?: "system", this)
+        refreshStatus(settle = false)
+        // Wait for the old :game process to finish exiting before spawning the new GameActivity.
+        canvasView.postDelayed({ launchGame() }, 350L)
     }
 
     private fun hideSystemUi() {

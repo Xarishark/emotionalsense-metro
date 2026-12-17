@@ -18,6 +18,7 @@
 #include "avc_dec.h"
 #include "mfont.h"
 
+#include <limits.h>
 #include <math.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -1737,6 +1738,18 @@ void metro_hle_shutdown(void) {
 }
 
 void metro_hitch_init(void);
+/* Pentavision's pan formula maps center-right pan (+78) to left=-4032, right=+4096.
+ * Negative SAS volume inverts L phase by 180 deg, cancelling ~98.5% on mono phone
+ * speakers (L+R). Keep the magnitude, drop the phase inversion. */
+static psp_hle_fn g_sas_set_volume;
+static void hle_SasSetVolume(void) {
+    int32_t l = (int32_t)psp_arg(2);
+    int32_t r = (int32_t)psp_arg(3);
+    if (l < 0) psp_cpu.r[PSP_REG_A2] = (uint32_t)(l == INT32_MIN ? INT32_MAX : -l);
+    if (r < 0) psp_cpu.r[PSP_REG_A3] = (uint32_t)(r == INT32_MIN ? INT32_MAX : -r);
+    if (g_sas_set_volume) g_sas_set_volume();
+}
+
 void metro_hle_register(void) {
     metro_hitch_init();
     /* SysMemUserForUser */
@@ -1868,6 +1881,12 @@ void metro_hle_register(void) {
 
     /* sceSasCore */
     psp_hle_register_unnamed(0xE175EF66, "sceSasCore", hle_ok);
+    {
+        psp_hle_fn prev = psp_hle_get(0x440CA7D8u);
+        if (prev && prev != hle_SasSetVolume) g_sas_set_volume = prev;
+        if (g_sas_set_volume)
+            psp_hle_register(0x440CA7D8u, "sceSasCore", "__sceSasSetVolume", hle_SasSetVolume);
+    }
 
     /* sceAtrac3plus */
     psp_hle_register(0x7A20E7AF, "sceAtrac3plus", "sceAtracSetDataAndGetID",           hle_AtracSetDataAndGetID);
