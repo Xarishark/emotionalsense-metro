@@ -14,41 +14,29 @@ numbers): they become the release notes on GitHub. The technical list under
 
 ## [Unreleased]
 
-### Changed
-
-- Android launcher migrated to a native **Jetpack Compose** UI (`MetroComposeUi.kt`) with Android 16 edge-to-edge
-  support (`enableEdgeToEdge` + predictive back), keeping the light (Clazziquai) and dark (Black Square) themes
-  while supporting portrait and landscape layouts, a 1-tap **Clazziquai | Black Square** switcher (main screen and
-  Options), and top-center title-screen buttons for in-game options and seamless fade-to-black disc swapping.
-
-### Fixed
-
-- Keysounds (notes) in both editions are no longer cancelled out on mono phone speakers: Pentavision's pan
-  formula passes a negative left volume (`-4032` / `-2539`) to `__sceSasSetVolume`, which inverted the left
-  channel's phase by 180° and cancelled ~98.5% when downmixed to mono; `hle_SasSetVolume` now keeps the
-  magnitude without phase inversion.
-- Android: choosing "Restart the game" from the in-game options dialog no longer aborts with
-  `reset requires all guest threads to have ended` (restarts are relayed via `LauncherActivity` after the
-  `:game` process exits).
-
-## [0.1.0] - 2026-12-24
+## [0.1.0] - 2026-12-18
 
 - **A new way to play two DJMAX Portable classics on PC and Android.** Clazziquai Edition and Black Square
   (Korea) are recompiled from your own disc into a native game. Nothing from the game is downloaded: you
   choose your disc, the launcher builds the game for your computer or phone, and from then on you play
   without an emulator.
 - **Both editions, one library.** Play Clazziquai Edition and Black Square, use the Link Disc charts and the
-  shared save, and switch between them from the title screen on the PC.
-- **The launcher follows your system.** It speaks English, Portuguese, Spanish, Japanese and Korean, and has
-  a light look in the spirit of Clazziquai Edition and a dark look in the spirit of Black Square.
+  shared save, and switch between them from the title screen on both PC and Android.
+- **The launcher follows your system.** It speaks English, Portuguese, Spanish, Japanese and Korean, has a
+  light look in the spirit of Clazziquai Edition and a dark look in the spirit of Black Square, and ships
+  with the new official app icon across Windows, Linux and Android.
 - **The rules you expect from a modern DJMAX.** Respect Auto Velocity, Auto Fever and the million-point score
   are optional; the original PSP rules are one click away. Unlock all songs and items, choose the button
-  symbols, adjust the audio buffer and the score delay, and run at high frame rates on fast screens.
+  symbols, adjust the audio buffer and run at high frame rates on fast screens.
+- **Built-in audio and video calibration.** Measure sound and display timing inside the game itself, verify
+  everything on a built-in playable test pattern, and tune it whenever you switch screens or headphones
+  (with a one-time prompt after preparing the game).
 - **Your save stays yours.** The launcher keeps the PSP save in one place, backs it up, and never uploads
   anything. Crash reports are written locally and only sent when you choose to open an issue.
-- **Android: the same idea on your phone or tablet.** Choose your disc with the system file picker, prepare it
-  on the device and play with touch controls or a gamepad. The APK carries only the launcher and the build
-  kit, on ARM and x86.
+- **Android: native Compose launcher and adaptive touch controls.** Choose your disc with the system file
+  picker, prepare it on the device, switch editions in one tap, and play with adaptive curved-fan touch
+  controls (including a floating analog stick and gentle haptic feedback), a refreshed classic pad, or a
+  physical gamepad (which automatically hides the on-screen overlay).
 - **Updates for the AppImage.** The AppImage carries its update information; tools such as AppImageUpdate
   can install the next release without downloading it by hand.
 
@@ -72,6 +60,19 @@ numbers): they become the release notes on GitHub. The technical list under
   packages (and the Android APK), guards every artefact and drafts the release.
 - `LICENSE` (MIT), `CHANGELOG.md`, `THIRD_PARTY_NOTICES.md` and the third-party licence texts under
   `licenses/`.
+- In-engine audio and video calibration (`game/calibrate.c`, `game/calib_song.c`, and opt-in `psp_audio_host_*`
+  helpers in `psprecomp`): infinite audio click loop until 16 valid taps, native video calibration stage,
+  playable 4B test chart with holds, synced A/V offsets, empty-save boot handling (`metro_skip_opening`), and
+  Black Square `analog_intro=skip` guard during calibration.
+- One-time post-prepare / post-texture-pack calibration prompt (`calib_prompted`) across PC and Android in all
+  5 locales.
+- Official project icon (`launcher/assets/icon.png`, `game/app_icon.h`, Android adaptive icon + mipmaps) across
+  Windows, Linux/AppImage, and Android.
+- Android adaptive touch controls (`TouchControlsOverlay.kt`): curved-fan C3-A layouts (2B/4B/5B/6B/4BFX/6BFX)
+  plus refreshed classic pad, CE white/gold and BS black/ruby themes, blue/red/cyan lane highlights, floating
+  drag-anywhere analog stick with fast fade-out, screen-aware menu buttons, configurable haptic feedback with
+  multi-tier fallback, and automatic hiding when a physical or built-in gamepad is detected.
+- Android partial-install alert when tapping **Install module** with only one of two discs prepared.
 
 ### Changed
 
@@ -87,9 +88,21 @@ numbers): they become the release notes on GitHub. The technical list under
   speed stays `original`. Explicit choices already saved, including `original`, are kept. The Black Square
   never enables Auto Fever (the native path is unreliable): the option is hidden in the launcher, on Android
   and in the in-game options dialog, and the host ignores it whatever the source.
+- Android launcher migrated to a native **Jetpack Compose** UI (`MetroComposeUi.kt`) with Android 16 edge-to-edge
+  support (`enableEdgeToEdge` + predictive back), sun/moon theme toggle icons keeping the light (Clazziquai)
+  and dark (Black Square) themes across portrait and landscape layouts, a 1-tap **Clazziquai | Black Square**
+  switcher (main screen and Options), and top-center title-screen buttons for in-game options and seamless
+  fade-to-black disc swapping.
 
 ### Fixed
 
 - The launcher no longer stalls at 71% during recompilation: a silent child process blocked the output read,
   freezing the progress bar and the cancel button. Output is drained on its own thread and the recomp step
   reports real milestones.
+- Keysounds (notes) in both editions are no longer cancelled out on mono phone speakers: Pentavision's pan
+  formula passes a negative left volume (`-4032` / `-2539`) to `__sceSasSetVolume`, which inverted the left
+  channel's phase by 180° and cancelled ~98.5% when downmixed to mono; `hle_SasSetVolume` now keeps the
+  magnitude without phase inversion.
+- Android: choosing "Restart the game" from the in-game options dialog no longer aborts with
+  `reset requires all guest threads to have ended` (restarts are relayed via `LauncherActivity` after the
+  `:game` process exits).

@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="launcher/assets/icon.png" alt="EmotionalSense-Metro" width="160">
+</p>
+
 # EmotionalSense-Metro
 
 [![ci](https://github.com/burnermanx/emotionalsense-metro/actions/workflows/ci.yml/badge.svg)](https://github.com/burnermanx/emotionalsense-metro/actions/workflows/ci.yml)
@@ -66,12 +70,13 @@ install the next release.
    Brazil, English, Spanish, Japanese, Korean); the Spanish, Japanese and Korean
    texts are machine-written and need review by a native speaker.
 3. The first start of a new data folder asks for a player name, like the PSP game.
-4. Android: the same flow; the first preparation takes longer on a phone. With both
-   discs prepared, PC changes editions from the title screen's L/R switch inside the
-   same window (when both saves exist); Android chooses the edition in the launcher's
-   Options and runs one edition at a time. Android's touch controls are the simple
-   PAD overlay (plus a physical gamepad); the AI texture pack and the in-app program
-   update are PC-only.
+4. Android: the same flow in the native Jetpack Compose launcher; the first preparation takes longer on a phone,
+   and after preparation the launcher offers a one-time audio/video calibration prompt. With both discs
+   prepared, switch editions in one tap in the launcher (or use the top-center title-screen buttons to swap
+   discs or open in-game options); PC changes editions from the title screen's L/R switch inside the same
+   window (when both saves exist). Android offers adaptive curved-fan touch controls (with a floating analog
+   stick and configurable haptic feedback) or a classic pad, and automatically hides the overlay when a
+   physical or built-in gamepad is connected; the AI texture pack and the in-app program update are PC-only.
 
 ## Where your data lives
 
@@ -102,8 +107,10 @@ The PSP game confirms with circle; Western players expect cross. The launcher's
 **Confirm button** option is `Original` (circle) or `Cross`; it only applies to menus,
 never to the lanes. Quitting from the title screen returns to the launcher.
 
-Android uses the on-screen PAD overlay (the launcher's touch control option shows or
-hides it) or a physical gamepad.
+Android supports **adaptive touch controls** (curved-fan gameplay layouts matching 2B/4B/5B/6B/FX with
+lane-color highlights, a floating drag-anywhere analog stick, and screen-aware menu buttons), a refreshed
+**classic pad** layout, configurable **haptic feedback**, or a physical/built-in gamepad (which
+automatically hides the on-screen overlay).
 
 ## Options
 
@@ -119,7 +126,7 @@ a restart are applied by **Restart the game**.
 | Window scale / mode | window size and whether the game starts in a window or full screen |
 | High frame rate | draws extra frames between the game's own 60 per second on a 75 to 240 Hz screen; timing and score do not change |
 | Speed system | **Original**: the PSP speeds. **Respect**: Auto Velocity, steps of 0.1 from 1.0 to 7.0, the same look at any BPM |
-| Fever mode | **Original**: the X button. **Respect**: the Fever starts by itself and the lane keeps your speed |
+| Fever mode | **Original**: the X button. **Respect**: the Fever starts by itself and the lane keeps your speed (Clazziquai Edition only; hidden on Black Square) |
 | Scoring system | **Original**: the PSP score. **Respect**: your judgment percentage out of 1,000,000 |
 | Unlock all songs / items | all songs, modes and items; what the game saves while it is on stays unlocked |
 | Black Square: wrong-key judgement | **Original** counts the note; **Strict** makes a wrong key a BREAK, as in Black Square Japan |
@@ -129,6 +136,8 @@ a restart are applied by **Restart the game**.
 | Button symbols | **Auto** follows the controller used last, or choose PlayStation, Xbox, Steam Deck, Nintendo or Keyboard |
 | Confirm button | circle (Original) or cross in menus, outside a song |
 | Audio buffer / score delay | tune the audio prefill and the delay of notes against the music, by ear |
+| Calibrate audio & video | built-in audio and video latency calibration plus a playable 4B test pattern (available in the launcher and in-game Options) |
+| Touch controls & haptics (Android) | choose adaptive curved-fan controls, classic pad, or hidden, and set button vibration intensity (auto-hides when a gamepad is connected) |
 | Texture filter / texture pack | real-time Lanczos filter and the optional AI texture pack (see below) |
 | Renderer | Automatic (Vulkan with software fallback), Vulkan or software |
 
@@ -159,8 +168,8 @@ no disc content and no environment variables, and your home folder appears as `~
   to the launcher. Do not separate them.
 - **No picture or a very slow game**: the game uses Vulkan; update the graphics
   driver. Choose the software renderer as a fallback.
-- **Choppy or late sound**: use **Audio buffer** and **Score delay**; see
-  [`docs/diagnostics.md`](docs/diagnostics.md).
+- **Choppy or late sound**: run **Calibrate audio & video** from the launcher or in-game Options to measure
+  audio and display latency, and tune **Audio buffer**; see [`docs/diagnostics.md`](docs/diagnostics.md).
 - **Free space / prepare time**: the extracted disc, generated C and game need
   several hundred MB in the data folder; Android preparation takes minutes on a
   phone. Keep the screen on during preparation.
