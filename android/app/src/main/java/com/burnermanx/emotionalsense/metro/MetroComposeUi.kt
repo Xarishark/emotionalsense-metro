@@ -64,6 +64,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -272,6 +274,12 @@ fun MetroLauncherScreen(
                         animationSpec = tween(200),
                         label = "themeBtnBorder",
                     )
+                    val themeChoice = state.cfg["theme"] as? String ?: "system"
+                    val themeDesc = when (themeChoice) {
+                        "system" -> "${Txt.s("nav.theme")}: ${Txt.s("val.system")} (${Txt.s("val.${t.name}")})"
+                        "dark" -> "${Txt.s("nav.theme")}: ${Txt.s("val.dark")}"
+                        else -> "${Txt.s("nav.theme")}: ${Txt.s("val.light")}"
+                    }
                     Surface(
                         shape = CircleShape,
                         color = themeButtonBg,
@@ -279,17 +287,30 @@ fun MetroLauncherScreen(
                         modifier = Modifier
                             .size(42.dp)
                             .clip(CircleShape)
+                            .semantics(mergeDescendants = true) { contentDescription = themeDesc }
                             .clickable(onClick = onToggleTheme),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                painter = painterResource(
-                                    if (isDark) R.drawable.ic_theme_moon else R.drawable.ic_theme_sun,
-                                ),
-                                contentDescription = "${Txt.s("nav.theme")}: ${Txt.s("val.${t.name}")}",
-                                tint = Color(t.text),
-                                modifier = Modifier.size(21.dp),
-                            )
+                            when (themeChoice) {
+                                "system" -> Text(
+                                    text = "A",
+                                    color = Color(t.text),
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                "dark" -> Icon(
+                                    painter = painterResource(R.drawable.ic_theme_moon),
+                                    contentDescription = null,
+                                    tint = Color(t.text),
+                                    modifier = Modifier.size(21.dp),
+                                )
+                                else -> Icon(
+                                    painter = painterResource(R.drawable.ic_theme_sun),
+                                    contentDescription = null,
+                                    tint = Color(t.text),
+                                    modifier = Modifier.size(21.dp),
+                                )
+                            }
                         }
                     }
                 }
