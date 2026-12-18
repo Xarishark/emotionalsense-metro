@@ -45,6 +45,7 @@
 #define METRO_SCENE_SELECT_MUSIC   0x0Cu
 #define METRO_SCENE_MAINGAME       0x19u        /* active gameplay */
 #define METRO_SCENE_RESULT         0x1Au        /* Result screen (26): reached at the end of a song */
+#define METRO_SCENE_TOTAL_RESULT   0x1Bu        /* Arcade final result / Game Over screen */
 
 /* The title scene object (vtable 0x00143B1C) has a byte that is 1 on the title proper and 0 in the mode list after START
  * (cancel there goes back to the title): the same device as the CE's METRO_TITLE_CLASS / METRO_TITLE_FLAG_OFF (+0xB7).
@@ -133,6 +134,7 @@
 #define METRO_PANEL_OFF_TGT_SPEED      0x00001A80u  /* f32[11]; Panel::SetSpeed writes only the first METRO_PANEL_OFF_LANES of them */
 #define METRO_PANEL_OFF_SPEED_IDX      0x00001AACu  /* u32 */
 #define METRO_PANEL_OFF_SPEED_IDX_U8   0x00001B5Cu  /* u8 */
+#define METRO_PANEL_OFF_PATTERN        0x00001B40u  /* u32 active pattern: 0=2B, 1=4B, 2=5B, 3=6B, 4=4BFX, 5=6BFX (CE 0x1B1C + 0x24) */
 #define METRO_PANEL_OFF_LANES          0x00001B44u  /* u32 lane count of the mode (5 in 4B): the host writes only those lanes (the CE has no such limit) */
 #define METRO_MG_OFF_JUDGE             0x000343F8u  /* CE 0x343AC */
 #define METRO_JUDGE_OFF_MAX_COMBO      0x0000014Cu  /* the Judge fields move by +0x3C (CE 0x10C) */

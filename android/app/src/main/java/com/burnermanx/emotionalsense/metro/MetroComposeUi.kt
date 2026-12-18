@@ -39,6 +39,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -49,6 +50,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -91,8 +93,11 @@ data class LauncherUiState(
     val optionsTab: Int,
     val cfg: Map<String, Any>,
     val touchMode: String,
+    val touchLayout: String = "adaptive",
+    val touchHaptics: String = "medium",
     val languageTick: Int,
     val switchingGame: Boolean = false,
+    val installWarningMissingEdition: String? = null,
 )
 
 @Composable
@@ -148,6 +153,9 @@ fun MetroLauncherScreen(
     onOptionStep: (String, Int) -> Unit,
     onOptionSet: (String, Any) -> Unit,
     onExportLogs: () -> Unit,
+    onDismissInstallWarning: () -> Unit = {},
+    onPrepareMissingAndInstall: () -> Unit = {},
+    onInstallAnyway: () -> Unit = {},
 ) {
     val t = state.theme
     val isDark = t.name == "dark"
@@ -326,6 +334,72 @@ fun MetroLauncherScreen(
                         )
                     }
                 }
+            }
+
+            state.installWarningMissingEdition?.let { missingEd ->
+                val missingName = Edition.shortName(missingEd)
+                AlertDialog(
+                    onDismissRequest = onDismissInstallWarning,
+                    containerColor = Color(t.chip),
+                    titleContentColor = Color(t.text),
+                    textContentColor = Color(t.text),
+                    shape = RoundedCornerShape(20.dp),
+                    title = {
+                        Text(
+                            text = Txt.s("android.install.partial.title"),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp,
+                        )
+                    },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(
+                                text = Txt.s("android.install.partial.body", "name" to missingName),
+                                color = readableDim(t),
+                                fontSize = 14.sp,
+                                lineHeight = 20.sp,
+                            )
+                            Button(
+                                onClick = onPrepareMissingAndInstall,
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color(t.accent),
+                                    contentColor = Color(t.onBand),
+                                ),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = Txt.s("android.install.partial.prepare_and_install", "name" to missingName),
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = onInstallAnyway,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, Color(t.chipEdge)),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(t.text)),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = Txt.s("android.install.partial.continue"),
+                                    fontWeight = FontWeight.SemiBold,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                        }
+                    },
+                    confirmButton = {},
+                    dismissButton = {
+                        TextButton(onClick = onDismissInstallWarning) {
+                            Text(
+                                text = Txt.s("prepare.cancel"),
+                                color = readableDim(t),
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    },
+                )
             }
         }
     }
@@ -918,6 +992,9 @@ private fun OptionsScreen(
     onOptionStep: (String, Int) -> Unit,
     onOptionSet: (String, Any) -> Unit,
     onExportLogs: () -> Unit,
+    onDismissInstallWarning: () -> Unit = {},
+    onPrepareMissingAndInstall: () -> Unit = {},
+    onInstallAnyway: () -> Unit = {},
 ) {
     val t = state.theme
     val tabIndex = state.optionsTab.coerceIn(0, MetroConfig.UI_TABS.lastIndex)
@@ -1144,7 +1221,12 @@ private fun OptionRow(
                 Text(text = hint, color = readableDim(t), fontSize = 13.5.sp, fontWeight = FontWeight.Medium, lineHeight = 19.sp)
                 Spacer(modifier = Modifier.height(10.dp))
                 if (chipChoices != null) {
-                    val cur = if (key == "touch_mode") state.touchMode else state.cfg[key]?.toString() ?: ""
+                    val cur = when (key) {
+                        "touch_mode" -> state.touchMode
+                        "touch_layout" -> state.touchLayout
+                        "touch_haptics" -> state.touchHaptics
+                        else -> state.cfg[key]?.toString() ?: ""
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1293,6 +1375,8 @@ private fun directChoicesFor(key: String, state: LauncherUiState): List<Pair<Str
     val rawList: List<String> = when (key) {
         "edition" -> state.readyEditions
         "touch_mode" -> MetroConfig.TOUCH_MODE_VALUES
+        "touch_layout" -> MetroConfig.TOUCH_LAYOUT_VALUES
+        "touch_haptics" -> MetroConfig.TOUCH_HAPTICS_VALUES
         else -> MetroConfig.CHOICES[key] ?: return null
     }
     if (rawList.size !in 2..3) return null
@@ -1301,12 +1385,16 @@ private fun directChoicesFor(key: String, state: LauncherUiState): List<Pair<Str
 
 private fun formatOptionLabel(key: String): String = when (key) {
     "touch_mode" -> Txt.s("android.opt.touch_mode")
+    "touch_layout" -> Txt.s("android.opt.touch_layout")
+    "touch_haptics" -> Txt.s("android.opt.touch_haptics")
     "export_logs" -> Txt.s("android.export.logs")
     else -> Txt.s("opt.$key")
 }
 
 private fun formatOptionHint(key: String): String = when (key) {
     "touch_mode" -> Txt.s("android.hint.touch_mode")
+    "touch_layout" -> Txt.s("android.hint.touch_layout")
+    "touch_haptics" -> Txt.s("android.hint.touch_haptics")
     "export_logs" -> Txt.s("android.hint.export_logs")
     else -> Txt.s("hint.$key")
 }
@@ -1314,6 +1402,8 @@ private fun formatOptionHint(key: String): String = when (key) {
 private fun formatOptionValue(key: String, state: LauncherUiState): String {
     if (key == "export_logs") return ""
     if (key == "touch_mode") return Txt.s("val.${state.touchMode}")
+    if (key == "touch_layout") return formatSingleValue(key, state.touchLayout, state.theme)
+    if (key == "touch_haptics") return formatSingleValue(key, state.touchHaptics, state.theme)
     val v = state.cfg[key] ?: return ""
     if (v is Boolean) return Txt.s(if (v) "val.on" else "val.off")
     return formatSingleValue(key, v.toString(), state.theme)
@@ -1332,6 +1422,13 @@ private fun formatSingleValue(key: String, s: String, theme: MetroTheme): String
         key == "tex_pack" && s !in MetroConfig.TEX_PACK_VALUES -> Txt.s("val.tex_pack.custom", "name" to File(s).name)
         key == "language" -> if (s == "auto") Txt.s("val.auto") else Txt.languageNames()[s] ?: s
         key == "theme" -> if (s == "system") Txt.s("val.system") + " (" + Txt.s("val.${theme.name}") + ")" else Txt.s("val.$s")
+        key == "touch_layout" -> Txt.s(if (s == "classic") "android.val.touch_classic" else "android.val.touch_adaptive")
+        key == "touch_haptics" -> when (s) {
+            "off" -> Txt.s("val.off")
+            "low" -> Txt.s("android.val.haptics_low")
+            "high" -> Txt.s("android.val.haptics_high")
+            else -> Txt.s("android.val.haptics_medium")
+        }
         else -> {
             val k1 = "val.$key.$s"
             when {

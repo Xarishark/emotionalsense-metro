@@ -101,6 +101,8 @@
 #define METRO_PANEL_OFF_CUR_SPEED      0x00001A30u  /* f32[11] current lane speeds (6704 -> MG+0x3276C) */
 #define METRO_PANEL_OFF_TGT_SPEED      0x00001A5Cu  /* f32[11] target lane speeds (6748 -> MG+0x32798) */
 #define METRO_PANEL_OFF_SPEED_IDX      0x00001A88u  /* u32 active speed index 0..10 (6792 -> MG+0x327C4) */
+#define METRO_PANEL_OFF_PATTERN        0x00001B1Cu  /* u32 active pattern: 0=2B, 1=4B, 2=5B, 3=6B, 4=4BFX, 5=6BFX */
+#define METRO_PANEL_OFF_LANES          0x00001B20u  /* u32 lane count of the active pattern */
 #define METRO_PANEL_OFF_SPEED_IDX_U8   0x00001B38u  /* u8 shadow speed index (6968 -> MG+0x32874) */
 
 /* Judge sub-object (*METRO_APP_PTR + METRO_MG_OFF_JUDGE) */
@@ -201,6 +203,7 @@
 #define METRO_SCENE_REQUEST_BYTE       0x001342CCu  /* u8 1 once a scene change was requested */
 #define METRO_SCENE_FADE_ALPHA         0x001342D0u  /* u32 black overlay 0..255 of the scene change */
 #define METRO_SCENE_RESULT             0x1Au
+#define METRO_SCENE_TOTAL_RESULT       0x1Bu        /* Arcade final result / Game Over screen */
 
 /* ---- Linker --wrap targets (read by game/CMakeLists.txt via METRO_FN_* regex) ---- */
 #define METRO_FN_SPEED_DOWN            00051FE8

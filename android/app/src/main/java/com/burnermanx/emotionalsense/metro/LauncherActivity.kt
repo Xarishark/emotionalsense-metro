@@ -70,9 +70,13 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
     private var runningKind: PrepareJob.Kind? = null
     private var pendingInstallAfterPerm = false
     private var touchMode = "auto"
+    private var touchLayout = "adaptive"
+    private var touchHaptics = "medium"
     private var languageTick = 0
     private var lastBarDark: Boolean? = null
     private var switchingGame = false
+    private var installWarningMissingEdition: String? = null
+    private var autoInstallAfterPrepare = false
     private val backCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
             handleBack()
@@ -110,7 +114,12 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
         cfg = MetroConfig.load(filesDir)
         if (!File(filesDir, "launcher.json").isFile) MetroConfig.save(filesDir, cfg)
         edition = cfg["edition"] as? String ?: Edition.DEFAULT
-        touchMode = getSharedPreferences(PREFS, MODE_PRIVATE).getString("touch_mode", "auto") ?: "auto"
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        touchMode = prefs.getString("touch_mode", "auto") ?: "auto"
+        touchLayout = prefs.getString("touch_layout", "adaptive") ?: "adaptive"
+        touchHaptics = MetroConfig.loadTouchHaptics(filesDir)
+            ?: MetroConfig.normalizeTouchHaptics(prefs.getString("touch_haptics", "medium"))
+        prefs.edit().putString("touch_haptics", touchHaptics).apply()
         Txt.useLanguage(MetroConfig.effectiveLanguage(cfg))
         theme = MetroThemes.resolve(cfg["theme"] as? String ?: "system", this)
         onBackPressedDispatcher.addCallback(this, backCallback)
@@ -149,6 +158,9 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
                 onOptionStep = { key, dir -> onOptionChanged(key, dir) },
                 onOptionSet = { key, value -> setOptionValue(key, value) },
                 onExportLogs = { exportLogs() },
+                onDismissInstallWarning = { installWarningMissingEdition = null; syncUiState() },
+                onPrepareMissingAndInstall = { prepareMissingEditionAndInstall() },
+                onInstallAnyway = { confirmInstallAnyway() },
             )
         }
 
@@ -210,8 +222,16 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
         edition = targetEd
         manualEditionSelected = true
         screen = Screen.PLAY
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         touchMode = inIntent.getStringExtra(GameActivity.EXTRA_TOUCH_MODE)
-            ?: getSharedPreferences(PREFS, MODE_PRIVATE).getString("touch_mode", "auto") ?: "auto"
+            ?: prefs.getString("touch_mode", "auto") ?: "auto"
+        touchLayout = inIntent.getStringExtra(GameActivity.EXTRA_TOUCH_LAYOUT)
+            ?: prefs.getString("touch_layout", "adaptive") ?: "adaptive"
+        touchHaptics = inIntent.getStringExtra(GameActivity.EXTRA_TOUCH_HAPTICS)
+            ?.let { MetroConfig.normalizeTouchHaptics(it) }
+            ?: MetroConfig.loadTouchHaptics(filesDir)
+            ?: MetroConfig.normalizeTouchHaptics(prefs.getString("touch_haptics", "medium"))
+        prefs.edit().putString("touch_haptics", touchHaptics).apply()
         Txt.useLanguage(MetroConfig.effectiveLanguage(cfg))
         theme = MetroThemes.resolve(cfg["theme"] as? String ?: "system", this)
         applySystemBars(theme)
@@ -240,7 +260,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
     // -- state -----------------------------------------------------------------------------------------------
 
     private fun saveConfig() {
-        MetroConfig.save(filesDir, cfg)
+        MetroConfig.save(filesDir, cfg, touchHaptics)
     }
 
     private fun refreshStatus(settle: Boolean) {
@@ -279,6 +299,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
     private fun syncUiState() {
         applySystemBars(theme)
         backCallback.isEnabled = PrepareJob.busy ||
+            installWarningMissingEdition != null ||
             screen == Screen.OPTIONS ||
             screen == Screen.LOADING ||
             (screen == Screen.SETUP && setupBack)
@@ -309,8 +330,11 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
             optionsTab = optionsTab,
             cfg = HashMap(cfg),
             touchMode = touchMode,
+            touchLayout = touchLayout,
+            touchHaptics = touchHaptics,
             languageTick = languageTick,
             switchingGame = switchingGame,
+            installWarningMissingEdition = installWarningMissingEdition,
         )
     }
 
@@ -339,11 +363,15 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
         super.onResume()
         if (pendingInstallAfterPerm && Build.VERSION.SDK_INT >= 26 && packageManager.canRequestPackageInstalls()) {
             pendingInstallAfterPerm = false
-            startInstallModule()
+            startInstallModule(skipOtherCheck = true)
         } else {
             // The in-game options dialog writes launcher.json; take what it changed.
             val disk = MetroConfig.load(filesDir)
             cfg = disk
+            MetroConfig.loadTouchHaptics(filesDir)?.let {
+                touchHaptics = it
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("touch_haptics", it).apply()
+            }
             edition = cfg["edition"] as? String ?: Edition.DEFAULT
             Txt.useLanguage(MetroConfig.effectiveLanguage(cfg))
             theme = MetroThemes.resolve(cfg["theme"] as? String ?: "system", this)
@@ -405,6 +433,13 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
                 else -> Txt.s("android.log.install_failed", "error" to fail)
             }
         } else if (kind == PrepareJob.Kind.PREPARE) {
+            val shouldAutoInstall = autoInstallAfterPrepare
+            autoInstallAfterPrepare = false
+            if (fail == null && shouldAutoInstall) {
+                syncUiState()
+                startInstallModule(skipOtherCheck = true)
+                return
+            }
             screen = if (readyEditions.isNotEmpty() || snapshot?.preparedSoExists == true) Screen.PLAY else Screen.SETUP
             message = when {
                 fail == null -> ""
@@ -448,7 +483,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
         } else if (requestCode == REQ_INSTALL_PERM) {
             pendingInstallAfterPerm = false
             if (Build.VERSION.SDK_INT >= 26 && packageManager.canRequestPackageInstalls()) {
-                startInstallModule()
+                startInstallModule(skipOtherCheck = true)
             } else {
                 message = Txt.s("android.log.install_grant")
                 syncUiState()
@@ -506,9 +541,18 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
         startPrepare()
     }
 
-    private fun startPrepare() {
+    private fun startPrepare(targetOverride: String? = null) {
         if (PrepareJob.busy) return
-        if (selectedIso != null) {
+        if (targetOverride != null) {
+            selectedIso = null
+            val targetSnap = snapshots[targetOverride] ?: ModuleState.evaluate(this, targetOverride)
+            if (!targetSnap.discReady) {
+                autoInstallAfterPrepare = false
+                message = Txt.s("android.pick_disc_first")
+                syncUiState()
+                return
+            }
+        } else if (selectedIso != null) {
             if (isoReading) return
             if (selectedEdition == null) {
                 message = if (selectedTitle != null) Txt.s("welcome.unsupported", "title" to (selectedTitle ?: "?"), "id" to (selectedDiscId ?: "?"))
@@ -521,11 +565,12 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
             syncUiState()
             return
         }
-        val target = if (selectedIso != null) selectedEdition ?: edition else edition
+        val target = targetOverride ?: if (selectedIso != null) selectedEdition ?: edition else edition
         if (cfg["edition"] != target) {
             cfg["edition"] = target
             saveConfig()
             edition = target
+            manualEditionSelected = true
         }
         requestNotificationPermission()
         val iso = selectedIso
@@ -552,13 +597,28 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
         }
     }
 
-    private fun startInstallModule() {
+    private fun startInstallModule(skipOtherCheck: Boolean = false) {
         if (PrepareJob.busy) return
         val soFile = RecompPipeline.getBuiltGameSo(this, edition)
         if (!soFile.isFile) {
             message = Txt.s("android.install.need_prepare")
             syncUiState()
             return
+        }
+        if (!skipOtherCheck) {
+            val missingOther = Edition.ALL.firstOrNull { ed ->
+                if (ed.key == edition) return@firstOrNull false
+                val s = ModuleState.evaluate(this, ed.key)
+                s.discReady && (
+                    s.readiness == ReadinessState.NEEDS_PREPARE_FIRST ||
+                        s.readiness == ReadinessState.NEEDS_REPREPARE_LAUNCHER_UPDATED
+                    )
+            }
+            if (missingOther != null) {
+                installWarningMissingEdition = missingOther.key
+                syncUiState()
+                return
+            }
         }
         if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
             pendingInstallAfterPerm = true
@@ -589,6 +649,20 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
         }
     }
 
+    private fun prepareMissingEditionAndInstall() {
+        val missing = installWarningMissingEdition ?: return
+        installWarningMissingEdition = null
+        autoInstallAfterPrepare = true
+        startPrepare(targetOverride = missing)
+    }
+
+    private fun confirmInstallAnyway() {
+        installWarningMissingEdition = null
+        autoInstallAfterPrepare = false
+        syncUiState()
+        startInstallModule(skipOtherCheck = true)
+    }
+
     private fun requestNotificationPermission() {
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -614,6 +688,8 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
         val intent = Intent(this, GameActivity::class.java)
             .putExtra(GameActivity.EXTRA_EDITION, edition)
             .putExtra(GameActivity.EXTRA_TOUCH_MODE, touchMode)
+            .putExtra(GameActivity.EXTRA_TOUCH_LAYOUT, touchLayout)
+            .putExtra(GameActivity.EXTRA_TOUCH_HAPTICS, touchHaptics)
             .putExtra(GameActivity.EXTRA_SKIP_OPENING, skipOpening)
         if (noAnim) intent.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
         startActivity(intent)
@@ -656,6 +732,23 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
             }
             return
         }
+        if (key == "touch_layout") {
+            val v = value.toString()
+            if (v in MetroConfig.TOUCH_LAYOUT_VALUES) {
+                touchLayout = v
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("touch_layout", touchLayout).apply()
+                syncUiState()
+            }
+            return
+        }
+        if (key == "touch_haptics") {
+            val v = MetroConfig.normalizeTouchHaptics(value.toString())
+            touchHaptics = v
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("touch_haptics", touchHaptics).apply()
+            saveConfig()
+            syncUiState()
+            return
+        }
         if (key == "edition") {
             selectEdition(value.toString())
             return
@@ -675,6 +768,21 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
             val i = MetroConfig.TOUCH_MODE_VALUES.indexOf(touchMode).let { if (it < 0) 0 else it }
             touchMode = MetroConfig.TOUCH_MODE_VALUES[(i + dir + MetroConfig.TOUCH_MODE_VALUES.size) % MetroConfig.TOUCH_MODE_VALUES.size]
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("touch_mode", touchMode).apply()
+            syncUiState()
+            return
+        }
+        if (key == "touch_layout") {
+            val i = MetroConfig.TOUCH_LAYOUT_VALUES.indexOf(touchLayout).let { if (it < 0) 0 else it }
+            touchLayout = MetroConfig.TOUCH_LAYOUT_VALUES[(i + dir + MetroConfig.TOUCH_LAYOUT_VALUES.size) % MetroConfig.TOUCH_LAYOUT_VALUES.size]
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("touch_layout", touchLayout).apply()
+            syncUiState()
+            return
+        }
+        if (key == "touch_haptics") {
+            val i = MetroConfig.TOUCH_HAPTICS_VALUES.indexOf(touchHaptics).let { if (it < 0) 2 else it }
+            touchHaptics = MetroConfig.TOUCH_HAPTICS_VALUES[(i + dir + MetroConfig.TOUCH_HAPTICS_VALUES.size) % MetroConfig.TOUCH_HAPTICS_VALUES.size]
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("touch_haptics", touchHaptics).apply()
+            saveConfig()
             syncUiState()
             return
         }
@@ -728,6 +836,11 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
     private fun handleBack() {
         if (PrepareJob.busy) {
             PrepareJob.cancelRequested.set(true)
+            return
+        }
+        if (installWarningMissingEdition != null) {
+            installWarningMissingEdition = null
+            syncUiState()
             return
         }
         when (screen) {

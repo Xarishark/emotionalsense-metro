@@ -79,6 +79,98 @@ Java_com_burnermanx_emotionalsense_metro_GameActivity_nativeOpenOptions(JNIEnv *
     metro_dialog_request_options();
 }
 
+/* Packed touch UI context:
+ *   bits 0..3:  sceneKind (0=MENU_GENERAL, 1=BOOT_OR_TITLE, 2=SONG_SELECT, 3=GAMEPLAY_ACTIVE,
+ *                          4=GAMEPLAY_PAUSED, 5=HOST_DIALOG_CONFIRM, 6=HOST_DIALOG_OPTIONS, 7=RESULT)
+ *   bits 4..6:  pattern (0=2B, 1=4B, 2=5B, 3=6B, 4=4BFX, 5=6BFX)
+ *   bit  7:     showManualFever (1 when gameplay active and manual Fever can be triggered)
+ *   bits 8..10: btnStyle (METRO_BTN_*)
+ *   bit  11:    confirmSwap (1 when O/X swap is active outside active song)
+ *   bit  12:    valid (always 1)
+ *   bits 13..14: touchHaptics (0=off, 1=low, 2=medium, 3=high) */
+JNIEXPORT jint JNICALL
+Java_com_burnermanx_emotionalsense_metro_GameActivity_nativeGetTouchContext(JNIEnv *env, jclass cls) {
+    (void)env;
+    (void)cls;
+    uint32_t scene_kind = 0u;
+    uint32_t pattern = 1u;
+    uint32_t show_fever = 0u;
+    const int dlg = metro_dialog_active();
+    if (dlg == 2) {
+        scene_kind = 6u;
+    } else if (dlg == 1) {
+        scene_kind = 5u;
+    } else {
+#ifdef METRO_SCENE_WORD
+        const uint32_t sc = psp_read32(METRO_SCENE_WORD);
+#ifdef METRO_SCENE_MAINGAME
+        if (sc == METRO_SCENE_MAINGAME) {
+            const uint32_t app = psp_read32(METRO_APP_PTR);
+            if (app >= 0x08000000u && app < 0x0A000000u) {
+                const uint32_t sp_state = psp_read32(app + METRO_MG_OFF_SP_STATE);
+                const uint32_t sp_tick = psp_read32(app + METRO_MG_OFF_SP + METRO_SP_OFF_TICK);
+                if (sp_state == 2u) {
+                    scene_kind = 4u;
+                } else if (sp_state == 0u && sp_tick > 0u) {
+                    /* Life reached 0 (Game Over menu inside MainGame): show D-pad + Confirm/Back */
+                    scene_kind = 0u;
+                } else {
+                    scene_kind = 3u;
+#ifdef METRO_PANEL_OFF_PATTERN
+                    uint32_t p = psp_read32(app + METRO_MG_OFF_PANEL + METRO_PANEL_OFF_PATTERN);
+                    if (p <= 5u) pattern = p;
+#endif
+                    {
+                        const uint8_t disabled = psp_read8(app + METRO_MG_OFF_FEVER + METRO_FEVER_OFF_DISABLED);
+                        const uint8_t native_auto = psp_read8(app + METRO_MG_OFF_FEVER + METRO_FEVER_OFF_AUTO);
+                        int club_tour = 0;
+#ifdef METRO_GAME_MODE_CLUB_TOUR
+                        club_tour = (psp_read8(METRO_GAME_MODE_BYTE) == METRO_GAME_MODE_CLUB_TOUR);
+#endif
+                        int respect_auto = 0;
+#if METRO_HAS_FEVER && METRO_HAS_RESPECT
+                        respect_auto = (metro_fever_respect != 0 && !club_tour);
+#endif
+                        if (!disabled && !native_auto && !respect_auto) show_fever = 1u;
+                    }
+                }
+            }
+        } else
+#endif
+        if (sc == METRO_SCENE_SELECT_MUSIC
+#ifdef METRO_SCENE_CLUB_TOUR
+            || sc == METRO_SCENE_CLUB_TOUR
+#endif
+        ) {
+            scene_kind = 2u;
+        } else if (sc == METRO_SCENE_BOOT || metro_dialog_on_title()) {
+            scene_kind = 1u;
+#ifdef METRO_SCENE_RESULT
+        } else if (sc == METRO_SCENE_RESULT
+#ifdef METRO_SCENE_TOTAL_RESULT
+            || sc == METRO_SCENE_TOTAL_RESULT
+#endif
+        ) {
+            scene_kind = 7u;
+#endif
+        }
+#endif
+    }
+    uint32_t style = 0u;
+    uint32_t swap = 0u;
+#if METRO_HAS_BUTTONS
+    style = (uint32_t)metro_buttons_effective_style() & 7u;
+    swap = metro_buttons_swap_now() ? 1u : 0u;
+#endif
+    return (jint)((scene_kind & 0xFu)
+        | ((pattern & 0x7u) << 4)
+        | ((show_fever & 1u) << 7)
+        | ((style & 0x7u) << 8)
+        | ((swap & 1u) << 11)
+        | (1u << 12)
+        | (((uint32_t)metro_dialog_touch_haptics() & 3u) << 13));
+}
+
 /* "Open the launcher" and "Restart the game" in the in-game options dialog: GameActivity starts the launcher or
  * the game activity again (a new process, same extras); this one then ends with its exit code. */
 static void metro_android_leave(const char *method) {

@@ -102,12 +102,31 @@ object MetroConfig {
     val UI_TABS: List<Pair<String, List<String>>> = listOf(
         "video" to listOf("renderer", "internal_scale", "fps", "high_fps"),
         "textures" to listOf("tex_filter"),
-        "controls" to listOf("buttons", "confirm", "touch_mode"),
+        "controls" to listOf("buttons", "confirm", "touch_mode", "touch_layout", "touch_haptics"),
         "rules" to listOf("speed", "fever", "score", "unlock_all", "key_match", "green_notes", "link_charts", "son_of_sun_full"),
         "audio" to listOf("audio_buf", "audio_offset"),
         "general" to listOf("edition", "language", "theme", "verbose", "perf", "trace_audio", "export_logs"),
     )
     val TOUCH_MODE_VALUES = listOf("auto", "on", "off")
+    val TOUCH_LAYOUT_VALUES = listOf("adaptive", "classic")
+    val TOUCH_HAPTICS_VALUES = listOf("off", "low", "medium", "high")
+
+    fun normalizeTouchHaptics(v: String?): String = when (v?.trim()?.lowercase()) {
+        "off", "0", "false" -> "off"
+        "low" -> "low"
+        "high" -> "high"
+        else -> "medium"
+    }
+
+    fun loadTouchHaptics(root: File): String? {
+        val f = File(root, "launcher.json")
+        return try {
+            val raw = JSONObject(f.readText(Charsets.UTF_8))
+            textOf(raw.opt("touch_haptics"))?.let { normalizeTouchHaptics(it) }
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     private fun intOf(v: Any?): Int? = when (v) {
         is Number -> v.toInt()
@@ -205,12 +224,14 @@ object MetroConfig {
         }
     }
 
-    fun save(root: File, cfg: Map<String, Any>) {
+    fun save(root: File, cfg: Map<String, Any>, touchHaptics: String? = null) {
         val raw = JSONObject()
         for ((k, v) in cfg) raw.put(k, v)
         val norm = validate(raw)
+        val haptics = touchHaptics?.let { normalizeTouchHaptics(it) } ?: loadTouchHaptics(root)
         val out = JSONObject()
         for ((k, v) in norm.toSortedMap()) out.put(k, v)
+        if (haptics != null) out.put("touch_haptics", haptics)
         root.mkdirs()
         File(root, "launcher.json").writeText(out.toString(2) + "\n", Charsets.UTF_8)
     }
