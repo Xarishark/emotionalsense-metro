@@ -145,5 +145,13 @@
  "renderer.body": "O Vulkan não iniciou, então o jogo rodou no modo software: mais lento, sem o upscale, e a música pode sair do tempo das notas.\nUm relatório de cada passo da inicialização foi gravado:\n{file}\nem {folder}\n\nVocê pode ajudar abrindo uma issue no GitHub. Nada é enviado automaticamente: leia o relatório e anexe você mesmo.",
  "crash.open_folder": "Abrir pasta",
  "crash.close": "Fechar",
- "crash.yesno": "Sim: abrir a pasta.  Não: fechar."
+ "crash.yesno": "Sim: abrir a pasta.  Não: fechar.",
+ "opt.video_offset": "Ajuste de vídeo",
+ "opt.calibrate_av": "Calibrar áudio e vídeo",
+ "hint.video_offset": "Desloca apenas a posição visual das notas na pista, em ms. Positivo quando a tela tem atraso.",
+ "hint.calibrate_av": "Abre a calibração de áudio, vídeo e comandos dentro do motor com uma música 4B original.",
+ "calib.prompt.title": "Calibrar áudio e vídeo?",
+ "calib.prompt.body": "Seu jogo está pronto! Calibrar a latência de áudio e vídeo antes de jogar mantém os notes sincronizados com sua tela e som. Se for a primeira vez abrindo o jogo, crie seu perfil primeiro e a calibração abrirá logo em seguida.",
+ "calib.prompt.now": "Calibrar agora",
+ "calib.prompt.later": "Agora não"
 }

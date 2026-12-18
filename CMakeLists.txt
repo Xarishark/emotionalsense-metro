@@ -79,6 +79,11 @@ if(NOT CMAKE_CROSSCOMPILING)
     add_executable(test_av_offset tests/test_av_offset.c)
     add_test(NAME av_offset COMMAND test_av_offset)
 
+    add_executable(test_calibrate tests/test_calibrate.c game/calibrate.c game/calib_song.c)
+    target_compile_definitions(test_calibrate PRIVATE METRO_CALIB_PURE_ONLY=1)
+    target_link_libraries(test_calibrate PRIVATE m)
+    add_test(NAME calibrate COMMAND test_calibrate)
+
     add_executable(test_tribute tests/test_tribute.c)
     add_test(NAME tribute COMMAND test_tribute)
 

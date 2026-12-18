@@ -48,10 +48,10 @@ OPTION_TABS = (
     ("textures", ("tex_pack", "tex_filter", "tex_model", "texpack_auto", "texpack_build", "texpack_queue")),
     ("controls", ("buttons", "confirm")),
     ("rules", ("speed", "fever", "score", "unlock_all", "key_match", "green_notes", "link_charts", "son_of_sun_full")),
-    ("audio", ("audio_buf", "audio_offset")),
+    ("audio", ("audio_buf", "audio_offset", "video_offset", "calibrate_av")),
     ("general", ("edition", "language", "theme", "verbose", "perf", "trace_audio", "open_data")),
 )
-ACTIONS = ("texpack_build", "texpack_queue", "open_data")
+ACTIONS = ("texpack_build", "texpack_queue", "open_data", "calibrate_av")
 CHOICES = {   # launcher.json key -> the values the left/right keys go through
     "renderer": metro_config.RENDERER_VALUES, "scale": tuple(range(0, 9)), "internal_scale": tuple(range(1, 9)),
     "fullscreen": metro_config.FULLSCREEN_VALUES, "fps": FPS_CHOICES, "high_fps": metro_config.HIGH_FPS_VALUES,
@@ -109,7 +109,7 @@ class Ui:
         self.system_theme = system_theme            # a test or a shot may fix what "system" means
         self.theme = self._resolve_theme()
         self.screen = "play" if self.game_ready() else "setup"
-        self.sel = {"setup": 0, "play": 0, "options": 0, "loading": 0, "texpack": 0}
+        self.sel = {"setup": 0, "play": 0, "options": 0, "loading": 0, "texpack": 0, "calib_prompt": 0}
         self.tab = 0
         self.iso: Optional[Path] = None
         self.iso_edition = metro_edition.DEFAULT    # the edition of the chosen disc (set_iso)
@@ -359,7 +359,7 @@ class Ui:
         s = str(v)
         if key in ("scale", "internal_scale"):
             return t("val.auto") if v == 0 else f"{v}x"
-        if key == "audio_offset":
+        if key in ("audio_offset", "video_offset"):
             return f"{v:+d} ms" if v else "0 ms"
         if key == "high_fps" and s.isdigit():
             return f"{s} Hz"
@@ -461,6 +461,15 @@ class Ui:
             self._items(img, [(t("nav.ok"), True)], 0, y0=190 + 24 + len(lines) * 28 + 34)
             self._footer(img, back=False, move=False)
 
+    def draw_calib_prompt(self, img):
+        th_ = self.theme
+        self._title(img, "CALIBRATE", "AUDIO & ", "VIDEO")
+        lines = [(t("calib.prompt.title"), th_.accent)]
+        lines += [(ln, th_.text) for ln in self.wrap(t("calib.prompt.body"), 17, 800)[:5]]
+        self._panel(img, 56, 176, 848, 24 + len(lines) * 28, lines)
+        self._items(img, [(t("calib.prompt.now"), True), (t("calib.prompt.later"), True)], self.sel["calib_prompt"], y0=190 + 24 + len(lines) * 28 + 34, step=46)
+        self._footer(img)
+
     # -- screen changes and input ---------------------------------------------
 
     def goto(self, screen: str):
@@ -525,7 +534,23 @@ class Ui:
                 if k == "back":
                     self.cancel_flag = True
             elif k in ("ok", "back"):
-                self.goto("options")
+                if self.tp_state == "done" and not self.cfg.get("calib_prompted"):
+                    self.sel["calib_prompt"] = 0
+                    self.goto("calib_prompt")
+                else:
+                    self.goto("options")
+        elif s == "calib_prompt":
+            if k in ("up", "down"):
+                self.sel[s] = 1 - self.sel[s]
+            elif k == "back" or (k == "ok" and self.sel[s] == 1):
+                self.cfg["calib_prompted"] = True
+                self.save()
+                self.goto("play")
+            elif k == "ok":
+                self.cfg["calib_prompted"] = True
+                self.save()
+                self.goto("play")
+                host.launch(calibrate=True)
         elif s == "play":
             rows = [r for r, _ in self.play_items()]
             self.sel[s] = min(self.sel[s], len(rows) - 1)
@@ -594,6 +619,8 @@ class Ui:
         if key in ACTIONS:
             if key == "open_data":
                 self.open_data()
+            elif key == "calibrate_av":
+                host.launch(calibrate=True)
             elif not self.game_ready():
                 self.message = t("texpack.no_game")
             else:
@@ -606,8 +633,8 @@ class Ui:
                 else:
                     self.goto("texpack")
             return
-        if key == "audio_offset":
-            lo, hi = metro_config.AUDIO_OFFSET_RANGE
+        if key in ("audio_offset", "video_offset"):
+            lo, hi = metro_config.AUDIO_OFFSET_RANGE if key == "audio_offset" else metro_config.VIDEO_OFFSET_RANGE
             v = self.cfg[key] + d * AUDIO_OFFSET_STEP
             self.cfg[key] = lo if v > hi else hi if v < lo else v
             self.save()
@@ -659,6 +686,15 @@ class App:
         self.ui = ui
         self.root = tk.Tk()
         self.root.title(t("app.title"))
+        try:
+            meipass = getattr(sys, "_MEIPASS", None)
+            icon_p = (Path(meipass) / "icon-256.png") if meipass and (Path(meipass) / "icon-256.png").exists() else (Path(__file__).resolve().parent / "assets" / "icon.png")
+            if icon_p.exists():
+                with Image.open(icon_p) as im:
+                    self._icon_photo = to_photo(tk, im.convert("RGBA").resize((128, 128), Image.Resampling.LANCZOS))
+                self.root.iconphoto(True, self._icon_photo)
+        except Exception:                      # noqa: BLE001
+            pass
         self.root.resizable(False, False)
         self.canvas = tk.Canvas(self.root, width=W, height=H, highlightthickness=0, bg="black")
         self.canvas.pack()
@@ -784,20 +820,22 @@ class App:
                 self.q.put(("tfail", str(e)))
         threading.Thread(target=work, daemon=True).start()
 
-    def launch(self):
+    def launch(self, calibrate: bool = False):
         ui = self.ui
         if not ui.game_ready():
             ui.message = t("main.game_missing")
             return
         ui.cfg = metro_config.load_ready(ui.data)
         cmd = metro_config.build_launch_cmd(ui.data, ui.cfg)
+        if calibrate and "--calibrate" not in cmd:
+            cmd.append("--calibrate")
         self.edata = metro_edition.edition_dir(ui.data, ui.cfg["edition"])
         # through the shell a crash lands in the folder of whichever edition was running: watch every ready one
         self.edatas = [metro_edition.edition_dir(ui.data, k) for k in (metro_config.shell_editions(ui.data, ui.cfg) or [ui.cfg["edition"]])]
         self.crashes_before = {e: set(metro_launcher.crash_reports(e)) for e in self.edatas}
         self.game_started = time.time()
         ui.auto = metro_texpack.start_auto(self.edata, ui.game_exe(), ui.cfg)
-        ui.running = subprocess.Popen(cmd, env=metro_config.build_run_env(ui.cfg))
+        ui.running = subprocess.Popen(cmd, env=metro_config.build_run_env(ui.cfg, calibrate=calibrate))
         ui.message = ""
         try:
             self.root.withdraw()               # out of the way while the game runs; tick() brings it back
@@ -830,7 +868,11 @@ class App:
                 elif kind == "done":
                     ui.cfg = metro_config.load_ready(ui.data)      # the only game ready becomes the default; with two, the choice stays
                     ui.message = ""
-                    ui.goto("play")
+                    if not ui.cfg.get("calib_prompted"):
+                        ui.sel["calib_prompt"] = 0
+                        ui.goto("calib_prompt")
+                    else:
+                        ui.goto("play")
                 elif kind == "fail":
                     cancelled = ui.cancel_flag
                     ui.message = t("prepare.cancelled") if cancelled else t("prepare.failed", error=v)

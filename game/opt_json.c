@@ -97,12 +97,17 @@ int es_json_get(const char *root, const char *key, char *out, int outsz) {
     char q[160];
     snprintf(q, sizeof q, "\"%s\"", key);
     for (int i = 0; i < n; i++) {
-        if (!found && !strcmp(pr[i].k, q) && pr[i].v[0] == '"') {
-            int l = (int)strlen(pr[i].v) - 2;
-            if (l >= outsz) l = outsz - 1;
-            memcpy(out, pr[i].v + 1, (size_t)l);
-            out[l] = 0;
-            found = 1;
+        if (!found && !strcmp(pr[i].k, q)) {
+            if (pr[i].v[0] == '"') {
+                int l = (int)strlen(pr[i].v) - 2;
+                if (l >= outsz) l = outsz - 1;
+                memcpy(out, pr[i].v + 1, (size_t)l);
+                out[l] = 0;
+                found = 1;
+            } else if (pr[i].v[0] != '{' && pr[i].v[0] != '[') {
+                snprintf(out, (size_t)outsz, "%s", pr[i].v);
+                found = 1;
+            }
         }
     }
     for (int i = 0; i < (n > 0 ? n : 0); i++) { free(pr[i].k); free(pr[i].v); }
@@ -110,7 +115,16 @@ int es_json_get(const char *root, const char *key, char *out, int outsz) {
     return found;
 }
 
-int es_json_set(const char *root, const char *key, const char *value) {
+int es_json_get_int(const char *root, const char *key, int *out) {
+    char buf[64], *end = NULL;
+    if (!es_json_get(root, key, buf, (int)sizeof buf)) return 0;
+    long v = strtol(buf, &end, 10);
+    if (!buf[0] || *end != '\0') return 0;
+    *out = (int)v;
+    return 1;
+}
+
+static int json_set_raw(const char *root, const char *key, const char *raw_val) {
     char path[1200], tmp[1210];
     pair pr[MAXK + 1];
     int miss, n = 0, rc = -1;
@@ -119,21 +133,12 @@ int es_json_set(const char *root, const char *key, const char *value) {
     char *b = slurp(path, &miss);
     if (b) { n = parse(b, pr); if (n < 0) { free(b); return -1; } }
     else if (!miss) return -1;
-    char q[160], v[1100];
+    char q[160];
     snprintf(q, sizeof q, "\"%s\"", key);
-    {
-        size_t o = 0;
-        v[o++] = '"';
-        for (const char *c = value; *c && o < sizeof v - 3; c++) {
-            if (*c == '"' || *c == '\\') v[o++] = '\\';
-            v[o++] = *c;
-        }
-        v[o++] = '"'; v[o] = 0;
-    }
     int at = -1;
     for (int i = 0; i < n; i++) if (!strcmp(pr[i].k, q)) at = i;
-    if (at >= 0) { free(pr[at].v); pr[at].v = dupn_s(v); }
-    else { pr[n].k = dupn_s(q); pr[n].v = dupn_s(v); n++; }
+    if (at >= 0) { free(pr[at].v); pr[at].v = dupn_s(raw_val); }
+    else { pr[n].k = dupn_s(q); pr[n].v = dupn_s(raw_val); n++; }
     FILE *f = fopen(tmp, "wb");
     if (f) {
         fputs("{\n", f);
@@ -150,4 +155,23 @@ int es_json_set(const char *root, const char *key, const char *value) {
     for (int i = 0; i < n; i++) { free(pr[i].k); free(pr[i].v); }
     free(b);
     return rc;
+}
+
+int es_json_set(const char *root, const char *key, const char *value) {
+    char v[1100];
+    size_t o = 0;
+    v[o++] = '"';
+    for (const char *c = value; *c && o < sizeof v - 3; c++) {
+        if (*c == '"' || *c == '\\') v[o++] = '\\';
+        v[o++] = *c;
+    }
+    v[o++] = '"';
+    v[o] = 0;
+    return json_set_raw(root, key, v);
+}
+
+int es_json_set_int(const char *root, const char *key, int value) {
+    char v[32];
+    snprintf(v, sizeof v, "%d", value);
+    return json_set_raw(root, key, v);
 }

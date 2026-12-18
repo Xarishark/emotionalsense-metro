@@ -75,6 +75,7 @@ class TouchControlsOverlay(
         const val SCENE_HOST_DIALOG_CONFIRM = 5
         const val SCENE_HOST_DIALOG_OPTIONS = 6
         const val SCENE_RESULT = 7
+        const val SCENE_CALIBRATE_TAP = 8
 
         private const val ANALOG_CENTER = 128
         private const val STICK_DEADZONE = 0.10f
@@ -117,6 +118,7 @@ class TouchControlsOverlay(
         SELECT_MODE,
         START_BTN,
         PAUSE_ICON,
+        TAP_BTN,
         CONFIRM_SUB,
         BACK_SUB,
         EQUIP_SUB,
@@ -417,6 +419,13 @@ class TouchControlsOverlay(
         idleHintRadius = u * 0.088f
         idleHintCx = w * 0.145f
         idleHintCy = h * 0.245f
+
+        if (sceneKind == SCENE_CALIBRATE_TAP) {
+            addRoundRect(B_START, w - u * 0.072f, u * 0.082f, u * 0.095f, u * 0.095f, u * 0.024f, GlyphKind.PAUSE_ICON)
+            addRoundRect(B_UP, w * 0.165f, h * 0.70f, u * 0.34f, u * 0.24f, u * 0.072f, GlyphKind.TAP_BTN, tier = 2)
+            showIdleStickHint = false
+            return
+        }
 
         if (touchLayout == "classic") {
             buildClassicLayout(w, h, u)
@@ -1080,6 +1089,7 @@ class TouchControlsOverlay(
             GlyphKind.FX_L -> drawCenteredLabel(c, gcx, gcy, "FX ${shoulderLabel(false)}", u * 0.029f, ink)
             GlyphKind.FX_R -> drawCenteredLabel(c, gcx, gcy, "FX ${shoulderLabel(true)}", u * 0.029f, ink)
             GlyphKind.FEVER -> drawCenteredLabel(c, gcx, gcy, "FEVER", u * 0.027f, ink)
+            GlyphKind.TAP_BTN -> drawCenteredLabel(c, gcx, gcy, "TAP", u * 0.056f, ink)
             GlyphKind.SELECT_MODE -> drawCenteredLabel(c, gcx, gcy, selectLabel(), u * 0.024f, ink)
             GlyphKind.START_BTN -> drawCenteredLabel(c, gcx, gcy, startLabel(), u * 0.024f, ink)
             GlyphKind.PAUSE_ICON -> {

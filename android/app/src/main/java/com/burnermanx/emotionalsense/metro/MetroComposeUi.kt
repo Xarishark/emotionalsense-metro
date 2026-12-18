@@ -98,6 +98,7 @@ data class LauncherUiState(
     val languageTick: Int,
     val switchingGame: Boolean = false,
     val installWarningMissingEdition: String? = null,
+    val showCalibPrompt: Boolean = false,
 )
 
 @Composable
@@ -153,9 +154,12 @@ fun MetroLauncherScreen(
     onOptionStep: (String, Int) -> Unit,
     onOptionSet: (String, Any) -> Unit,
     onExportLogs: () -> Unit,
+    onCalibrateAv: () -> Unit = {},
     onDismissInstallWarning: () -> Unit = {},
     onPrepareMissingAndInstall: () -> Unit = {},
     onInstallAnyway: () -> Unit = {},
+    onCalibratePromptNow: () -> Unit = {},
+    onCalibratePromptLater: () -> Unit = {},
 ) {
     val t = state.theme
     val isDark = t.name == "dark"
@@ -331,6 +335,7 @@ fun MetroLauncherScreen(
                             onOptionStep = onOptionStep,
                             onOptionSet = onOptionSet,
                             onExportLogs = onExportLogs,
+                            onCalibrateAv = onCalibrateAv,
                         )
                     }
                 }
@@ -399,6 +404,63 @@ fun MetroLauncherScreen(
                             )
                         }
                     },
+                )
+            }
+
+            if (state.showCalibPrompt) {
+                AlertDialog(
+                    onDismissRequest = onCalibratePromptLater,
+                    containerColor = Color(t.chip),
+                    titleContentColor = Color(t.text),
+                    textContentColor = Color(t.text),
+                    shape = RoundedCornerShape(20.dp),
+                    title = {
+                        Text(
+                            text = Txt.s("calib.prompt.title"),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp,
+                        )
+                    },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(
+                                text = Txt.s("calib.prompt.body"),
+                                color = readableDim(t),
+                                fontSize = 14.sp,
+                                lineHeight = 20.sp,
+                            )
+                            Button(
+                                onClick = onCalibratePromptNow,
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color(t.accent),
+                                    contentColor = Color(t.onBand),
+                                ),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = Txt.s("calib.prompt.now"),
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = onCalibratePromptLater,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, Color(t.chipEdge)),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(t.text)),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = Txt.s("calib.prompt.later"),
+                                    fontWeight = FontWeight.SemiBold,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                        }
+                    },
+                    confirmButton = {},
+                    dismissButton = {},
                 )
             }
         }
@@ -992,16 +1054,19 @@ private fun OptionsScreen(
     onOptionStep: (String, Int) -> Unit,
     onOptionSet: (String, Any) -> Unit,
     onExportLogs: () -> Unit,
+    onCalibrateAv: () -> Unit,
     onDismissInstallWarning: () -> Unit = {},
     onPrepareMissingAndInstall: () -> Unit = {},
     onInstallAnyway: () -> Unit = {},
+    onCalibratePromptNow: () -> Unit = {},
+    onCalibratePromptLater: () -> Unit = {},
 ) {
     val t = state.theme
     val tabIndex = state.optionsTab.coerceIn(0, MetroConfig.UI_TABS.lastIndex)
     val keys = MetroConfig.UI_TABS[tabIndex].second.filter { k ->
         when (k) {
             "edition" -> state.readyEditions.size >= 2
-            "export_logs" -> true
+            "export_logs", "calibrate_av" -> true
             else -> MetroConfig.EDITION_ONLY[k]?.let { it == state.edition } ?: true
         }
     }
@@ -1142,6 +1207,7 @@ private fun OptionsScreen(
                     onStep = { dir -> onOptionStep(key, dir) },
                     onSet = { v -> onOptionSet(key, v) },
                     onExportLogs = onExportLogs,
+                    onCalibrateAv = onCalibrateAv,
                 )
             }
         }
@@ -1155,6 +1221,7 @@ private fun OptionRow(
     onStep: (Int) -> Unit,
     onSet: (Any) -> Unit,
     onExportLogs: () -> Unit,
+    onCalibrateAv: () -> Unit,
 ) {
     val t = state.theme
     val label = formatOptionLabel(key)
@@ -1167,7 +1234,8 @@ private fun OptionRow(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(horizontal = 15.dp, vertical = 12.dp)) {
-            if (key == "export_logs") {
+            if (key == "export_logs" || key == "calibrate_av") {
+                val isCal = key == "calibrate_av"
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1180,14 +1248,18 @@ private fun OptionRow(
                     }
                     Spacer(modifier = Modifier.width(10.dp))
                     Button(
-                        onClick = onExportLogs,
+                        onClick = if (isCal) onCalibrateAv else onExportLogs,
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = Color(t.accent),
                             contentColor = Color(t.onBand),
                         ),
                     ) {
-                        Text(text = Txt.s("android.export.logs"), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = if (isCal) Txt.s("main.play") else Txt.s("android.export.logs"),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
                     }
                 }
             } else if (key in MetroConfig.BOOLEAN_KEYS) {
@@ -1400,7 +1472,7 @@ private fun formatOptionHint(key: String): String = when (key) {
 }
 
 private fun formatOptionValue(key: String, state: LauncherUiState): String {
-    if (key == "export_logs") return ""
+    if (key == "export_logs" || key == "calibrate_av") return ""
     if (key == "touch_mode") return Txt.s("val.${state.touchMode}")
     if (key == "touch_layout") return formatSingleValue(key, state.touchLayout, state.theme)
     if (key == "touch_haptics") return formatSingleValue(key, state.touchHaptics, state.theme)
@@ -1413,7 +1485,7 @@ private fun formatSingleValue(key: String, s: String, theme: MetroTheme): String
     if (key == "edition") return editionCardTitle(s)
     return when {
         key == "scale" || key == "internal_scale" -> if (s == "0") Txt.s("val.auto") else "${s}x"
-        key == "audio_offset" -> {
+        key == "audio_offset" || key == "video_offset" -> {
             val n = s.toIntOrNull() ?: 0
             if (n == 0) "0 ms" else (if (n > 0) "+$n" else "$n") + " ms"
         }

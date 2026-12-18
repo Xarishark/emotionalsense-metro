@@ -4,6 +4,7 @@
  * the stage then ends, the change to the Result scene is held (the scene manager's black overlay is kept below 255) while a
  * host overlay draws two lines of text over the black the game leaves. Nothing else is touched: judge, score and records run as in a normal end. */
 #include "edition.h"
+#include "calibrate.h"
 #include "tribute.h"
 
 #if METRO_HAS_TRIBUTE
@@ -107,6 +108,7 @@ void metro_tribute_tick(void) {
  * scene, with judge, score and records already done, for as long as the tribute lasts. */
 void METRO_REAL(METRO_FN_SCENE_STEP)(void);
 void METRO_WRAP(METRO_FN_SCENE_STEP)(void) {
+    metro_calibrate_on_scene_step();
     if (g_fired && g_ms < METRO_TRIBUTE_TOTAL_MS && in_tribute_song() && psp_read8(METRO_SCENE_REQUEST_BYTE) &&
         psp_read32(METRO_SCENE_NEXT_WORD) == METRO_SCENE_RESULT) {
         uint64_t vb = psp_display_vblanks();

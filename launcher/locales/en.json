@@ -66,6 +66,8 @@
  "opt.green_notes": "Green notes",
  "opt.audio_buf": "Audio buffer",
  "opt.audio_offset": "Audio offset",
+ "opt.video_offset": "Video offset",
+ "opt.calibrate_av": "Calibrate audio & video",
  "opt.language": "Language",
  "opt.theme": "Theme",
  "opt.edition": "Game",
@@ -145,5 +147,11 @@
  "renderer.body": "Vulkan did not start, so the game ran in software mode: slower, without the upscale, and the music can drift from the notes.\nA report of every start-up step was written:\n{file}\nin {folder}\n\nYou can help by opening an issue on GitHub. Nothing is sent automatically: read the report, then attach it yourself.",
  "crash.open_folder": "Open folder",
  "crash.close": "Close",
- "crash.yesno": "Yes: open the folder.  No: close."
+ "crash.yesno": "Yes: open the folder.  No: close.",
+ "hint.video_offset": "Shifts only the visual note position on the lane, in ms. Positive when the screen lags behind.",
+ "hint.calibrate_av": "Opens the in-engine audio, video and input calibration with an original 4B test song.",
+ "calib.prompt.title": "Calibrate audio & video?",
+ "calib.prompt.body": "Your game is ready! Calibrating audio and video latency before playing keeps notes in sync with your screen and speakers. If this is your first launch, create your in-game profile first and calibration will open right after.",
+ "calib.prompt.now": "Calibrate now",
+ "calib.prompt.later": "Not now"
 }
