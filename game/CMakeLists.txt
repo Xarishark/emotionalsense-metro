@@ -66,6 +66,8 @@ set(_game_srcs
     fever.c
     score.c
     av_offset.c
+    calib_song.c
+    calibrate.c
     bsplay.c
     tribute.c
     texqueue.c

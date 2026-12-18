@@ -77,6 +77,8 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
     private var switchingGame = false
     private var installWarningMissingEdition: String? = null
     private var autoInstallAfterPrepare = false
+    private var showCalibPrompt = false
+    private var pendingCalibPromptAfterInstall = false
     private val backCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
             handleBack()
@@ -158,9 +160,23 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
                 onOptionStep = { key, dir -> onOptionChanged(key, dir) },
                 onOptionSet = { key, value -> setOptionValue(key, value) },
                 onExportLogs = { exportLogs() },
+                onCalibrateAv = { launchGame(calibrate = true) },
                 onDismissInstallWarning = { installWarningMissingEdition = null; syncUiState() },
                 onPrepareMissingAndInstall = { prepareMissingEditionAndInstall() },
                 onInstallAnyway = { confirmInstallAnyway() },
+                onCalibratePromptNow = {
+                    cfg["calib_prompted"] = true
+                    saveConfig()
+                    showCalibPrompt = false
+                    syncUiState()
+                    launchGame(calibrate = true)
+                },
+                onCalibratePromptLater = {
+                    cfg["calib_prompted"] = true
+                    saveConfig()
+                    showCalibPrompt = false
+                    syncUiState()
+                },
             )
         }
 
@@ -299,6 +315,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
     private fun syncUiState() {
         applySystemBars(theme)
         backCallback.isEnabled = PrepareJob.busy ||
+            showCalibPrompt ||
             installWarningMissingEdition != null ||
             screen == Screen.OPTIONS ||
             screen == Screen.LOADING ||
@@ -335,6 +352,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
             languageTick = languageTick,
             switchingGame = switchingGame,
             installWarningMissingEdition = installWarningMissingEdition,
+            showCalibPrompt = showCalibPrompt,
         )
     }
 
@@ -376,6 +394,11 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
             Txt.useLanguage(MetroConfig.effectiveLanguage(cfg))
             theme = MetroThemes.resolve(cfg["theme"] as? String ?: "system", this)
             refreshStatus(settle = true)
+            if (pendingCalibPromptAfterInstall && cfg["calib_prompted"] != true && snapshot?.readiness == ReadinessState.READY) {
+                pendingCalibPromptAfterInstall = false
+                showCalibPrompt = true
+                syncUiState()
+            }
             if (screen == Screen.LOADING && !PrepareJob.busy && runningKind == null) {
                 screen = if (readyEditions.isNotEmpty() || snapshot?.preparedSoExists == true) Screen.PLAY else Screen.SETUP
                 syncUiState()
@@ -427,6 +450,12 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
         refreshStatus(settle = true)
         if (kind == PrepareJob.Kind.INSTALL) {
             screen = Screen.PLAY
+            if (fail != null) {
+                pendingCalibPromptAfterInstall = false
+            } else if (pendingCalibPromptAfterInstall && cfg["calib_prompted"] != true && snapshot?.readiness == ReadinessState.READY) {
+                pendingCalibPromptAfterInstall = false
+                showCalibPrompt = true
+            }
             message = when {
                 fail == null -> Txt.s("android.log.module_installed")
                 fail.contains("cancel", ignoreCase = true) -> Txt.s("prepare.cancelled")
@@ -632,6 +661,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
             return
         }
         requestNotificationPermission()
+        if (cfg["calib_prompted"] != true) pendingCalibPromptAfterInstall = true
         message = ""
         val started = PrepareJob.start(this, PrepareJob.Kind.INSTALL) { ctx ->
             PrepareJob.progress(ctx, 0.1f, Txt.s("prepare.step.install"))
@@ -671,7 +701,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
         }
     }
 
-    private fun launchGame(skipOpening: Boolean = false, noAnim: Boolean = false) {
+    private fun launchGame(skipOpening: Boolean = false, noAnim: Boolean = false, calibrate: Boolean = false) {
         val snap = snapshot ?: ModuleState.evaluate(this, edition)
         if (snap.readiness != ReadinessState.READY) {
             clearSwitchingState()
@@ -690,7 +720,8 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
             .putExtra(GameActivity.EXTRA_TOUCH_MODE, touchMode)
             .putExtra(GameActivity.EXTRA_TOUCH_LAYOUT, touchLayout)
             .putExtra(GameActivity.EXTRA_TOUCH_HAPTICS, touchHaptics)
-            .putExtra(GameActivity.EXTRA_SKIP_OPENING, skipOpening)
+            .putExtra(GameActivity.EXTRA_SKIP_OPENING, skipOpening || calibrate)
+            .putExtra(GameActivity.EXTRA_CALIBRATE, calibrate)
         if (noAnim) intent.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
         startActivity(intent)
         if (noAnim) disableTransition(open = false)
@@ -790,6 +821,10 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
             if (dir != 0) exportLogs()
             return
         }
+        if (key == "calibrate_av") {
+            if (dir != 0) launchGame(calibrate = true)
+            return
+        }
         if (key == "edition") {
             if (readyEditions.size >= 2) {
                 val i = readyEditions.indexOf(edition).let { if (it < 0) 0 else it }
@@ -836,6 +871,13 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
     private fun handleBack() {
         if (PrepareJob.busy) {
             PrepareJob.cancelRequested.set(true)
+            return
+        }
+        if (showCalibPrompt) {
+            cfg["calib_prompted"] = true
+            saveConfig()
+            showCalibPrompt = false
+            syncUiState()
             return
         }
         if (installWarningMissingEdition != null) {

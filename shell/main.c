@@ -11,6 +11,7 @@
  * --auto-switch LOOPS is the test of the switch: it presses R (the switch button in both games) by script and counts LOOPS round trips.
  * Per run it prints what the process looks like (rss, threads, fds) and how long each phase took. */
 #include "shell_api.h"
+#include "app_icon.h"
 
 #include <SDL.h>
 #include <dlfcn.h>
@@ -102,9 +103,9 @@ static void pump(void) {
 /* The flags the in-game options dialog can change, with their environment variables: after "Restart the game" the launcher.json the dialog wrote
  * is the truth, so these are no longer passed (the host's precedence is CLI > env > launcher.json). */
 static const char *const k_dlg_flag[] = { "--speed", "--fever", "--score", "--unlock-all", "--buttons", "--confirm", "--key-match", "--green-notes",
-                                          "--high-fps", "--tex-pack", "--tex-filter", "--audio-buf", NULL };
+                                          "--high-fps", "--tex-pack", "--tex-filter", "--audio-buf", "--audio-offset", "--video-offset", NULL };
 static const char *const k_dlg_env[] = { "SPEED", "FEVER", "SCORE", "UNLOCK_ALL", "BUTTONS", "CONFIRM", "KEY_MATCH", "GREEN_NOTES",
-                                         "HIGH_FPS", "TEX_PACK", "TEX_FILTER", "AUDIO_BUF", NULL };
+                                         "HIGH_FPS", "TEX_PACK", "TEX_FILTER", "AUDIO_BUF", "AUDIO_OFFSET", "VIDEO_OFFSET", NULL };
 static int dlg_flag(const char *a) { for (int i = 0; k_dlg_flag[i]; i++) if (!strcmp(a, k_dlg_flag[i])) return 1; return 0; }
 
 int main(int argc, char **argv) {
@@ -188,6 +189,9 @@ int main(int argc, char **argv) {
         if (want_vk) win = SDL_CreateWindow("EmotionalSense-Metro", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ww, wh, wf | SDL_WINDOW_VULKAN);
         if (!win) win = SDL_CreateWindow("EmotionalSense-Metro", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ww, wh, wf);
         if (!win) { fprintf(stderr, "window: %s\n", SDL_GetError()); return 1; }
+        SDL_Surface *ico = SDL_CreateRGBSurfaceWithFormatFrom(
+            (void *)k_app_icon_rgba, APP_ICON_W, APP_ICON_H, 32, APP_ICON_W * 4, SDL_PIXELFORMAT_ABGR8888);
+        if (ico) { SDL_SetWindowIcon(win, ico); SDL_FreeSurface(ico); }
     }
     printf("shell: pid %d, baseline rss %ld kB, threads %d, fds %d\n", getpid(), rss_kb(), count_dir("/proc/self/task"), count_dir("/proc/self/fd"));
 

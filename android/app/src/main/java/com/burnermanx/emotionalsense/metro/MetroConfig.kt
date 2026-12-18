@@ -10,7 +10,9 @@ import java.io.File
  */
 object MetroConfig {
     const val AUDIO_OFFSET_MIN = -200
-    const val AUDIO_OFFSET_MAX = 200
+    const val AUDIO_OFFSET_MAX = 300
+    const val VIDEO_OFFSET_MIN = -200
+    const val VIDEO_OFFSET_MAX = 200
     const val AUDIO_OFFSET_STEP = 5
 
     val CONFIG_DEFAULTS: Map<String, Any> = linkedMapOf(
@@ -39,9 +41,11 @@ object MetroConfig {
         "tex_model" to "avideo4",
         "texpack_auto" to "on",
         "audio_offset" to 0,
+        "video_offset" to 0,
         "audio_buf" to "auto",
         "theme" to "system",
         "language" to "auto",
+        "calib_prompted" to false,
     )
 
     val RENDERER_VALUES = listOf("auto", "vulkan", "software", "null")
@@ -63,7 +67,7 @@ object MetroConfig {
     val LANGUAGE_VALUES = listOf("auto", "en", "pt-BR", "es", "ja", "ko")
     val AUDIO_BUF_VALUES = listOf("auto", "low", "normal", "high", "16", "24", "32", "40", "60")
     val FPS_CHOICES = listOf("0", "30", "60", "75", "90", "120", "144", "165", "240")
-    val BOOLEAN_KEYS = setOf("verbose", "perf", "trace_audio")
+    val BOOLEAN_KEYS = setOf("verbose", "perf", "trace_audio", "calib_prompted")
     // Options that only one edition has (metro_edition.EDITION_ONLY).
     val EDITION_ONLY: Map<String, String> = mapOf("key_match" to "bs_kr", "green_notes" to "bs_kr", "fever" to "ce_kr")
 
@@ -104,7 +108,7 @@ object MetroConfig {
         "textures" to listOf("tex_filter"),
         "controls" to listOf("buttons", "confirm", "touch_mode", "touch_layout", "touch_haptics"),
         "rules" to listOf("speed", "fever", "score", "unlock_all", "key_match", "green_notes", "link_charts", "son_of_sun_full"),
-        "audio" to listOf("audio_buf", "audio_offset"),
+        "audio" to listOf("audio_buf", "audio_offset", "video_offset", "calibrate_av"),
         "general" to listOf("edition", "language", "theme", "verbose", "perf", "trace_audio", "export_logs"),
     )
     val TOUCH_MODE_VALUES = listOf("auto", "on", "off")
@@ -151,6 +155,12 @@ object MetroConfig {
         if (v is Boolean) return null
         val n = intOf(v) ?: return null
         return if (n in AUDIO_OFFSET_MIN..AUDIO_OFFSET_MAX) n else null
+    }
+
+    fun validVideoOffset(v: Any?): Int? {
+        if (v is Boolean) return null
+        val n = intOf(v) ?: return null
+        return if (n in VIDEO_OFFSET_MIN..VIDEO_OFFSET_MAX) n else null
     }
 
     fun isValidAudioBuf(v: Any?): Boolean {
@@ -208,6 +218,7 @@ object MetroConfig {
             cfg["audio_buf"] = raw.opt("audio_buf").toString().trim().lowercase()
         }
         if (raw.has("audio_offset")) validAudioOffset(raw.opt("audio_offset"))?.let { cfg["audio_offset"] = it }
+        if (raw.has("video_offset")) validVideoOffset(raw.opt("video_offset"))?.let { cfg["video_offset"] = it }
         textOf(raw.opt("theme"))?.let { if (it in THEME_VALUES) cfg["theme"] = it }
         textOf(raw.opt("language"))?.let { if (it in LANGUAGE_VALUES) cfg["language"] = it }
         for (k in BOOLEAN_KEYS) if (raw.has(k)) boolOf(raw.opt(k))?.let { cfg[k] = it }
@@ -239,10 +250,12 @@ object MetroConfig {
     /** One step through the option's values (left/right on the PC launcher). */
     fun cycle(key: String, current: Any, dir: Int): Any {
         if (key in BOOLEAN_KEYS) return !(current as Boolean)
-        if (key == "audio_offset") {
+        if (key == "audio_offset" || key == "video_offset") {
+            val lo = if (key == "audio_offset") AUDIO_OFFSET_MIN else VIDEO_OFFSET_MIN
+            val hi = if (key == "audio_offset") AUDIO_OFFSET_MAX else VIDEO_OFFSET_MAX
             var v = (current as Number).toInt() + dir * AUDIO_OFFSET_STEP
-            if (v > AUDIO_OFFSET_MAX) v = AUDIO_OFFSET_MIN
-            if (v < AUDIO_OFFSET_MIN) v = AUDIO_OFFSET_MAX
+            if (v > hi) v = lo
+            if (v < lo) v = hi
             return v
         }
         val vals = CHOICES[key] ?: return current

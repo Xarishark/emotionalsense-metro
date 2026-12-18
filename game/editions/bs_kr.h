@@ -191,12 +191,15 @@
 #define METRO_FN_HUD_SET_RECORD        000796A4     /* CE 000606E8 */
 #define METRO_FN_MEMSET                0010660C     /* guest memset(dst, val, n): CE 000FA700 */
 #define METRO_FN_LZO_DECOMPRESS        000F4178     /* guest lzo1x decompress(in, in_len, out, out_len*): CE 000E8048 */
+#define METRO_PANEL_OFF_CUR_TICK       0x00001A48u  /* u32 visual tick read by Panel::Render (6728) */
+#define METRO_FN_PANEL_RENDER          000704A8     /* Panel::Render(panel): cross-TU from metro_funcs_047.c */
 
 /* ---- Supersonic tribute (Round 33; docs/tribute.md). Supersonic is in the 4B list of the BS (CE: 5B only), song byte 27 (the CE has 28).
  * Its 4B chart (MainGame + 0x20 -> events from +77740, 36 bytes, the CE layout; BPM event 156.0 at tick 0; 521 note events, lanes 3..6):
  * last note at tick 51168 (102.5 s), end of the score at tick 52992. The CE fades the UI 195 ticks after its last note (50973 -> 51168): same
  * margin here. The Panel fade is the game's own (event 0xF1 at 0x00077C68 writes Panel+0x3679 = 1 and +0x367C = 255, only when Panel+0x367A != 0;
  * the update at 0x0006AAAC takes the alpha down 8 per frame, CE 5). ---- */
+#define METRO_CALIB_SONG_ID            1u           /* unlocked song ID used as host shell for native calibration MainGame */
 #define METRO_TRIBUTE_SONG_ID          27u
 #define METRO_TRIBUTE_FADE_TICK        51363u
 #define METRO_PANEL_OFF_FADE_OUT       0x00003679u
@@ -224,6 +227,7 @@
  * direction, 5 any, 10 "green": the opening note, which unmutes the music when hit (every chart measured has exactly one, at tick 768). */
 #define METRO_CHART_OFF_COUNT      140u         /* u32 number of events */
 #define METRO_CHART_OFF_BPM        0x84u        /* f32 the song's first BPM */
+#define METRO_CHART_OFF_NOTES      4958u        /* the per-lane 36-byte note table read by EventFetch/EventNext and updated by Judge */
 #define METRO_CHART_OFF_EVENTS     77740u       /* the events, in time order */
 #define METRO_SP_OFF_CHART         0u           /* ScorePlayer + 0 -> chart */
 #define METRO_BGM_AUDIO_CHANNEL    8            /* host audio channel of the BGM (sceVaudio) */
@@ -234,6 +238,7 @@
 #define METRO_EVENT_TYPE_ANALOG    5u           /* the ordinary analog note, any direction */
 #define METRO_MUTE_ATTENUATION     (-5000)      /* Judge+412 / ScorePlayer+9596 at the start; 0 = full volume */
 #define METRO_JUDGE_OFF_VOLUME     412u         /* the Judge here is the object 0x00067ABC takes in a0 (not MainGame + 0x343F8) */
+#define METRO_JUDGE_OFF_HP         0x0000015Cu  /* f32 current HP/life (+0x160 is max_hp = 100.0f) */
 #define METRO_JUDGE_OFF_SP         160u
 #define METRO_JUDGE_OFF_BGM        228u
 #define METRO_SP_OFF_VOLUME        9596u

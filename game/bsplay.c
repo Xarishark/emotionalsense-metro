@@ -14,6 +14,7 @@
  *    (BS-JP 0x0005C650) only accepts button L. "Strict" shows the matcher only the note's own button bit. */
 #include "edition.h"
 #include "bsplay.h"
+#include "calibrate.h"
 
 int metro_bs_analog_skip = 0;
 int metro_bs_key_strict = 0;
@@ -192,13 +193,21 @@ static void green_fix(uint32_t ev) {      /* a green note of a playable column (
 }
 void METRO_REAL(METRO_FN_EVENT_NEXT)(void);
 void METRO_WRAP(METRO_FN_EVENT_NEXT)(void) {
-    const uint32_t buf = psp_cpu.r[PSP_REG_A2];
+    const uint32_t chart = psp_cpu.r[PSP_REG_A0], buf = psp_cpu.r[PSP_REG_A2], iter = psp_cpu.r[PSP_REG_A3];
+    const int cal = metro_calibrate_event_next(chart, buf, iter);
+    if (cal >= 0) { psp_cpu.r[PSP_REG_V0] = (uint32_t)cal; return; }
     METRO_REAL(METRO_FN_EVENT_NEXT)();
     if (psp_cpu.r[PSP_REG_V0]) green_fix(buf);
 }
 void METRO_REAL(METRO_FN_EVENT_FETCH)(void);
 void METRO_WRAP(METRO_FN_EVENT_FETCH)(void) {
-    const uint32_t chart = psp_cpu.r[PSP_REG_A0], nth = psp_cpu.r[PSP_REG_A2], buf = psp_cpu.r[PSP_REG_T1], iter = psp_cpu.r[PSP_REG_T2];
+    const uint32_t chart = psp_cpu.r[PSP_REG_A0], lane = psp_cpu.r[PSP_REG_A1], nth = psp_cpu.r[PSP_REG_A2],
+                   tick = psp_cpu.r[PSP_REG_A3], mode = psp_cpu.r[PSP_REG_T0] & 0xFFu,
+                   buf = psp_cpu.r[PSP_REG_T1], iter = psp_cpu.r[PSP_REG_T2];
+    const int cal = metro_calibrate_event_fetch(
+        chart, lane, psp_cpu.r[PSP_REG_A2], psp_cpu.r[PSP_REG_A3],
+        psp_cpu.r[PSP_REG_T0] & 0xFFu, buf, iter);
+    if (cal >= 0) { psp_cpu.r[PSP_REG_V0] = (uint32_t)cal; return; }
     METRO_REAL(METRO_FN_EVENT_FETCH)();
     if (!psp_cpu.r[PSP_REG_V0] || !mem_ok(buf, 36)) return;
     if (!is_green_analog(buf)) { green_fix(buf); return; }

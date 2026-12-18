@@ -270,26 +270,39 @@ class TestConfigAndCli(unittest.TestCase):
 
     def test_audio_offset_option(self):
         self.assertEqual(metro_config.CONFIG_DEFAULTS["audio_offset"], 0)
-        for ok in (0, 50, -50, 200, -200, "75", " -10 "):
+        self.assertEqual(metro_config.CONFIG_DEFAULTS["video_offset"], 0)
+        for ok in (0, 50, -50, 200, 300, -200, "75", " -10 "):
             self.assertIsNotNone(metro_config.valid_audio_offset(ok), ok)
-        for bad in (201, -201, "x", "1.5", None, True, ""):
+        for bad in (301, -201, "x", "1.5", None, True, ""):
             self.assertIsNone(metro_config.valid_audio_offset(bad), bad)
+        for ok in (0, 50, -50, 200, -200):
+            self.assertIsNotNone(metro_config.valid_video_offset(ok), ok)
+        for bad in (201, -201, "x", None, True):
+            self.assertIsNone(metro_config.valid_video_offset(bad), bad)
 
-        cfg = metro_config.validate_config({"audio_offset": -50})
+        cfg = metro_config.validate_config({"audio_offset": -50, "video_offset": 35})
         self.assertEqual(cfg["audio_offset"], -50)
+        self.assertEqual(cfg["video_offset"], 35)
         self.assertEqual(metro_config.validate_config({"audio_offset": 999})["audio_offset"], 0)
         self.assertEqual(metro_config.validate_config({"audio_offset": "bad"})["audio_offset"], 0)
 
         cmd = metro_config.build_run_cmd(Path("/tmp/m"), cfg)
         self.assertEqual(cmd[cmd.index("--audio-offset") + 1], "-50")
-        self.assertEqual(metro_config.build_run_env(cfg, {})["EMOTIONALSENSE_METRO_AUDIO_OFFSET"], "-50")
+        self.assertEqual(cmd[cmd.index("--video-offset") + 1], "35")
+        env = metro_config.build_run_env(cfg, {}, calibrate=True)
+        self.assertEqual(env["EMOTIONALSENSE_METRO_AUDIO_OFFSET"], "-50")
+        self.assertEqual(env["EMOTIONALSENSE_METRO_VIDEO_OFFSET"], "35")
+        self.assertEqual(env["EMOTIONALSENSE_METRO_CALIBRATE"], "1")
         dflt = dict(metro_config.CONFIG_DEFAULTS)
         self.assertNotIn("--audio-offset", metro_config.build_run_cmd(Path("/tmp/m"), dflt))
+        self.assertNotIn("--video-offset", metro_config.build_run_cmd(Path("/tmp/m"), dflt))
         self.assertNotIn("EMOTIONALSENSE_METRO_AUDIO_OFFSET", metro_config.build_run_env(dflt, {}))
 
-        args = metro_launcher.build_parser().parse_args(["--audio-offset", "40"])
+        args = metro_launcher.build_parser().parse_args(["--audio-offset", "40", "--video-offset", "-15", "--calibrate"])
+        self.assertTrue(args.calibrate)
         merged = metro_launcher._apply_cli_overrides(dict(metro_config.CONFIG_DEFAULTS), args)
         self.assertEqual(merged["audio_offset"], 40)
+        self.assertEqual(merged["video_offset"], -15)
 
     def test_game_env_strips_steam_overlay(self):
         env = metro_env.game_env({"LD_PRELOAD": "/usr/lib/gameoverlayrenderer.so /usr/lib/other.so"})

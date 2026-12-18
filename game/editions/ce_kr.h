@@ -98,6 +98,7 @@
 /* Panel sub-object (*METRO_APP_PTR + METRO_MG_OFF_PANEL) */
 #define METRO_MG_OFF_PANEL             0x00030D3Cu
 #define METRO_PANEL_OFF_BASE_SCALE     0x00001A28u  /* f32 base speed scale (6696) */
+#define METRO_PANEL_OFF_CUR_TICK       0x00001A24u  /* u32 visual tick read by Panel::Render (6692) */
 #define METRO_PANEL_OFF_CUR_SPEED      0x00001A30u  /* f32[11] current lane speeds (6704 -> MG+0x3276C) */
 #define METRO_PANEL_OFF_TGT_SPEED      0x00001A5Cu  /* f32[11] target lane speeds (6748 -> MG+0x32798) */
 #define METRO_PANEL_OFF_SPEED_IDX      0x00001A88u  /* u32 active speed index 0..10 (6792 -> MG+0x327C4) */
@@ -110,6 +111,7 @@
 #define METRO_JUDGE_OFF_MAX_COMBO      0x0000010Cu  /* u32 max combo (268 -> MG+0x344B8) */
 #define METRO_JUDGE_OFF_COMBO          0x00000110u  /* u32 current combo (272 -> MG+0x344BC) */
 #define METRO_JUDGE_OFF_SCORE          0x0000011Cu  /* u32 current score (284 -> MG+0x344C8) */
+#define METRO_JUDGE_OFF_HP             0x00000120u  /* f32 current HP/life (+0x124 is max_hp = 100.0f) */
 #define METRO_JUDGE_OFF_COUNTS         0x00000128u  /* u32[14] judge buckets (296 -> MG+0x344D4):
                                                      * [1]=BREAK, [2]=MAX1%, [3]=MAX10%..[11]=MAX90%, [12]=MAX100% */
 
@@ -194,7 +196,13 @@
  * manager below 255 holds the Result scene with everything else (judge, score, records) already done. */
 #define METRO_TRIBUTE_SONG_ID          28u          /* Supersonic (5B only on this disc) in METRO_GAME_SONG_BYTE */
 #define METRO_MG_OFF_SP                0x0002E7A8u  /* ScorePlayer inside MainGame */
+#define METRO_SP_OFF_CHART             0u           /* ScorePlayer + 0 -> chart */
 #define METRO_SP_OFF_TICK              9580u        /* u32 ScorePlayer tick counter (192 per beat) */
+#define METRO_CHART_OFF_COUNT          140u
+#define METRO_CHART_OFF_BPM            0x84u
+#define METRO_CHART_OFF_NOTES          4958u
+#define METRO_CHART_OFF_EVENTS         77740u
+#define METRO_CALIB_SONG_ID            1u           /* unlocked song ID used as host shell for native calibration MainGame */
 /* Supersonic only, 156 BPM fixed: last chart note at tick 50973 (102.1 s); tick 51168 = 102.5 s, the fade ends ~103.35 s. */
 #define METRO_TRIBUTE_FADE_TICK        51168u
 #define METRO_PANEL_OFF_FADE_OUT       0x00003665u
@@ -220,6 +228,9 @@
 #define METRO_FN_HUD_SET_RECORD        000606E8
 #define METRO_FN_MEMSET                000FA700     /* guest memset(dst, val, n), hot in the load copies */
 #define METRO_FN_LZO_DECOMPRESS        000E8048     /* guest lzo1x decompress: same stream as lk_lzo1x_decompress */
+#define METRO_FN_PANEL_RENDER          000527C0     /* Panel::Render(panel): cross-TU from metro_funcs_036.c */
+#define METRO_FN_EVENT_FETCH           0005A9BC     /* Chart::EventFetch (BS 00075580, cross-TU) */
+#define METRO_FN_EVENT_NEXT            0005ABD8     /* Chart::EventNext  (BS 00075764, cross-TU) */
 
 /* Return addresses inside Fever (metro_funcs_043.c) calling Panel::SetSpeedIndex (0x00052108) */
 #define METRO_RA_FEVER_SPEED_END       0x0004CC1Cu  /* Fever::End restores saved speed index */

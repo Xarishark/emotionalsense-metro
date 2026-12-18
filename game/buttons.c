@@ -2,6 +2,7 @@
 
 #include "edition.h"
 #include "buttons.h"
+#include "calibrate.h"
 
 #if METRO_HAS_BUTTONS
 
@@ -73,6 +74,7 @@ int metro_buttons_effective_style(void) {
 
 int metro_buttons_swap_now(void) {
     if (!metro_confirm_cross) return 0;
+    if (metro_calibrate_active() >= 2) return 0;
     uint32_t scene = psp_read32(METRO_SCENE_WORD);
     if (scene != METRO_SCENE_MAINGAME) return 1;
     uint32_t app = psp_read32(METRO_APP_PTR);

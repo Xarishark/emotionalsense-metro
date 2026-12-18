@@ -19,6 +19,7 @@
 #include "av_offset.h"
 #include "bsplay.h"
 #include "buttons.h"
+#include "calibrate.h"
 #include "texfix.h"
 #include "crash.h"
 #include "crash_scrub.h"
@@ -27,6 +28,9 @@
 #include "host_compat.h"
 #include "shell_api.h"
 #include "opt_json.h"
+#ifndef __ANDROID__
+#include "app_icon.h"
+#endif
 #include "score.h"
 #include "speed.h"
 #include "overlay.h"
@@ -96,7 +100,14 @@ Java_com_burnermanx_emotionalsense_metro_GameActivity_nativeGetTouchContext(JNIE
     uint32_t pattern = 1u;
     uint32_t show_fever = 0u;
     const int dlg = metro_dialog_active();
-    if (dlg == 2) {
+    const int cal = metro_calibrate_active();
+    if (cal == 3) {
+        scene_kind = 8u;
+    } else if (cal == 2) {
+        scene_kind = 3u;
+        pattern = 1u;
+        show_fever = 0u;
+    } else if (cal == 1 || dlg == 2) {
         scene_kind = 6u;
     } else if (dlg == 1) {
         scene_kind = 5u;
@@ -627,6 +638,9 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     const char *tex_filter_arg = getenv("EMOTIONALSENSE_METRO_TEX_FILTER");
     const char *audio_buf_arg = getenv("EMOTIONALSENSE_METRO_AUDIO_BUF");
     const char *audio_offset_arg = getenv("EMOTIONALSENSE_METRO_AUDIO_OFFSET");
+    const char *video_offset_arg = getenv("EMOTIONALSENSE_METRO_VIDEO_OFFSET");
+    const char *cal_env = getenv("EMOTIONALSENSE_METRO_CALIBRATE");
+    int calibrate_flag = (cal_env && *cal_env && strcmp(cal_env, "0") != 0) ? 1 : 0;
     const char *compress_dir = NULL;
     int verbose_flag = 0;
     int scale = 0, max_frames = 0, target_fps = -1, internal_scale = 0;
@@ -668,6 +682,8 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
         else if (!strcmp(argv[i], "--compress-textures") && i + 1 < argc) compress_dir = argv[++i];
         else if (!strcmp(argv[i], "--audio-buf") && i + 1 < argc)      audio_buf_arg = argv[++i];
         else if (!strcmp(argv[i], "--audio-offset") && i + 1 < argc)   audio_offset_arg = argv[++i];
+        else if (!strcmp(argv[i], "--video-offset") && i + 1 < argc)   video_offset_arg = argv[++i];
+        else if (!strcmp(argv[i], "--calibrate"))                      calibrate_flag = 1;
         else if (!strcmp(argv[i], "--verbose") || !strcmp(argv[i], "-v")) { psp_log_enable(1); verbose_flag = 1; }
         else if (!strcmp(argv[i], "--version") || !strcmp(argv[i], "-V")) {
             printf("emotionalsense-metro %s (edition %s, psprecomp %s)\n",
@@ -683,7 +699,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
                    "[--analog-intro original|skip] [--key-match original|strict] [--green-notes original|normal] (Black Square) "
                    "[--high-fps auto|off|on|75|90|120|144|...] "
                    "[--tex-pack off|on|dir] [--tex-dump dir] [--tex-filter off|lanczos] [--compress-textures <dir>] "
-                   "[--audio-buf auto|low|normal|high|ms] [--audio-offset -200..200] [--verbose] [--version]\n",
+                   "[--audio-buf auto|low|normal|high|ms] [--audio-offset -200..300] [--video-offset -200..200] [--calibrate] [--verbose] [--version]\n",
                    argv[0], METRO_EDITION_KEY);
             return 0;
         }
@@ -765,6 +781,13 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
         if (audio_offset_arg && *audio_offset_arg && !metro_audio_offset_parse(audio_offset_arg, &metro_audio_offset_ms)) {
             metro_audio_offset_ms = 0;
             psp_log("emotionalsense-metro: ignoring invalid --audio-offset value '%s', using 0\n", audio_offset_arg);
+        }
+        metro_video_offset_ms = 0;
+        if (es_json_get(cfgdir, "video_offset", jval, (int)sizeof jval) && !metro_video_offset_parse(jval, &metro_video_offset_ms))
+            psp_log("emotionalsense-metro: ignoring invalid launcher.json:video_offset value '%s'\n", jval);
+        if (video_offset_arg && *video_offset_arg && !metro_video_offset_parse(video_offset_arg, &metro_video_offset_ms)) {
+            metro_video_offset_ms = 0;
+            psp_log("emotionalsense-metro: ignoring invalid --video-offset value '%s', using 0\n", video_offset_arg);
         }
     }
 #if !METRO_HAS_FEVER
@@ -900,6 +923,9 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
         psp_window_set_start_mode(fs);
     }
     if (shell && shell->window) psp_window_adopt(shell->window);
+#ifndef __ANDROID__
+    if (!(shell && shell->window)) psp_window_set_icon(k_app_icon_rgba, APP_ICON_W, APP_ICON_H);
+#endif
     if (psp_window_start("EmotionalSense-Metro", scale) != 0) {
         psp_fatal("could not open a window\n");
         return 1;
@@ -929,7 +955,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     }
 
     psp_out("render: %s, internal scale %d\n", psp_render_current()->name, psp_render_scale);
-    psp_out("options: speed=%s fever=%s score=%s unlock_all=%s buttons=%s confirm=%s high_fps=%s tex_pack=%s tex_filter=%s audio_buf=%s audio_offset=%d analog_intro=%s key_match=%s green_notes=%s\n",
+    psp_out("options: speed=%s fever=%s score=%s unlock_all=%s buttons=%s confirm=%s high_fps=%s tex_pack=%s tex_filter=%s audio_buf=%s audio_offset=%d video_offset=%d analog_intro=%s key_match=%s green_notes=%s\n",
             metro_speed_respect ? "respect" : "original",
             metro_fever_respect ? "respect" : "original",
             metro_score_respect ? "respect" : "original",
@@ -939,7 +965,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
             psp_render_high_fps > 0 ? "on" : "off",
             (!strcmp(tex_pack_val, "off") || !strcmp(tex_pack_val, "0")) ? "off" : tex_pack_val,
             psp_render_tex_upscale ? "lanczos" : "off",
-            audio_buf_val, metro_audio_offset_ms,
+            audio_buf_val, metro_audio_offset_ms, metro_video_offset_ms,
             metro_bs_analog_skip ? "skip" : "original", metro_bs_key_strict ? "strict" : "original",
             metro_bs_green_normal ? "normal" : "original");
     psp_out("module: 0x%08X..0x%08X, entry 0x%08X, gp 0x%08X, %d ctors\n",
@@ -953,6 +979,11 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     metro_speed_init();
     metro_texqueue_init();      /* before the dialog: the options box is drawn over the notice */
     metro_dialog_init(cfgdir);
+    metro_calibrate_init(cfgdir);
+    if (calibrate_flag) {
+        metro_skip_opening = 1;
+        metro_calibrate_request_auto();
+    }
     metro_dialog_seed("speed", metro_speed_respect ? "respect" : "original");
     metro_dialog_seed("fever", metro_fever_respect ? "respect" : "original");
     metro_dialog_seed("score", metro_score_respect ? "respect" : "original");
@@ -1047,6 +1078,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     metro_link_charts_shutdown();
     metro_sos_full_shutdown();
     metro_tribute_shutdown();
+    metro_calibrate_reset();
 #ifdef METRO_SHELL_LIB
     host_unsetenv_bridged();
 #endif

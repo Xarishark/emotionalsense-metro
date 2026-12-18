@@ -145,5 +145,13 @@
  "renderer.body": "Vulkan no se inició, así que el juego se ejecutó en modo software: más lento, sin el escalado, y la música puede desfasarse de las notas.\nSe escribió un informe de cada paso del arranque:\n{file}\nen {folder}\n\nPuedes ayudar abriendo una issue en GitHub. No se envía nada automáticamente: lee el informe y adjúntalo tú mismo.",
  "crash.open_folder": "Abrir carpeta",
  "crash.close": "Cerrar",
- "crash.yesno": "Sí: abrir la carpeta.  No: cerrar."
+ "crash.yesno": "Sí: abrir la carpeta.  No: cerrar.",
+ "opt.video_offset": "Ajuste de vídeo",
+ "opt.calibrate_av": "Calibrar audio y vídeo",
+ "hint.video_offset": "Desplaza solo la posición visual de las notas en el carril, en ms. Positivo cuando la pantalla tiene latencia.",
+ "hint.calibrate_av": "Abre la calibración de audio, vídeo y controles dentro del motor con una canción 4B original.",
+ "calib.prompt.title": "¿Calibrar audio y vídeo?",
+ "calib.prompt.body": "¡Tu juego está listo! Calibrar la latencia de audio y vídeo antes de jugar mantiene las notas sincronizadas con tu pantalla y sonido. Si es tu primer inicio, crea tu perfil primero y la calibración se abrirá justo después.",
+ "calib.prompt.now": "Calibrar ahora",
+ "calib.prompt.later": "Ahora no"
 }

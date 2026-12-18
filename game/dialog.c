@@ -24,7 +24,9 @@ int metro_switch_request(void) { return g_switch_req; }
 
 #if METRO_HAS_DIALOG
 
+#include "av_offset.h"
 #include "buttons.h"
+#include "calibrate.h"
 #include "edition.h"
 #include "fever.h"
 #include "bsplay.h"
@@ -82,6 +84,7 @@ static const opt_def k_opt[] = {
     { "tex_pack", "AI texture pack", 2, LIVE_NO, 2, { "off", "on" }, { "Off", "On" } },
     { "tex_filter", "Texture filter", 2, LIVE_NO, 2, { "off", "lanczos" }, { "Off", "Lanczos 4x" } },
     { "audio_buf", "Audio buffer", 2, LIVE_NO, 4, { "auto", "low", "normal", "high" }, { "Auto", "Low", "Normal", "High" } },
+    { "calibrate_av", "Calibrate audio & video", 2, LIVE_YES, 1, { "open" }, { "Open >" } },
 };
 #define NOPT ((int)(sizeof k_opt / sizeof k_opt[0]))
 #define OPT_ROWS 6
@@ -105,10 +108,13 @@ static const char *g_seed[NOPT];
 static char g_root[1100];
 static int g_exit_code;
 
-int metro_dialog_exit_code(void) { return g_exit_code; }
+int metro_dialog_exit_code(void) {
+    int cal = metro_calibrate_exit_code();
+    return cal ? cal : g_exit_code;
+}
 
 int metro_dialog_on_title(void) {
-    return atomic_load(&g_on_title) && !atomic_load(&g_opt_open) && !atomic_load(&g_open);
+    return atomic_load(&g_on_title) && !atomic_load(&g_opt_open) && !atomic_load(&g_open) && !metro_calibrate_active();
 }
 
 int metro_dialog_active(void) {
@@ -187,6 +193,7 @@ static void restart_undo(void) {
 static void opt_change(int row, int dir) {
     if (row >= g_nvis) return;
     const int o = g_vis[row], n = k_opt[o].n;
+    if (!strcmp(k_opt[o].key, "calibrate_av")) return;
     opt_set(o, (g_val[o] + dir + n) % n);
 }
 
@@ -213,23 +220,43 @@ static float fade_alpha(void) {
 
 /* Called by psprecomp for every read of the pad; returns what the game sees. */
 static uint32_t dialog_filter(uint32_t btns) {
-    const int esc = psp_window_take_escape() > 0;
-    const uint32_t cancel = btns & PAD_CANCEL;
-    const int dir = (int)(btns & (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT)), nd = dir & ~prev_dir;
-    const int sel = (btns & PAD_SELECT) != 0, cf = (btns & PAD_CONFIRM) != 0 && !prev_confirm;
-    if (metro_skip_opening) {   /* START, two vblanks in ten, until the title scene shows: the logos and the movie end at once */
+    if (metro_skip_opening) {   /* START, two vblanks in ten, until the opening ends (title, or save creation on an empty ms/) */
         int done = g_skip_done;
         const uint64_t vb = psp_display_vblanks();
-        if (!done && psp_read32(METRO_SCENE_WORD) == METRO_SCENE_TITLE) {
+        const uint32_t sc = psp_read32(METRO_SCENE_WORD);
+        if (!done && sc != METRO_SCENE_BOOT && sc < 0x1Eu) {
             done = 1;
-            psp_log("skip: title at vblank %llu, %llu video frame(s) of the opening were drawn\n", (unsigned long long)vb, metro_mpeg_frames);
+            if (sc == METRO_SCENE_TITLE)
+                psp_log("skip: title at vblank %llu, %llu video frame(s) of the opening were drawn\n", (unsigned long long)vb, metro_mpeg_frames);
+            else
+                psp_log("skip: left boot (scene %u) at vblank %llu, %llu video frame(s) of the opening were drawn\n", sc, (unsigned long long)vb, metro_mpeg_frames);
         } else if (!done && vb >= 900) {
             done = 1;
             psp_log("skip: gave up at vblank %llu, no title\n", (unsigned long long)vb);
         } else if (!done && vb >= 6 && vb % 10 < 2) btns |= 0x0008u;
-        if (done && !g_skip_done && (metro_switch_enabled || metro_shell_mode)) g_fade_in_vb = vb + 1;
+        if (done && !g_skip_done && sc == METRO_SCENE_TITLE && (metro_switch_enabled || metro_shell_mode)) g_fade_in_vb = vb + 1;
         g_skip_done = done;
     }
+    const int esc = psp_window_take_escape() > 0;
+    const int was_cal = metro_calibrate_active();
+    uint32_t cal_res = metro_calibrate_filter_pad(btns, esc);
+    if (metro_calibrate_active()) {
+        atomic_store(&g_on_title, 0);
+        g_fade_in_vb = 0;
+        return cal_res;
+    }
+    if (was_cal) {
+        hold_mask = (int)btns;
+        title_reads = 0;
+        prev_dir = (int)(btns & (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT));
+        prev_select = (btns & PAD_SELECT) != 0;
+        prev_cancel = (btns & PAD_CANCEL) != 0;
+        prev_confirm = (btns & PAD_CONFIRM) != 0;
+        return 0;
+    }
+    const uint32_t cancel = btns & PAD_CANCEL;
+    const int dir = (int)(btns & (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT)), nd = dir & ~prev_dir;
+    const int sel = (btns & PAD_SELECT) != 0, cf = (btns & PAD_CONFIRM) != 0 && !prev_confirm;
 
     if (atomic_load(&g_opt_open)) {       /* the options: the game sees nothing */
         const int lr = (int)(btns & (PAD_LT | PAD_RT)), nlr = lr & ~prev_lr;
@@ -244,6 +271,12 @@ static uint32_t dialog_filter(uint32_t btns) {
         if (nd & PAD_RIGHT) opt_change(g_row, 1);
         if (g_row < g_top) g_top = g_row;
         if (g_row >= g_top + OPT_ROWS) g_top = g_row - OPT_ROWS + 1;
+        if (cf && g_row < g_nvis && !strcmp(k_opt[g_vis[g_row]].key, "calibrate_av")) {
+            atomic_store(&g_opt_open, 0);
+            metro_calibrate_open(0);
+            prev_dir = dir; prev_select = sel; prev_cancel = cancel != 0; prev_confirm = (btns & PAD_CONFIRM) != 0;
+            return 0;
+        }
         if (cf && g_launcher_row && g_row == g_nvis) {            /* "Restart the game": the yes/no box first */
             atomic_store(&g_opt_open, 0);
             open_dialog(1);
@@ -498,10 +531,16 @@ static void draw_options(uint32_t *px, int w, int h) {
         }
         const opt_def *d = &k_opt[g_vis[vi]];
         text_at(px, w, h, d->label, 0, 11.0f, S, left + 18.0f * S, ry + 0.357f * 11.0f * S, col, 1.0f);
-        text_c(px, w, h, d->str[g_val[g_vis[vi]]], 0, 11.0f, S, colv + 55.0f * S, ry, col, 1.0f);
-        if (on) {
-            draw_tri(px, w, h, colv - 4.0f * S, ry, 5.0f * S, -1, DLG_ON);
-            draw_tri(px, w, h, colv + 114.0f * S, ry, 5.0f * S, 1, DLG_ON);
+        if (!strcmp(d->key, "calibrate_av")) {
+            char avs[32];
+            snprintf(avs, sizeof avs, "A:%+d V:%+d ms", metro_audio_offset_ms, metro_video_offset_ms);
+            text_c(px, w, h, avs, 0, 10.0f, S, colv + 55.0f * S, ry, col, 1.0f);
+        } else {
+            text_c(px, w, h, d->str[g_val[g_vis[vi]]], 0, 11.0f, S, colv + 55.0f * S, ry, col, 1.0f);
+            if (on) {
+                draw_tri(px, w, h, colv - 4.0f * S, ry, 5.0f * S, -1, DLG_ON);
+                draw_tri(px, w, h, colv + 114.0f * S, ry, 5.0f * S, 1, DLG_ON);
+            }
         }
     }
     if (nrows > OPT_ROWS) {                         /* a scroll hint at the right edge */
@@ -600,6 +639,7 @@ static void draw_switch_hint(uint32_t *px, int w, int h) {
 }
 
 static int dialog_draw(uint32_t *px, int w, int h) {
+    if (metro_calibrate_active()) return 0;
     if (metro_skip_active()) { memset(px, 0, (size_t)w * (size_t)h * 4u); return 1; }   /* the opening is never seen: black until the title */
     if (atomic_load(&g_opt_open)) { draw_options(px, w, h); return 1; }
     if (atomic_load(&g_open)) { draw_yesno(px, w, h); return 1; }
@@ -608,6 +648,7 @@ static int dialog_draw(uint32_t *px, int w, int h) {
 }
 
 static int dialog_overlay(uint32_t *px, int w, int h) {
+    if (metro_calibrate_active()) return 0;
     const int drew = dialog_draw(px, w, h);
     const float a = metro_skip_active() ? 0.0f : fade_alpha();
     if (a <= 0.0f) return drew;
@@ -623,11 +664,13 @@ static int dialog_overlay(uint32_t *px, int w, int h) {
 static uint64_t mix(uint64_t h, uint64_t v) { return (h ^ v) * 1099511628211ull; }
 static uint64_t dialog_gen_base(void);
 static uint64_t dialog_gen(void) {
+    if (metro_calibrate_active()) return 0;
     const float a = metro_skip_active() ? 0.0f : fade_alpha();
     const uint64_t g = dialog_gen_base();
     return a > 0.0f ? mix(g ? g : 0xFADEull, (uint64_t)(a * 255.0f)) | 1u : g;
 }
 static uint64_t dialog_gen_base(void) {
+    if (metro_calibrate_active()) return 0;
     if (metro_skip_active()) return 0x5C1F5C1Full;
     const int opt = atomic_load(&g_opt_open), open = atomic_load(&g_open), title = atomic_load(&g_on_title);
     if (!opt && !open && !title) return 0;

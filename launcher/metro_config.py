@@ -38,19 +38,30 @@ TEX_FILTER_VALUES = ("off", "lanczos")
 TEX_MODEL_VALUES = ("avideo4", "dat2")
 THEME_VALUES = ("system", "light", "dark")
 LANGUAGE_VALUES = ("auto", "en", "pt-BR", "es", "ja", "ko")
-AUDIO_OFFSET_RANGE = (-200, 200)
+AUDIO_OFFSET_RANGE = (-200, 300)
+VIDEO_OFFSET_RANGE = (-200, 200)
 AUDIO_BUF_VALUES = ("auto", "low", "normal", "high", "16", "24", "32", "40", "60")
 
 
-def valid_audio_offset(v: object) -> Optional[int]:
-    """Whole ms in -200..200 (bool and fractions are rejected), else None."""
+def _valid_offset_range(v: object, lo: int, hi: int) -> Optional[int]:
+    """Whole ms in lo..hi (bool and fractions are rejected), else None."""
     if isinstance(v, bool):
         return None
     try:
         n = int(str(v).strip())
     except ValueError:
         return None
-    return n if AUDIO_OFFSET_RANGE[0] <= n <= AUDIO_OFFSET_RANGE[1] else None
+    return n if lo <= n <= hi else None
+
+
+def valid_audio_offset(v: object) -> Optional[int]:
+    """Whole ms in -200..300 (bool and fractions are rejected), else None."""
+    return _valid_offset_range(v, *AUDIO_OFFSET_RANGE)
+
+
+def valid_video_offset(v: object) -> Optional[int]:
+    """Whole ms in -200..200 (bool and fractions are rejected), else None."""
+    return _valid_offset_range(v, *VIDEO_OFFSET_RANGE)
 
 
 def is_valid_audio_buf(v: object) -> bool:
@@ -99,10 +110,12 @@ CONFIG_DEFAULTS: dict = {
     "tex_filter": "off",      # off | lanczos (real-time 4x filter)
     "tex_model": "avideo4",   # avideo4 | dat2 (AI pack upscaler model)
     "texpack_auto": "on",     # on | off: upscale the textures the game queues while it runs, never during a song (launcher-side only)
-    "audio_offset": 0,        # ms, -200..200: >0 delays notes/Judge against the music (sound arrives late)
+    "audio_offset": 0,        # ms, -200..300: >0 delays notes/Judge against the music (sound arrives late)
+    "video_offset": 0,        # ms, -200..200: >0 draws notes earlier on the lane (compensates display latency)
     "audio_buf": "auto",      # auto (32 ms desktop / 40 ms Android) | low | normal | high | 5..100 ms
     "theme": "system",        # launcher look: system (the OS's light/dark) | light (Clazziquai) | dark (Black Square)
     "language": "auto",       # launcher language: auto (the system's) | en | pt-BR | es | ja | ko
+    "calib_prompted": False,
 }
 
 
@@ -198,11 +211,13 @@ def validate_config(raw: Mapping) -> dict:
         cfg["audio_buf"] = str(raw["audio_buf"]).strip().lower()
     if "audio_offset" in raw and valid_audio_offset(raw["audio_offset"]) is not None:
         cfg["audio_offset"] = valid_audio_offset(raw["audio_offset"])
+    if "video_offset" in raw and valid_video_offset(raw["video_offset"]) is not None:
+        cfg["video_offset"] = valid_video_offset(raw["video_offset"])
     if "theme" in raw and str(raw["theme"]) in THEME_VALUES:
         cfg["theme"] = str(raw["theme"])
     if "language" in raw and str(raw["language"]) in LANGUAGE_VALUES:
         cfg["language"] = str(raw["language"])
-    for bkey in ("verbose", "perf", "trace_audio"):
+    for bkey in ("verbose", "perf", "trace_audio", "calib_prompted"):
         if bkey in raw:
             cfg[bkey] = bool(raw[bkey])
     return cfg
@@ -394,12 +409,14 @@ def _game_options(norm: Mapping, edata: Optional[Path], all_editions: bool = Fal
         cmd += ["--audio-buf", norm["audio_buf"]]
     if norm["audio_offset"]:
         cmd += ["--audio-offset", str(norm["audio_offset"])]
+    if norm["video_offset"]:
+        cmd += ["--video-offset", str(norm["video_offset"])]
     if norm["verbose"]:
         cmd.append("--verbose")
     return cmd
 
 
-def build_run_env(cfg: Mapping, base: Optional[Mapping[str, str]] = None) -> dict[str, str]:
+def build_run_env(cfg: Mapping, base: Optional[Mapping[str, str]] = None, calibrate: bool = False) -> dict[str, str]:
     norm = validate_config(cfg)
     env = metro_env.game_env(base)
     env["EMOTIONALSENSE_LAUNCHER_BACK"] = "1"      # the in-game options then offer "Restart the game" and "Open the launcher"
@@ -429,6 +446,10 @@ def build_run_env(cfg: Mapping, base: Optional[Mapping[str, str]] = None) -> dic
         env["EMOTIONALSENSE_METRO_AUDIO_BUF"] = norm["audio_buf"]
     if norm["audio_offset"]:
         env["EMOTIONALSENSE_METRO_AUDIO_OFFSET"] = str(norm["audio_offset"])
+    if norm["video_offset"]:
+        env["EMOTIONALSENSE_METRO_VIDEO_OFFSET"] = str(norm["video_offset"])
+    if calibrate:
+        env["EMOTIONALSENSE_METRO_CALIBRATE"] = "1"
     if norm["verbose"]:
         env["EMOTIONALSENSE_METRO_LOG"] = "1"
     if norm["perf"]:

@@ -70,6 +70,11 @@ class AndroidConfig(unittest.TestCase):
         n = re.search(r"const val AUDIO_OFFSET_MAX = (-?\d+)", KT)
         self.assertEqual((int(m.group(1)), int(n.group(1))), metro_config.AUDIO_OFFSET_RANGE)
 
+    def test_video_offset_range(self):
+        m = re.search(r"const val VIDEO_OFFSET_MIN = (-?\d+)", KT)
+        n = re.search(r"const val VIDEO_OFFSET_MAX = (-?\d+)", KT)
+        self.assertEqual((int(m.group(1)), int(n.group(1))), metro_config.VIDEO_OFFSET_RANGE)
+
     def test_ui_tabs_only_known_keys(self):
         body = KT.split("val UI_TABS", 1)[1].split("\n    )", 1)[0]
         keys = []
@@ -77,7 +82,9 @@ class AndroidConfig(unittest.TestCase):
             keys += re.findall(r'"(\w+)"', vals)
         self.assertIn("renderer", keys)
         self.assertIn("theme", keys)
-        known = set(metro_config.CONFIG_DEFAULTS) | {"touch_mode", "touch_layout", "touch_haptics", "export_logs"}
+        known = set(metro_config.CONFIG_DEFAULTS) | {
+            "touch_mode", "touch_layout", "touch_haptics", "export_logs", "calibrate_av",
+        }
         self.assertEqual(set(keys) - known, set())
 
     def test_android_locales_have_the_same_keys(self):

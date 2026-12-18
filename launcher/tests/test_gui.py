@@ -236,7 +236,7 @@ class TestOptions(unittest.TestCase):
     def test_every_config_key_has_a_row(self):
         rows = {k for _, keys in metro_gui.OPTION_TABS for k in keys}
         for key in metro_config.CONFIG_DEFAULTS:
-            if key != "edition":
+            if key not in ("edition", "calib_prompted"):
                 self.assertIn(key, rows, key)
 
     def test_each_option_cycles_and_is_written_to_launcher_json(self):
@@ -379,6 +379,24 @@ class TestScreens(unittest.TestCase):
             args = metro_launcher.build_parser().parse_args(["--theme", "dark", "--language", "ko"])
             cfg = metro_launcher._apply_cli_overrides(metro_config.load_config(Path(td)), args)
             self.assertEqual((cfg["theme"], cfg["language"]), ("dark", "ko"))
+
+    def test_calib_prompt_flow_and_persistence(self):
+        class CalHost(Host):
+            def launch(self, calibrate=False):
+                self.calls.append(("launch", calibrate))
+
+        with tempfile.TemporaryDirectory() as td:
+            self.assertFalse(metro_config.CONFIG_DEFAULTS["calib_prompted"])
+            self.assertTrue(metro_config.validate_config({"calib_prompted": True})["calib_prompted"])
+            ui = ui_in(td)
+            host = CalHost()
+            ui.goto("calib_prompt")
+            img = ui.compose()
+            self.assertEqual(img.size, (th.W, th.H))
+            ui.key("ok", host)
+            self.assertEqual(ui.screen, "play")
+            self.assertTrue(metro_config.load_config(Path(td))["calib_prompted"])
+            self.assertEqual(host.calls[-1], ("launch", True))
 
 
 if __name__ == "__main__":

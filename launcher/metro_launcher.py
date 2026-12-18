@@ -195,22 +195,26 @@ def report_dialogs(edata: Path, code: int, before: set, started: float, dialog=N
     return len(shown)
 
 
-def run_game(data_dir: Path, cfg: dict, extra_args: list, call=subprocess.call) -> int:
+def run_game(data_dir: Path, cfg: dict, extra_args: list, call=subprocess.call, calibrate: bool = False) -> int:
     """Runs the game. Its in-game "Restart the game" (exit code 76) starts it again with launcher.json read afresh, so the options
     changed in the game apply; "Open the launcher" (75) ends here, which is the CLI's way of opening it."""
+    cmd_extra = list(extra_args)
+    if calibrate and "--calibrate" not in cmd_extra:
+        cmd_extra.append("--calibrate")
     while True:
         # the background upscaler lives exactly as long as this game process (every restart, exception and Ctrl+C included)
         auto = metro_texpack.start_auto(metro_edition.edition_dir(data_dir, cfg["edition"]), metro_config.game_binary(data_dir, cfg["edition"]),
                                         cfg, log=lambda s: print(s, file=sys.stderr, flush=True))
         try:
-            rc = call(metro_config.build_launch_cmd(data_dir, cfg, extra_args), env=metro_config.build_run_env(cfg))
+            rc = call(metro_config.build_launch_cmd(data_dir, cfg, cmd_extra),
+                      env=metro_config.build_run_env(cfg, calibrate=calibrate))
         finally:
             if auto:
                 auto.stop()
         if rc != metro_config.GAME_EXIT_RESTART:
             return 0 if rc == metro_config.GAME_EXIT_OPEN_LAUNCHER else rc
         cfg = metro_config.load_config(data_dir)
-        extra_args = []
+        cmd_extra = []
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -281,7 +285,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--audio-buf", default=None,
                    help="Audio prefill/device buffer: auto (32 ms), low (16 ms), normal, high (40 ms), or 5..100 ms")
     p.add_argument("--audio-offset", type=int, default=None, metavar="MS",
-                   help="Score delay vs the music in ms, -200..200 (default 0; positive when the sound arrives late)")
+                   help="Score delay vs the music in ms, -200..300 (default 0; positive when the sound arrives late)")
+    p.add_argument("--video-offset", type=int, default=None, metavar="MS",
+                   help="Visual note shift in ms, -200..200 (default 0; compensates display latency)")
+    p.add_argument("--calibrate", action="store_true",
+                   help="Launch directly into the in-engine Audio/Video calibration flow")
     p.add_argument("--build-texpack", action="store_true",
                    help="Build the AI texture pack from your disc (downloads the --tex-model tools and model, runs the game "
                         "headless along scripts/dump/, upscales, compresses to BC7; resumable, Ctrl-C cancels)")
@@ -308,7 +316,7 @@ def _apply_cli_overrides(cfg: dict, args: argparse.Namespace) -> dict:
         merged["edition"] = args.edition
     for key in ("renderer", "scale", "internal_scale", "fullscreen", "fps", "verbose", "perf", "trace_audio",
                 *metro_config.RESPECT_KEYS, "unlock_all", *metro_config.BS_PLAY, "link_charts", "son_of_sun_full", "buttons", "confirm", "high_fps",
-                "tex_pack", "tex_filter", "tex_model", "texpack_auto", "audio_buf", "audio_offset", "theme", "language"):
+                "tex_pack", "tex_filter", "tex_model", "texpack_auto", "audio_buf", "audio_offset", "video_offset", "theme", "language"):
         val = getattr(args, key)
         if val is not None:
             merged[key] = val
@@ -460,7 +468,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             if not args.run:
                 return 0
 
-    if args.run:
+    if args.run or args.calibrate:
         cfg = _apply_cli_overrides(metro_config.load_config(data_dir), args)
         exe = metro_config.game_binary(data_dir, cfg["edition"])
         if not exe.is_file():
@@ -468,7 +476,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                 return 0
             print(f"error: game binary not found at {exe}; run with --iso <image> --prepare first", file=sys.stderr)
             return 2
-        return run_game(data_dir, cfg, extra_args)
+        return run_game(data_dir, cfg, extra_args, calibrate=args.calibrate)
 
     if args.shots is not None:
         import metro_gui

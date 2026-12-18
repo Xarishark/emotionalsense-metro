@@ -36,6 +36,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         const val EXTRA_TOUCH_LAYOUT = "touch_layout"
         const val EXTRA_TOUCH_HAPTICS = "touch_haptics"
         const val EXTRA_SKIP_OPENING = "skip_opening"
+        const val EXTRA_CALIBRATE = "calibrate"
 
         @JvmStatic
         external fun nativeSetTouchState(buttons: Int, lx: Int, ly: Int, triggers: Int)
@@ -135,6 +136,9 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         if (cfg["son_of_sun_full"] == "on") setEnv("EMOTIONALSENSE_METRO_SON_OF_SUN_FULL", "1")
         if (intent?.getBooleanExtra(EXTRA_SKIP_OPENING, false) == true) {
             setEnv("EMOTIONALSENSE_METRO_SKIP_OPENING", "1")
+        }
+        if (intent?.getBooleanExtra(EXTRA_CALIBRATE, false) == true) {
+            setEnv("EMOTIONALSENSE_METRO_CALIBRATE", "1")
         }
         setEnv("EMOTIONALSENSE_METRO_TOUCH_HAPTICS", touchHaptics)
         setEnv("EMOTIONALSENSE_LAUNCHER_BACK", "1")

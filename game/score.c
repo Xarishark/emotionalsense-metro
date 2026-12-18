@@ -15,6 +15,7 @@
  *   - Club Tour always plays Original and never writes to metro_scores.json. */
 
 #include "edition.h"
+#include "calibrate.h"
 #include "score.h"
 
 #if METRO_HAS_RESPECT
@@ -158,7 +159,7 @@ static int read_judge_counts(uint32_t judge_addr, uint32_t out[14]) {
 }
 
 void metro_score_tick(void) {
-    if (!score_active()) return;
+    if (!score_active() || metro_calibrate_active()) return;
 
     uint32_t scene = psp_read32(METRO_SCENE_WORD);
     if (scene != METRO_SCENE_MAINGAME) return;
@@ -193,7 +194,7 @@ void METRO_WRAP(METRO_FN_JUDGE_CALC_RESULT)(void) {
     uint32_t judge = psp_cpu.r[PSP_REG_A0];
     METRO_REAL(METRO_FN_JUDGE_CALC_RESULT)();
 
-    if (!score_active()) return;
+    if (!score_active() || metro_calibrate_active()) return;
 
     uint32_t counts[14];
     memset(counts, 0, sizeof counts);

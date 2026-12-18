@@ -167,6 +167,9 @@ def main() -> int:
             f"Exec={NAME}\nIcon={NAME}\nCategories=Game;\nTerminal=false\n"
             f"X-AppImage-Version={project_version()}\n", encoding="utf-8")
         make_icon(appdir / f"{NAME}.png")
+        hicolor = appdir / "usr" / "share" / "icons" / "hicolor" / "256x256" / "apps"
+        hicolor.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(appdir / f"{NAME}.png", hicolor / f"{NAME}.png")
         shareable(appdir)
         tool = a.appimagetool or Path(shutil.which("appimagetool") or "")
         if not tool or not tool.exists():
