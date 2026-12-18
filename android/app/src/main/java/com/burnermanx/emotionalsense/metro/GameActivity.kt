@@ -11,6 +11,8 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -31,6 +33,8 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
     companion object {
         const val EXTRA_EDITION = "edition"
         const val EXTRA_TOUCH_MODE = "touch_mode"
+        const val EXTRA_TOUCH_LAYOUT = "touch_layout"
+        const val EXTRA_TOUCH_HAPTICS = "touch_haptics"
         const val EXTRA_SKIP_OPENING = "skip_opening"
 
         @JvmStatic
@@ -41,6 +45,9 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
 
         @JvmStatic
         external fun nativeOpenOptions()
+
+        @JvmStatic
+        external fun nativeGetTouchContext(): Int
 
         fun safeSetTouchState(buttons: Int, lx: Int, ly: Int, triggers: Int) {
             try {
@@ -61,27 +68,45 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
             } catch (_: UnsatisfiedLinkError) {
             }
         }
+
+        fun safeGetTouchContext(): Int = try {
+            nativeGetTouchContext()
+        } catch (_: UnsatisfiedLinkError) {
+            0
+        }
     }
 
     private val edition: String get() =
         intent?.getStringExtra(EXTRA_EDITION)?.takeIf { Edition.get(it) != null } ?: Edition.DEFAULT
 
-    private var overlay: TouchOverlay? = null
+    private var overlay: TouchControlsOverlay? = null
     private var titleBar: LinearLayout? = null
-    private val titleHandler = Handler(Looper.getMainLooper())
-    private val titlePoll = object : Runnable {
+    private val contextHandler = Handler(Looper.getMainLooper())
+    private val contextPoll = object : Runnable {
         override fun run() {
+            val ctx = safeGetTouchContext()
+            val ov = overlay
+            if (ov != null && ov.visibility == View.VISIBLE) {
+                ov.updateContext(ctx)
+            }
             val bar = titleBar
             if (bar != null) {
-                val show = safeOnTitle()
+                val show = if ((ctx and (1 shl 12)) != 0) {
+                    (ctx and 0xF) == TouchControlsOverlay.SCENE_BOOT_OR_TITLE && safeOnTitle()
+                } else {
+                    safeOnTitle()
+                }
                 val want = if (show) View.VISIBLE else View.GONE
                 if (bar.visibility != want) bar.visibility = want
             }
-            titleHandler.postDelayed(this, 200L)
+            contextHandler.postDelayed(this, 80L)
         }
     }
     private var touchMode: String = "auto"
+    private var touchLayout: String = "adaptive"
+    private var touchHaptics: String = "medium"
     private var inputManager: InputManager? = null
+    private var gamepadInputSeen: Boolean = false
     private var layoutBuilt: Boolean = false
     private var switching: Boolean = false
 
@@ -111,6 +136,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         if (intent?.getBooleanExtra(EXTRA_SKIP_OPENING, false) == true) {
             setEnv("EMOTIONALSENSE_METRO_SKIP_OPENING", "1")
         }
+        setEnv("EMOTIONALSENSE_METRO_TOUCH_HAPTICS", touchHaptics)
         setEnv("EMOTIONALSENSE_LAUNCHER_BACK", "1")
         // Experiments through adb: extra KEY=VALUE pairs in <files>/metro_env.txt (app-private, debug only).
         val envFile = File(filesDir, "metro_env.txt")
@@ -130,12 +156,38 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         if (intent?.getBooleanExtra(EXTRA_SKIP_OPENING, false) == true) {
             disableTransition(open = true)
         }
-        applyLaunchEnvironment()
         touchMode = intent?.getStringExtra(EXTRA_TOUCH_MODE) ?: "auto"
+        touchLayout = intent?.getStringExtra(EXTRA_TOUCH_LAYOUT) ?: "adaptive"
+        touchHaptics = MetroConfig.normalizeTouchHaptics(
+            intent?.getStringExtra(EXTRA_TOUCH_HAPTICS) ?: MetroConfig.loadTouchHaptics(filesDir),
+        )
+        applyLaunchEnvironment()
         val touchWanted = intent?.getBooleanExtra("touch", true) ?: true
         if (mLayout != null) {
             if (touchWanted) {
-                val ov = TouchOverlay(this)
+                val cfg = MetroConfig.load(filesDir)
+                val initialStyle = when (cfg["buttons"] as? String) {
+                    "xbox" -> TouchControlsOverlay.BTN_XBOX
+                    "nintendo" -> TouchControlsOverlay.BTN_NINTENDO
+                    "keyboard" -> TouchControlsOverlay.BTN_KEYBOARD
+                    "steamdeck" -> TouchControlsOverlay.BTN_STEAMDECK
+                    else -> TouchControlsOverlay.BTN_PLAYSTATION
+                }
+                val initialSwap = (cfg["confirm"] as? String) == "cross"
+                val initialHapticsLevel = when (touchHaptics) {
+                    "off" -> 0
+                    "low" -> 1
+                    "high" -> 3
+                    else -> 2
+                }
+                val ov = TouchControlsOverlay(
+                    context = this,
+                    edition = edition,
+                    touchLayout = touchLayout,
+                    initialHapticsLevel = initialHapticsLevel,
+                    initialStyle = initialStyle,
+                    initialConfirmSwap = initialSwap,
+                )
                 overlay = ov
                 mLayout.addView(ov, RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
                 layoutBuilt = true
@@ -188,8 +240,38 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
             if ((src and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
                 (src and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
             ) return true
+            if (dev.hasKeys(
+                    KeyEvent.KEYCODE_BUTTON_A,
+                    KeyEvent.KEYCODE_BUTTON_B,
+                    KeyEvent.KEYCODE_BUTTON_X,
+                    KeyEvent.KEYCODE_BUTTON_Y,
+                ).all { it }
+            ) return true
         }
         return false
+    }
+
+    private fun isGamepadSource(source: Int): Boolean =
+        (source and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
+            (source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+
+    private fun noteGamepadEvent(device: InputDevice?, source: Int, keyCode: Int = KeyEvent.KEYCODE_UNKNOWN) {
+        if (touchMode != "auto" || gamepadInputSeen) return
+        if (device != null && device.isVirtual) return
+        if (isGamepadSource(source) || (keyCode != KeyEvent.KEYCODE_UNKNOWN && KeyEvent.isGamepadButton(keyCode))) {
+            gamepadInputSeen = true
+            updateTouchVisibility()
+        }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        noteGamepadEvent(event.device, event.source, event.keyCode)
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        noteGamepadEvent(event.device, event.source)
+        return super.dispatchGenericMotionEvent(event)
     }
 
     private fun updateTouchVisibility() {
@@ -197,7 +279,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         val visible = when (touchMode) {
             "on" -> true
             "off" -> false
-            else -> !hasPhysicalGamepad()
+            else -> !hasPhysicalGamepad() && !gamepadInputSeen
         }
         runOnUiThread {
             if (!visible) {
@@ -209,25 +291,28 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
     }
 
     override fun onInputDeviceAdded(deviceId: Int) = updateTouchVisibility()
-    override fun onInputDeviceRemoved(deviceId: Int) = updateTouchVisibility()
+    override fun onInputDeviceRemoved(deviceId: Int) {
+        gamepadInputSeen = false
+        updateTouchVisibility()
+    }
     override fun onInputDeviceChanged(deviceId: Int) = updateTouchVisibility()
 
     override fun onResume() {
         super.onResume()
         updateTouchVisibility()
-        titleHandler.removeCallbacks(titlePoll)
-        titleHandler.post(titlePoll)
+        contextHandler.removeCallbacks(contextPoll)
+        contextHandler.post(contextPoll)
     }
 
     override fun onPause() {
-        titleHandler.removeCallbacks(titlePoll)
+        contextHandler.removeCallbacks(contextPoll)
         overlay?.resetState()
         safeSetTouchState(0, 128, 128, 0)
         super.onPause()
     }
 
     override fun onDestroy() {
-        titleHandler.removeCallbacks(titlePoll)
+        contextHandler.removeCallbacks(contextPoll)
         inputManager?.unregisterInputDeviceListener(this)
         inputManager = null
         super.onDestroy()
@@ -301,7 +386,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
     private fun switchEditionFromGame(targetEd: String) {
         if (switching) return
         switching = true
-        titleHandler.removeCallbacks(titlePoll)
+        contextHandler.removeCallbacks(contextPoll)
         titleBar?.visibility = View.GONE
         overlay?.resetState()
         safeSetTouchState(0, 128, 128, 0)
@@ -316,11 +401,13 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
                 putExtra(LauncherActivity.EXTRA_RELAUNCH_EDITION, targetEd)
                 putExtra(LauncherActivity.EXTRA_SKIP_OPENING, true)
                 putExtra(EXTRA_TOUCH_MODE, touchMode)
+                putExtra(EXTRA_TOUCH_LAYOUT, touchLayout)
+                putExtra(EXTRA_TOUCH_HAPTICS, touchHaptics)
             }
             startActivity(i)
             finishAndRemoveTask()
             disableTransition(open = false)
-            titleHandler.postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 80L)
+            contextHandler.postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 80L)
         }
         val parent = mLayout
         if (parent != null) {
@@ -362,11 +449,13 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
                 )
                 putExtra(LauncherActivity.EXTRA_RELAUNCH_EDITION, edition)
                 putExtra(EXTRA_TOUCH_MODE, touchMode)
+                putExtra(EXTRA_TOUCH_LAYOUT, touchLayout)
+                putExtra(EXTRA_TOUCH_HAPTICS, touchHaptics)
             }
             startActivity(i)
             finishAndRemoveTask()
             disableTransition(open = false)
-            titleHandler.postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 80L)
+            contextHandler.postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 80L)
         }
     }
 
@@ -378,6 +467,6 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         }
         startActivity(i)
         finishAndRemoveTask()
-        titleHandler.postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 150L)
+        contextHandler.postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 150L)
     }
 }

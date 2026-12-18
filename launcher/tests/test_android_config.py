@@ -77,7 +77,7 @@ class AndroidConfig(unittest.TestCase):
             keys += re.findall(r'"(\w+)"', vals)
         self.assertIn("renderer", keys)
         self.assertIn("theme", keys)
-        known = set(metro_config.CONFIG_DEFAULTS) | {"touch_mode", "export_logs"}
+        known = set(metro_config.CONFIG_DEFAULTS) | {"touch_mode", "touch_layout", "touch_haptics", "export_logs"}
         self.assertEqual(set(keys) - known, set())
 
     def test_android_locales_have_the_same_keys(self):

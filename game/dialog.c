@@ -73,6 +73,10 @@ static const opt_def k_opt[] = {
     { "buttons", "Button symbols", 1, LIVE_NO, 6, { "auto", "playstation", "xbox", "steamdeck", "nintendo", "keyboard" },
       { "Auto", "PlayStation", "Xbox", "Steam Deck", "Nintendo", "Keyboard" } },
     { "confirm", "Confirm button", 1, LIVE_NO, 2, { "original", "cross" }, { "Circle (original)", "Cross" } },
+#ifdef __ANDROID__
+    { "touch_haptics", "Touch haptics", 1, LIVE_YES, 4,
+      { "off", "low", "medium", "high" }, { "Off", "Low", "Medium", "High" } },
+#endif
     { "high_fps", "High frame rate", 2, LIVE_NO, 8, { "auto", "off", "on", "75", "90", "120", "144", "240" },
       { "Auto", "Off", "On", "75 Hz", "90 Hz", "120 Hz", "144 Hz", "240 Hz" } },
     { "tex_pack", "AI texture pack", 2, LIVE_NO, 2, { "off", "on" }, { "Off", "On" } },
@@ -87,6 +91,7 @@ static atomic_int g_sel;            /* 0 yes, 1 no */
 static atomic_int g_opt_open;       /* the options */
 static atomic_int g_opt_req;        /* external request (e.g. Android title overlay) to open options */
 static atomic_int g_on_title;
+static atomic_int g_touch_haptics = 2; /* 0=off, 1=low, 2=medium, 3=high */
 static int g_restart;               /* the yes/no box was opened from the options: 1 "Restart the game?", 2 "Restart to apply the changes?" */
 static int g_enabled = 1;
 static int g_tab, g_row, g_top;
@@ -104,6 +109,16 @@ int metro_dialog_exit_code(void) { return g_exit_code; }
 
 int metro_dialog_on_title(void) {
     return atomic_load(&g_on_title) && !atomic_load(&g_opt_open) && !atomic_load(&g_open);
+}
+
+int metro_dialog_active(void) {
+    if (atomic_load(&g_opt_open)) return 2;
+    if (atomic_load(&g_open)) return 1;
+    return 0;
+}
+
+int metro_dialog_touch_haptics(void) {
+    return atomic_load(&g_touch_haptics);
 }
 
 void metro_dialog_request_options(void) {
@@ -134,6 +149,7 @@ static void open_options(void) {
         for (int o = 0; o < NOPT; o++) {
             int i = opt_find(o, g_seed[o]);
             if (i < 0 && g_root[0] && es_json_get(g_root, k_opt[o].key, buf, sizeof buf)) i = opt_find(o, buf);
+            if (i < 0 && !strcmp(k_opt[o].key, "touch_haptics")) i = 2;
             g_val[o] = g_run[o] = i < 0 ? 0 : i;
         }
         g_val_init = 1;
@@ -153,6 +169,7 @@ static void opt_set(int o, int i) {
     else if (!strcmp(d->key, "score")) metro_score_respect = i;
     else if (!strcmp(d->key, "key_match")) metro_bs_key_strict = i;
     else if (!strcmp(d->key, "green_notes")) metro_bs_green_normal = i;
+    else if (!strcmp(d->key, "touch_haptics")) atomic_store(&g_touch_haptics, i);
     psp_log("options: %s = %s (%s, %s)\n", d->key, d->val[i], d->live ? "live" : "after a restart", w == 0 ? "saved" : "not saved");
 }
 
@@ -634,6 +651,20 @@ void metro_dialog_init(const char *root) {
     g_val_init = 0; g_exit_code = 0;
     title_reads = 0; prev_cancel = 0; prev_dir = 0; prev_confirm = 0; prev_select = 0; prev_lr = 0; hold_mask = 0; prev_sw = 0;
     snprintf(g_root, sizeof g_root, "%s", root ? root : "");
+#ifdef __ANDROID__
+    {
+        char hbuf[64] = "";
+        const char *hv = getenv("EMOTIONALSENSE_METRO_TOUCH_HAPTICS");
+        if ((!hv || !*hv) && g_root[0] && es_json_get(g_root, "touch_haptics", hbuf, sizeof hbuf)) hv = hbuf;
+        int lvl = 2;
+        if (hv && !strcmp(hv, "off")) lvl = 0;
+        else if (hv && !strcmp(hv, "low")) lvl = 1;
+        else if (hv && !strcmp(hv, "high")) lvl = 3;
+        atomic_store(&g_touch_haptics, lvl);
+        static const char *const k_hnames[4] = { "off", "low", "medium", "high" };
+        metro_dialog_seed("touch_haptics", k_hnames[lvl]);
+    }
+#endif
     const char *e = getenv("EMOTIONALSENSE_METRO_EXIT_DIALOG");
     if (e && !strcmp(e, "0")) g_enabled = 0;
     { const char *b = getenv("EMOTIONALSENSE_LAUNCHER_BACK"); g_launcher_row = b && !strcmp(b, "1"); }
@@ -647,5 +678,7 @@ void metro_dialog_init(const char *root) { (void)root; }
 void metro_dialog_seed(const char *key, const char *val) { (void)key; (void)val; }
 int metro_dialog_exit_code(void) { return 0; }
 int metro_dialog_on_title(void) { return 0; }
+int metro_dialog_active(void) { return 0; }
+int metro_dialog_touch_haptics(void) { return 2; }
 void metro_dialog_request_options(void) {}
 #endif

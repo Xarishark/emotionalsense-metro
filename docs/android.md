@@ -34,7 +34,7 @@ exibe, apenas na tela título, botões flutuantes no topo-centro para abrir as o
 | `RecompPipeline.kt` | kit → extrair → pspdecrypt → reloc → allegrexrecomp → clang/lld → `.so` |
 | `ModuleState.kt`, `GameModulePackager.kt` | estado por edição, mini-APK assinado, instalação W^X |
 | `PrepareJob.kt`, `PrepareService.kt` | trabalho em thread única + foreground service/wake lock + notificação |
-| `GameActivity.kt`, `TouchOverlay.java` | SDLActivity carrega o `.so` do módulo; overlay PAD; opções e JNI do launcher |
+| `GameActivity.kt`, `TouchControlsOverlay.kt` | SDLActivity carrega o `.so` do módulo; overlay adaptativo/clássico com analógico 360° e háptica; opções e JNI |
 | `LogShareProvider.kt` | compartilha `perf.log`/`renderer.log` de ce e bs (read-only, por nome) |
 | `Txt.kt` | `App` e textos por idioma dos JSONs |
 
@@ -87,7 +87,7 @@ nova instância. O `EMOTIONALSENSE_LAUNCHER_BACK=1` faz o diálogo oferecer essa
 ## Limites conhecidos
 
 - Sem CHD (libchdr não está no kit Android), sem pacote IA, sem update do app, sem gestos/teclado de toque do P3.
-- O overlay do jogo é o PAD simples do Metro; `touch_mode` só o mostra/esconde.
+- O overlay do jogo (`TouchControlsOverlay.kt`, desde a Rodada 69) adapta-se por cena e padrão (`2B`/`4B`/`4B FX`/`5B`/`6B`/`6B FX` em leque aberto C3-A, `FX` e `FEVER` curvos no leque direito, analógico 360° flutuante à esquerda, tema branco/dourado no CE e preto/rubi no BS, glifos dinâmicos e feedback tátil), com opção `Clássico` e `touch_mode` (`auto`/`on`/`off`).
 - O launcher desenha em Canvas: não usa widgets Android (acessibilidade de leitor de tela limitada); o foco é o visual
   do PC.
 - Não medido em aparelho nesta rodada; `adb devices` estava vazio. O caminho completo preparo/instalação/jogo no

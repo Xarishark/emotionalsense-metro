@@ -13,6 +13,8 @@ void metro_dialog_seed(const char *key, const char *val);
 int metro_dialog_exit_code(void);
 /* 1 when on the title screen proper (with no host dialog open); request opening the options dialog from UI/touch */
 int metro_dialog_on_title(void);
+int metro_dialog_active(void);
+int metro_dialog_touch_haptics(void);
 void metro_dialog_request_options(void);
 
 /* The shell (shell/, round 37): on the title screen L asks for the Clazziquai Edition and R for the Black Square, when the shell turned it on
