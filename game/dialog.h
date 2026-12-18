@@ -11,6 +11,9 @@ void metro_dialog_init(const char *root);
 void metro_dialog_seed(const char *key, const char *val);
 /* the process exit code the host leaves with: 0, or the launcher's "open me" / "restart" codes (75 / 76) */
 int metro_dialog_exit_code(void);
+/* 1 when on the title screen proper (with no host dialog open); request opening the options dialog from UI/touch */
+int metro_dialog_on_title(void);
+void metro_dialog_request_options(void);
 
 /* The shell (shell/, round 37): on the title screen L asks for the Clazziquai Edition and R for the Black Square, when the shell turned it on
  * (both editions prepared, both saves there). metro_switch_request() is 0 (none), or the METRO_SWITCH_* asked; the host loop then returns. */

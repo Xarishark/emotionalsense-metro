@@ -6,6 +6,7 @@
   "hint.theme": "라이트(Clazziquai 스타일), 다크(Black Square 스타일) 또는 시스템 설정. 테마(또는 Y/Tab)를 눌러 전환합니다.",
   "prepare.step.kit": "빌드 키트 압축 해제 중",
   "prepare.step.install": "게임 모듈 설치 중",
+  "prepare.cancel": "취소",
   "android.install": "모듈 설치",
   "android.status.kit": "키트: {value}",
   "android.status.disc": "디스크: {value}",

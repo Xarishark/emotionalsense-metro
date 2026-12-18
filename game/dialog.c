@@ -85,6 +85,7 @@ static const opt_def k_opt[] = {
 static atomic_int g_open;           /* the yes/no box */
 static atomic_int g_sel;            /* 0 yes, 1 no */
 static atomic_int g_opt_open;       /* the options */
+static atomic_int g_opt_req;        /* external request (e.g. Android title overlay) to open options */
 static atomic_int g_on_title;
 static int g_restart;               /* the yes/no box was opened from the options: 1 "Restart the game?", 2 "Restart to apply the changes?" */
 static int g_enabled = 1;
@@ -100,6 +101,14 @@ static char g_root[1100];
 static int g_exit_code;
 
 int metro_dialog_exit_code(void) { return g_exit_code; }
+
+int metro_dialog_on_title(void) {
+    return atomic_load(&g_on_title) && !atomic_load(&g_opt_open) && !atomic_load(&g_open);
+}
+
+void metro_dialog_request_options(void) {
+    if (metro_dialog_on_title()) atomic_store(&g_opt_req, 1);
+}
 
 static int opt_find(int o, const char *v) {
     for (int i = 0; v && i < k_opt[o].n; i++) if (!strcmp(k_opt[o].val[i], v)) return i;
@@ -267,6 +276,11 @@ static uint32_t dialog_filter(uint32_t btns) {
             if (g_fade_out_vb) btns = 0;   /* fading to the other game: this one sees no buttons */
             if (g_switch_req) psp_log("switch: %s asked at vblank %llu\n", g_switch_req == METRO_SWITCH_CE ? "ce" : "bs", (unsigned long long)psp_display_vblanks());
             btns &= ~(uint32_t)PAD_RT;
+        }
+        if (atomic_exchange(&g_opt_req, 0) && title && !g_fade_out_vb) {
+            open_options();
+            prev_select = sel; prev_cancel = cancel != 0; prev_dir = dir;
+            return 0;
         }
         if (title_reads >= ARM_FRAMES && sel && !prev_select) {
             open_options();
@@ -613,7 +627,7 @@ void metro_dialog_init(const char *root) {
     /* A second run in the same library (SHELL_NO_DLCLOSE, Android reuse) must start with a clean dialog. */
     g_skip_done = 0; g_switch_req = 0;
     g_fade_out_vb = g_fade_in_vb = 0; g_fade_target = 0;
-    atomic_store(&g_open, 0); atomic_store(&g_sel, 1); atomic_store(&g_opt_open, 0); atomic_store(&g_on_title, 0);
+    atomic_store(&g_open, 0); atomic_store(&g_sel, 1); atomic_store(&g_opt_open, 0); atomic_store(&g_opt_req, 0); atomic_store(&g_on_title, 0);
     g_restart = 0; g_enabled = 1; g_tab = g_row = g_top = 0; g_nvis = 0; memset(g_vis, 0, sizeof g_vis);
     g_launcher_row = 0;
     memset(g_val, 0, sizeof g_val); memset(g_run, 0, sizeof g_run); memset(g_seed, 0, sizeof g_seed);
@@ -632,4 +646,6 @@ void metro_dialog_init(const char *root) {
 void metro_dialog_init(const char *root) { (void)root; }
 void metro_dialog_seed(const char *key, const char *val) { (void)key; (void)val; }
 int metro_dialog_exit_code(void) { return 0; }
+int metro_dialog_on_title(void) { return 0; }
+void metro_dialog_request_options(void) {}
 #endif

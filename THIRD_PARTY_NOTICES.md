@@ -27,6 +27,7 @@ from them are **not** part of any release.
 | **OpenSSL 3.4.0** (libcrypto.a) | Android kit: statically linked into `libpspdecrypt.so` (the GPL-3.0 decryptor) | Apache-2.0 (`licenses/OpenSSL-LICENSE.txt`) | https://openssl.org ; source pinned by `scripts/android_build_deps.sh` |
 | **Termux clang/lld and runtime packages** (clang 21, lld 21, libllvm, libc++, libffi, libiconv, liblzma, libxml2, zlib, zstd) | Android kit inside the APK (`libclang21.so`, `liblld.so`, ...) | Apache-2.0 with LLVM exceptions (`licenses/LLVM-LICENSE.txt`, `licenses/Apache-2.0.txt`) and the licences of the individual packages (`licenses/termux-kit-LICENSES.txt`) | https://packages.termux.dev/apt/termux-main ; versions pinned by `scripts/android_build_deps.sh` |
 | **apksig 9.1.1** | Android app dependency, signs the module mini-APK on the device | Apache-2.0 (`licenses/Apache-2.0.txt`) | https://developer.android.com |
+| **AndroidX Activity Compose and Jetpack Compose (BOM 2025.05.00)** | Android launcher UI | Apache-2.0 (`licenses/Apache-2.0.txt`) | https://developer.android.com/jetpack/compose |
 
 ## Fonts in the game
 

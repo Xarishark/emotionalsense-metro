@@ -6,6 +6,7 @@
   "hint.theme": "Light (Clazziquai look), dark (Black Square look), or the system's own setting. Tap Theme (or Y/Tab) to switch.",
   "prepare.step.kit": "Extracting the build kit",
   "prepare.step.install": "Installing the game module",
+  "prepare.cancel": "Cancel",
   "android.install": "Install module",
   "android.status.kit": "Kit: {value}",
   "android.status.disc": "Disc: {value}",
