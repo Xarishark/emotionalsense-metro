@@ -741,7 +741,8 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
     }
 
     private fun toggleTheme() {
-        cfg["theme"] = MetroThemes.next(theme)
+        val current = cfg["theme"] as? String ?: "system"
+        cfg["theme"] = MetroThemes.next(current)
         saveConfig()
         theme = MetroThemes.resolve(cfg["theme"] as String, this)
         syncUiState()

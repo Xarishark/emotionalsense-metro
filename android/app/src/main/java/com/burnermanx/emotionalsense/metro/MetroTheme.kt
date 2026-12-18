@@ -64,6 +64,10 @@ object MetroThemes {
         else -> systemTheme(context)
     }
 
-    /** The toggle: swap what is on screen, kept as an explicit choice (metro_theme.next_theme). */
-    fun next(shown: MetroTheme): String = if (shown.name == "light") "dark" else "light"
+    /** Cycle the 3-state theme choice: system (Auto) -> light -> dark -> system. */
+    fun next(choice: String): String = when (choice) {
+        "system" -> "light"
+        "light" -> "dark"
+        else -> "system"
+    }
 }
