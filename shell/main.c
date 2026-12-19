@@ -203,7 +203,7 @@ int main(int argc, char **argv) {
     for (char *t = strtok(seqc, ","); t && nsteps < MAX_STEPS; t = strtok(NULL, ",")) steps[nsteps++] = t;
 
     const char *env_script = getenv("EMOTIONALSENSE_METRO_SCRIPT") ? strdup(getenv("EMOTIONALSENSE_METRO_SCRIPT")) : NULL;
-    int last_rc = 0, passthru = 0, fails = 0, switches = 0, arrived_by_switch = 0, restarts = 0, from_json = 0, av_json = 0;
+    int last_rc = 0, passthru = 0, fails = 0, switches = 0, arrived_by_switch = 0, restarts = 0, from_json = 0, av_json = 0, link_from = 0;
     double prev_stop = 0;
     const char *cur = seq ? NULL : start ? start : g_game[0].key;
     for (int n = 0; !g_quit; n++) {
@@ -241,7 +241,7 @@ int main(int argc, char **argv) {
         for (int i = 0; i < g_game[gi].narg; i++) { if ((from_json && dlg_flag(g_game[gi].arg[i])) || (av_json && av_flag(g_game[gi].arg[i]))) { i++; continue; } av[ac++] = g_game[gi].arg[i]; }
         for (int i = 0; i < nextra; i++) { if ((from_json && dlg_flag(extra[i])) || (av_json && av_flag(extra[i]))) { i++; continue; } av[ac++] = extra[i]; }
         av[ac] = NULL;
-        metro_shell_api api = { .window = win, .title_hold = seq && frames == 0 ? hold : auto_loops && switches >= 2 * auto_loops ? 60 : 0, .switch_enabled = can_switch, .skip_opening = arrived_by_switch || auto_loops || force_skip, .pad_style = pad_style };
+        metro_shell_api api = { .window = win, .title_hold = seq && frames == 0 ? hold : auto_loops && switches >= 2 * auto_loops ? 60 : 0, .switch_enabled = can_switch, .link_from = link_from, .skip_opening = arrived_by_switch || auto_loops || force_skip, .pad_style = pad_style };
         const int rc = run(&api, ac, av);
         last_rc = rc;
         if (rc == METRO_RUN_FAILED) {   /* guest threads may still be inside the library: never unload it */
@@ -255,7 +255,7 @@ int main(int argc, char **argv) {
         const double t_close = now_s();
         const int mapped = still_mapped(g_game[gi].lib);
         const int threads = count_dir("/proc/self/task"), fds = count_dir("/proc/self/fd");
-        const int sw = rc == METRO_RUN_SWITCH_CE || rc == METRO_RUN_SWITCH_BS;
+        const int sw = rc == METRO_RUN_SWITCH_CE || rc == METRO_RUN_SWITCH_BS || rc == METRO_RUN_SWITCH_LINK;
         const int ok = (rc == METRO_RUN_TITLE || rc == METRO_RUN_FRAMES || sw || rc == METRO_RUN_RESTART || rc == METRO_RUN_QUIT) && mapped == 0;
         if (rc == 75 || rc == 76) { passthru = rc; g_quit = 1; }   /* the launcher's "open the launcher" / "restart the game" */
         else if (!ok) fails++;
@@ -276,9 +276,11 @@ int main(int argc, char **argv) {
                     for (int i = 0; k_dlg_env[i]; i++) { char nm[64]; snprintf(nm, sizeof nm, "EMOTIONALSENSE_METRO_%s", k_dlg_env[i]); unsetenv(nm); }
                 }
                 arrived_by_switch = 1; prev_stop = api.stop_s; restarts++;
+                link_from = 0;
                 printf("shell: restart %d of %s, stop->back %.0f ms\n", restarts, cur, (t_ret - api.stop_s) * 1e3);
             } else if (sw) {
                 const char *to = rc == METRO_RUN_SWITCH_CE ? "ce" : "bs";
+                link_from = rc == METRO_RUN_SWITCH_LINK ? (!strcmp(cur, "ce") ? 1 : 2) : 0;
                 int known = 0;
                 for (int i = 0; i < g_ngames; i++) known |= !strcmp(g_game[i].key, to);
                 if (!known) g_quit = 1;

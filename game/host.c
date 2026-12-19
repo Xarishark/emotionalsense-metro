@@ -614,6 +614,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     const char *cfg_arg = NULL;
     int ended_by_frames = 0, ended_by_title = 0, ended_by_switch = 0;
     metro_switch_enabled = shell ? shell->switch_enabled : 0;
+    metro_link_from = shell ? shell->link_from : 0;
     {
         const char *skip_env = getenv("EMOTIONALSENSE_METRO_SKIP_OPENING");
         metro_skip_opening = shell ? shell->skip_opening : (skip_env && !strcmp(skip_env, "1"));
@@ -900,6 +901,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     metro_link_charts_init(data);
     metro_sos_full_init();
     metro_linkdisc_init(data);
+    if (metro_link_from) metro_linkdisc_drive_start();
 #ifdef METRO_SCENE_WORD
     psp_set_scene_source_ptr(0, 0, METRO_SCENE_WORD);
 #ifdef METRO_SCENE_MAINGAME
@@ -1103,5 +1105,5 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     host_unsetenv_bridged();
 #endif
     fflush(stdout);
-    return metro_dialog_exit_code() ? metro_dialog_exit_code() : ended_by_switch == METRO_SWITCH_RESTART ? METRO_RUN_RESTART : ended_by_switch == METRO_SWITCH_CE ? METRO_RUN_SWITCH_CE : ended_by_switch == METRO_SWITCH_BS ? METRO_RUN_SWITCH_BS : ended_by_title ? METRO_RUN_TITLE : ended_by_frames ? METRO_RUN_FRAMES : METRO_RUN_QUIT;
+    return metro_dialog_exit_code() ? metro_dialog_exit_code() : ended_by_switch == METRO_SWITCH_RESTART ? METRO_RUN_RESTART : ended_by_switch == METRO_SWITCH_CE ? METRO_RUN_SWITCH_CE : ended_by_switch == METRO_SWITCH_BS ? METRO_RUN_SWITCH_BS : ended_by_switch == METRO_SWITCH_LINK ? METRO_RUN_SWITCH_LINK : ended_by_title ? METRO_RUN_TITLE : ended_by_frames ? METRO_RUN_FRAMES : METRO_RUN_QUIT;
 }

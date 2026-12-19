@@ -11,8 +11,9 @@
 
 #include "edition.h"
 #include "dialog.h"
+#include "linkdisc.h"
 
-int metro_switch_enabled, metro_skip_opening, metro_shell_mode;
+int metro_switch_enabled, metro_skip_opening, metro_shell_mode, metro_link_from;
 static volatile int g_skip_done;
 int metro_skip_active(void) { return metro_skip_opening && !g_skip_done; }
 static volatile int g_switch_req;
@@ -95,6 +96,7 @@ static atomic_int g_sel;            /* 0 yes, 1 no */
 static atomic_int g_opt_open;       /* the options */
 static atomic_int g_opt_req;        /* external request (e.g. Android title overlay) to open options */
 static atomic_int g_on_title;
+static atomic_int g_on_link;          /* the Link Disc title reached by the shortcut */
 static atomic_int g_touch_haptics = 2; /* 0=off, 1=low, 2=medium, 3=high */
 static int g_restart;               /* the yes/no box was opened from the options: 1 "Restart the game?", 2 "Restart to apply the changes?" */
 static int g_enabled = 1;
@@ -256,6 +258,29 @@ static uint32_t dialog_filter(uint32_t btns) {
         prev_confirm = (btns & PAD_CONFIRM) != 0;
         return 0;
     }
+    if (metro_linkdisc_driving() && !metro_skip_active()) {   /* the menus up to the Link Disc title, under a black screen */
+        title_reads = on_title() ? title_reads + 1 : 0;
+        hold_mask = (int)btns;
+        const uint32_t v = metro_linkdisc_drive(psp_display_vblanks(), psp_read32(METRO_SCENE_WORD), title_reads >= ARM_FRAMES, PAD_CONFIRM);
+        if (!metro_linkdisc_driving()) { g_fade_in_vb = psp_display_vblanks() + 1; title_reads = 0; }
+        atomic_store(&g_on_title, 0);
+        return v;
+    }
+#ifdef METRO_LINK_SCENE_TITLE
+    atomic_store(&g_on_link, metro_link_from && psp_read32(METRO_SCENE_WORD) == METRO_LINK_SCENE_TITLE);
+    if (atomic_load(&g_on_link)) {   /* Cancel: back to the game it was asked from */
+        if ((btns & PAD_CANCEL) && !prev_cancel && !g_fade_out_vb) {
+            g_fade_target = metro_link_from == 1 ? METRO_SWITCH_CE : METRO_SWITCH_BS;
+            g_fade_out_vb = psp_display_vblanks() + 1;
+        }
+        prev_cancel = (btns & PAD_CANCEL) != 0;
+        if (g_fade_out_vb) {
+            if (!g_switch_req && psp_display_vblanks() + 1 - g_fade_out_vb >= FADE_FRAMES) g_switch_req = g_fade_target;
+            return 0;
+        }
+        return btns & ~(uint32_t)PAD_CANCEL;
+    }
+#endif
     const uint32_t cancel = btns & PAD_CANCEL;
     const int dir = (int)(btns & (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT)), nd = dir & ~prev_dir;
     const int sel = (btns & PAD_SELECT) != 0, cf = (btns & PAD_CONFIRM) != 0 && !prev_confirm;
@@ -320,14 +345,14 @@ static uint32_t dialog_filter(uint32_t btns) {
         if (metro_switch_enabled && title && title_reads >= ARM_FRAMES) {   /* R on the title: the other game, both ways (the shell loads it) */
             const int r = (btns & PAD_RT) != 0;
             if (r && !prev_sw && !g_fade_out_vb) {
-                g_fade_target = !strncmp(METRO_EDITION_KEY, "ce", 2) ? METRO_SWITCH_BS : METRO_SWITCH_CE;
+                g_fade_target = (btns & PAD_LT) ? METRO_SWITCH_LINK : !strncmp(METRO_EDITION_KEY, "ce", 2) ? METRO_SWITCH_BS : METRO_SWITCH_CE;
                 g_fade_out_vb = psp_display_vblanks() + 1;
             }
             prev_sw = r;
             if (g_fade_out_vb && !g_switch_req && psp_display_vblanks() + 1 - g_fade_out_vb >= FADE_FRAMES) g_switch_req = g_fade_target;
             if (g_fade_out_vb) btns = 0;   /* fading to the other game: this one sees no buttons */
-            if (g_switch_req) psp_log("switch: %s asked at vblank %llu\n", g_switch_req == METRO_SWITCH_CE ? "ce" : "bs", (unsigned long long)psp_display_vblanks());
-            btns &= ~(uint32_t)PAD_RT;
+            if (g_switch_req) psp_log("switch: %s asked at vblank %llu\n", g_switch_req == METRO_SWITCH_CE ? "ce" : g_switch_req == METRO_SWITCH_LINK ? "link disc" : "bs", (unsigned long long)psp_display_vblanks());
+            btns &= ~(uint32_t)(PAD_RT | PAD_LT);
         }
         if (atomic_exchange(&g_opt_req, 0) && title && !g_fade_out_vb) {
             open_options();
@@ -624,8 +649,8 @@ static void draw_switch_hint(uint32_t *px, int w, int h) {
     const int top = METRO_TITLE_TEXT_TOPLEFT, self_ce = !strncmp(METRO_EDITION_KEY, "ce", 2), st = metro_buttons_effective_style();
     const unsigned ink = top ? 0xFFFFFF : 0x2A2A2A, halo = top ? 0x000000 : 0xFFFFFF;
     const char *name = self_ce ? "Black Square" : "Clazziquai Edition";
-    const char *lab = st == METRO_BTN_PLAYSTATION ? "R1" : st == METRO_BTN_XBOX || st == METRO_BTN_STEAMDECK ? "RB" : "R";
-    const float base = (top ? 13.0f : 265.0f) * S, gap = 2.5f * S, tw = mfont_width(name, 0, em * S);
+    const char *lab = st == METRO_BTN_PLAYSTATION || st == METRO_BTN_STEAMDECK ? "R1" : st == METRO_BTN_XBOX ? "RB" : "R";
+    const float base = (top ? 13.0f : 243.0f) * S, gap = 2.5f * S, tw = mfont_width(name, 0, em * S);
     const float lw = mfont_width(lab, 1, 5.2f * S), pw = lw + 6.0f * S;
     const float x0 = (float)w - 6.0f * S - tw - gap - pw;
     for (int pass = 0; pass < 2; pass++) {
@@ -638,14 +663,63 @@ static void draw_switch_hint(uint32_t *px, int w, int h) {
         }
         text_at(px, w, h, name, 0, em, S, x0 + pw + gap + o, base + o, pass ? ink : halo, pass ? 1.0f : 0.85f);
     }
+    /* "Hold L1 and press R1 ...", with the labels of the line above; the CE's in two lines, clear of the game's copyright */
+    const char *l = st == METRO_BTN_PLAYSTATION || st == METRO_BTN_STEAMDECK ? "L1" : st == METRO_BTN_XBOX ? "LB" : "L";
+    char line[2][96];
+    const int n = top ? 1 : 2;
+    if (top) snprintf(line[0], sizeof line[0], "Hold %s and press %s to link disc with %s", l, lab, name);
+    else {
+        snprintf(line[0], sizeof line[0], "Hold %s and press %s to", l, lab);
+        snprintf(line[1], sizeof line[1], "link disc with %s", name);
+    }
+    for (int i = 0; i < n; i++) {
+        const float sem = 7.5f, lx = (float)w - 6.0f * S - mfont_width(line[i], 0, sem * S), ly = base + (11.0f + 10.0f * (float)i) * S;
+        for (int pass = 0; pass < 2; pass++) {
+            const float o = pass ? 0.0f : S * 0.6f;
+            text_at(px, w, h, line[i], 0, sem, S, lx + o, ly + o, pass ? ink : halo, pass ? 1.0f : 0.85f);
+        }
+    }
+}
+
+/* the Link Disc title, reached by the shortcut: how to leave it */
+static void draw_back_hint(uint32_t *px, int w, int h) {
+    const float S = scale_of(w), em = 9.0f, gap = 2.5f * S, r = 4.6f * S;
+    int shape = 0;
+    const char face = metro_buttons_cancel_face(&shape);
+    const char letter[2] = { face, 0 };
+    const float x0 = 6.0f * S, base = 265.0f * S, cy = base - 3.2f * S;
+    for (int pass = 0; pass < 2; pass++) {
+        const float o = pass ? 0.0f : S * 0.6f;
+        const unsigned col = pass ? 0xFFFFFF : 0x000000;
+        const float a = pass ? 1.0f : 0.85f;
+        float x = x0 + o;
+        text_at(px, w, h, "Press", 0, em, S, x, base + o, col, a);
+        x += mfont_width("Press", 0, em * S) + gap;
+        if (pass) {
+            fill_rrect(px, w, h, x - o + r, cy, r, r, r, 0x303030, 1.0f);
+            ring_rrect(px, w, h, x - o + r, cy, r, r, r, 0.6f * S, 0xB0B0B0);
+            if (shape && face == 'o') ring_rrect(px, w, h, x - o + r, cy, 2.2f * S, 2.2f * S, 2.2f * S, 0.7f * S, 0xFFFFFF);
+            else text_c(px, w, h, letter, 1, 5.6f, S, x - o + r, cy, 0xFFFFFF, 1.0f);
+        }
+        x += 2.0f * r + gap;
+        text_at(px, w, h, "to go back", 0, em, S, x, base + o, col, a);
+    }
 }
 
 static int dialog_draw(uint32_t *px, int w, int h) {
     if (metro_calibrate_active()) return 0;
-    if (metro_skip_active()) { memset(px, 0, (size_t)w * (size_t)h * 4u); return 1; }   /* the opening is never seen: black until the title */
+    if (metro_skip_active() || metro_linkdisc_driving()) {   /* the opening, and the menus on the way to the Link Disc, are never seen */
+        memset(px, 0, (size_t)w * (size_t)h * 4u);
+        if (metro_linkdisc_driving()) {
+            const float S = scale_of(w);
+            text_c(px, w, h, "Link Disc...", 0, 11.0f, S, (float)w * 0.5f, (float)h * 0.5f, 0xFFFFFF, 1.0f);
+        }
+        return 1;
+    }
     if (atomic_load(&g_opt_open)) { draw_options(px, w, h); return 1; }
     if (atomic_load(&g_open)) { draw_yesno(px, w, h); return 1; }
     if (atomic_load(&g_on_title)) { draw_title_extras(px, w, h); if (metro_switch_enabled) draw_switch_hint(px, w, h); return 1; }
+    if (atomic_load(&g_on_link)) { draw_back_hint(px, w, h); return 1; }
     return 0;
 }
 
@@ -674,6 +748,8 @@ static uint64_t dialog_gen(void) {
 static uint64_t dialog_gen_base(void) {
     if (metro_calibrate_active()) return 0;
     if (metro_skip_active()) return 0x5C1F5C1Full;
+    if (metro_linkdisc_driving()) return 0x11FC11FCull;
+    if (atomic_load(&g_on_link)) return mix(0x11FCull, (uint64_t)(unsigned)metro_buttons_effective_style() << 1 | (uint64_t)metro_buttons_swap_now()) | 1u;
     const int opt = atomic_load(&g_opt_open), open = atomic_load(&g_open), title = atomic_load(&g_on_title);
     if (!opt && !open && !title) return 0;
     uint64_t h = mix(14695981039346656037ull, (uint64_t)opt | (uint64_t)open << 1 | (uint64_t)title << 2);
@@ -689,7 +765,7 @@ void metro_dialog_init(const char *root) {
     /* A second run in the same library (SHELL_NO_DLCLOSE, Android reuse) must start with a clean dialog. */
     g_skip_done = 0; g_switch_req = 0;
     g_fade_out_vb = g_fade_in_vb = 0; g_fade_target = 0;
-    atomic_store(&g_open, 0); atomic_store(&g_sel, 1); atomic_store(&g_opt_open, 0); atomic_store(&g_opt_req, 0); atomic_store(&g_on_title, 0);
+    atomic_store(&g_open, 0); atomic_store(&g_sel, 1); atomic_store(&g_opt_open, 0); atomic_store(&g_opt_req, 0); atomic_store(&g_on_title, 0); atomic_store(&g_on_link, 0);
     g_restart = 0; g_enabled = 1; g_tab = g_row = g_top = 0; g_nvis = 0; memset(g_vis, 0, sizeof g_vis);
     g_launcher_row = 0;
     memset(g_val, 0, sizeof g_val); memset(g_run, 0, sizeof g_run); memset(g_seed, 0, sizeof g_seed);

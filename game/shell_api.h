@@ -9,6 +9,7 @@ typedef struct {
     double title_s;         /* out: ... when the title scene first appeared (0: never) */
     int   skip_opening;     /* 1: press START until the title scene shows (a game reached by a switch) */
     int   switch_enabled;   /* 1: L/R on the title ask for the other game (needs both editions and both saves) */
+    int   link_from;        /* > 0: run the Black Square up to its Link Disc title; 1 asked from the Clazziquai, 2 from the Black Square */
     unsigned long long video_frames;   /* out: movie frames drawn during the run (the opening, if it was not skipped) */
     double stop_s;          /* out: ... when the game decided to end (the shutdown starts) */
     int   pad_style;        /* in/out: the automatic button style + 1 (0 unknown), kept across games: each library starts without a pad seen */
@@ -20,6 +21,7 @@ typedef struct {
 #define METRO_RUN_TITLE   11    /* title_hold vblanks after the title appeared */
 #define METRO_RUN_SWITCH_CE 12  /* L on the title: the Clazziquai Edition */
 #define METRO_RUN_SWITCH_BS 13  /* R on the title: the Black Square */
+#define METRO_RUN_SWITCH_LINK 15 /* L+R on the title: the Black Square in Link Disc mode */
 #define METRO_RUN_RESTART 14    /* "Restart the game" in the options: the shell runs this edition again */
 #define METRO_RUN_FAILED  -1
 

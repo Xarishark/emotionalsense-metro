@@ -36,3 +36,6 @@ const char *metro_buttons_style_name(int style);
 
 /* Label of the left (right = 0) or right shoulder pill in the current style ("L", "LB", "L1", ...), `out` of 4 bytes. */
 void metro_buttons_shoulder_label(int right, char out[4]);
+
+/* What the pad shows for the game's Cancel (O/X swap included): a letter, or with *shape a PlayStation shape ('x' or 'o'). */
+char metro_buttons_cancel_face(int *shape);

@@ -133,7 +133,6 @@ a restart are applied by **Restart the game**.
 | Black Square: wrong-key judgement | **Original** counts the note; **Strict** makes a wrong key a BREAK, as in Black Square Japan |
 | Black Square: green notes | **Original** mutes the music when missed; **Normal** makes them ordinary notes |
 | Link Disc charts | Clazziquai Edition uses the Link Disc charts from the Black Square disc (needs the Black Square disc prepared) |
-| Black Square: full Son of Sun | adds the full-length Son of Sun to the Arcade and Freestyle lists (experimental) |
 | Button symbols | **Auto** follows the controller used last, or choose PlayStation, Xbox, Steam Deck, Nintendo or Keyboard |
 | Confirm button | circle (Original) or cross in menus, outside a song |
 | Audio buffer / score delay | tune the audio prefill and the delay of notes against the music, by ear |
@@ -141,6 +140,10 @@ a restart are applied by **Restart the game**.
 | Touch controls & haptics (Android) | choose adaptive curved-fan controls, classic pad, or hidden, and set button vibration intensity (auto-hides when a gamepad is connected) |
 | Texture filter / texture pack | real-time Lanczos filter and the optional AI texture pack (see below) |
 | Renderer | Automatic (Vulkan with software fallback), Vulkan or software |
+
+**Link Disc.** With both games prepared, the Black Square's Link Disc mode (the Clazziquai songs on the Black Square
+engine) works: pick it in the Black Square title menu, or, on Linux and Steam Deck, hold L1 and press R1 on either title.
+There is no disc to swap.
 
 ### AI texture pack
 

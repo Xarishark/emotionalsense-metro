@@ -15,3 +15,10 @@ uint32_t metro_linkdisc_drive_stat(uint32_t ra);
 
 /* 1 once disc0: is the Clazziquai disc. */
 int metro_linkdisc_swapped(void);
+
+/* Link Disc asked from a title under the shell (L+R): from a fresh boot the game's own menus are pressed up to the Link Disc title.
+ * `title` is 1 when the normal title is up and steady; `confirm` is the game's OK button. While driving, the returned pad is all
+ * the game sees. */
+void metro_linkdisc_drive_start(void);
+int metro_linkdisc_driving(void);
+uint32_t metro_linkdisc_drive(uint64_t vb, uint32_t scene, int title, uint32_t confirm);

@@ -14,6 +14,8 @@ numbers): they become the release notes on GitHub. The technical list under
 
 ## [Unreleased]
 
+- **Link Disc mode works.** With both games prepared, the Black Square plays the Clazziquai songs as on the PSP, with no
+  disc to swap. On Linux and Steam Deck, holding L1 and pressing R1 on either title screen goes straight to it.
 - **Clazziquai Edition: menus no longer race after a failed song or on the pause screen.** Black Square gets Auto Fever
   back and plays the full Son of Sun by default.
 - **Safer preparation, on PC and Android.** The launcher first checks that your disc image is identical to the
