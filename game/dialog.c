@@ -56,6 +56,7 @@ int metro_switch_request(void) { return g_switch_req; }
 #define PAD_LEFT   0x0080u
 #define PAD_LT     0x0100u
 #define PAD_RT     0x0200u
+#define PAD_START  0x0008u
 /* the filter sees the pad after the face swap: the game's own "OK" and "Cancel" */
 #define PAD_CONFIRM (METRO_NATIVE_CONFIRM_CROSS ? 0x4000u : 0x2000u)
 #define PAD_CANCEL  (METRO_NATIVE_CONFIRM_CROSS ? 0x2000u : 0x4000u)
@@ -343,9 +344,16 @@ static uint32_t dialog_filter(uint32_t btns) {
         title_reads = title ? title_reads + 1 : 0;
         prev_confirm = (btns & PAD_CONFIRM) != 0;
         if (metro_switch_enabled && title && title_reads >= ARM_FRAMES) {   /* R on the title: the other game, both ways (the shell loads it) */
+            int pick = 0;                     /* the menu's own Link Disc entry does what L+R does */
+#ifdef METRO_TITLE_ITEM_LINK
+            if (psp_read32(psp_read32(METRO_APP_PTR) + METRO_TITLE_ITEM_OFF) == METRO_TITLE_ITEM_LINK) {
+                pick = (btns & (PAD_START | PAD_CONFIRM)) != 0;
+                btns &= ~(uint32_t)(PAD_START | PAD_CONFIRM);
+            }
+#endif
             const int r = (btns & PAD_RT) != 0;
-            if (r && !prev_sw && !g_fade_out_vb) {
-                g_fade_target = (btns & PAD_LT) ? METRO_SWITCH_LINK : !strncmp(METRO_EDITION_KEY, "ce", 2) ? METRO_SWITCH_BS : METRO_SWITCH_CE;
+            if (((r && !prev_sw) || pick) && !g_fade_out_vb) {
+                g_fade_target = pick || (btns & PAD_LT) ? METRO_SWITCH_LINK : !strncmp(METRO_EDITION_KEY, "ce", 2) ? METRO_SWITCH_BS : METRO_SWITCH_CE;
                 g_fade_out_vb = psp_display_vblanks() + 1;
             }
             prev_sw = r;

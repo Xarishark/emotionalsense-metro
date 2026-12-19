@@ -16,6 +16,9 @@
 #define METRO_HAS_AUDIO_OFFSET     1
 #define METRO_HAS_UNLOCK           1
 #define METRO_HAS_RESPECT          1
+/* The title carousel's selected entry, at *METRO_APP_PTR + OFF: 17, 20, ... 35 in steps of 3 (step 0x0002D448; 17 CLUB TOUR) */
+#define METRO_TITLE_ITEM_OFF    0x000000E8u
+#define METRO_TITLE_ITEM_LINK   32u
 #define METRO_LINK_SCENE_CHOOSE 7u            /* Link Disc menus: "Choose Link UMD" */
 #define METRO_LINK_SCENE_INSERT 5u            /* "insert the disc", install, "disc verified" */
 #define METRO_LINK_SCENE_TITLE  6u            /* the Link Disc title */

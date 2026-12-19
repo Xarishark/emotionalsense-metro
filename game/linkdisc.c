@@ -3,6 +3,7 @@
 #include "sosfull.h"
 #include <psprecomp/hle.h>
 #include "psprecomp/log.h"
+#include <psprecomp/mem.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -36,11 +37,15 @@ int metro_linkdisc_swapped(void) { return g_step >= 2; }
 #define TAP 4u              /* vblanks a button is held */
 #define PERIOD 45u          /* one retry each three quarters of a second */
 static uint64_t g_since;
+static uint64_t g_on_item;   /* vblank the carousel reached Link Disc; 0: not there */
+static int g_started;        /* START was sent */
 
 void metro_linkdisc_drive_start(void) {
     if (!g_ce[0]) { psp_log("link disc: no Clazziquai disc next to this data\n"); return; }
     g_drive = 0;
     g_since = 0;
+    g_on_item = 0;
+    g_started = 0;
 }
 int metro_linkdisc_driving(void) { return g_drive >= 0; }
 
@@ -68,12 +73,18 @@ uint32_t metro_linkdisc_drive(uint64_t vb, uint32_t scene, int title, uint32_t c
     case 0:                              /* wait for the title */
         if (title) step_to(1, vb);
         return 0;
-    case 1:                              /* CLUB TOUR -> two LEFTs -> Link Disc -> START; the menu drops presses made too soon */
-        if (scene != METRO_SCENE_TITLE) return give_up(scene, vb);
-        if ((t >= 40 && t < 40 + TAP) || (t >= 80 && t < 80 + TAP)) return 0x0080u;
-        if (t >= 130 && t < 130 + TAP) return 0x0008u;
-        if (t >= 130 + TAP) step_to(2, vb);
+    case 1: {                            /* LEFT until the carousel says Link Disc, then START (the menu can drop a press) */
+        if (scene != METRO_SCENE_TITLE) return g_started ? (step_to(2, vb), 0u) : give_up(scene, vb);
+        if (psp_read32(psp_read32(METRO_APP_PTR) + METRO_TITLE_ITEM_OFF) != METRO_TITLE_ITEM_LINK) {
+            g_on_item = 0;
+            return tap ? 0x0080u : 0;
+        }
+        if (!g_on_item) g_on_item = vb;
+        if (vb - g_on_item < PERIOD) return 0;        /* let the slide end */
+        if (vb - g_on_item < PERIOD + TAP) { g_started = 1; return 0x0008u; }
+        step_to(2, vb);
         return 0;
+    }
     case 2:                              /* "insert DJMAX PORTABLE" YES */
         if (scene == METRO_LINK_SCENE_CHOOSE) { step_to(3, vb); return 0; }
         if (scene != METRO_SCENE_TITLE) return give_up(scene, vb);
@@ -81,9 +92,9 @@ uint32_t metro_linkdisc_drive(uint64_t vb, uint32_t scene, int title, uint32_t c
     case 3:                              /* the second entry is Clazziquai */
         if (scene == METRO_LINK_SCENE_INSERT) { step_to(4, vb); return 0; }
         if (scene != METRO_LINK_SCENE_CHOOSE) return give_up(scene, vb);
-        if (t >= 60 && t < 60 + TAP) return 0x0040u;
-        if (t >= 100 && t < 100 + TAP) return confirm;
-        return tap && t >= 2 * PERIOD ? confirm : 0;
+        /* DOWN three times (the list stops at its end, so a dropped press does not matter), then OK */
+        if ((t >= 45 && t < 45 + TAP) || (t >= 75 && t < 75 + TAP) || (t >= 105 && t < 105 + TAP)) return 0x0040u;
+        return t >= 3 * PERIOD ? (tap ? confirm : 0) : 0;
     case 4:                              /* "insert Clazziquai" YES, the install, the swap */
         if (metro_linkdisc_swapped()) { step_to(5, vb); return 0; }
         if (scene != METRO_LINK_SCENE_INSERT) return give_up(scene, vb);
