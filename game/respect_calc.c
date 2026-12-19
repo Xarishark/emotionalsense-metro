@@ -58,3 +58,11 @@ float metro_speed_calc_target(int tenths, float bpm, float base_scale) {
 uint32_t metro_newrecord_hud_record(int respect_active, uint32_t record) {
     return (respect_active || record == 0u) ? 0x7FFFFFFFu : record;
 }
+
+/* ---- Judgment windows: our "respect" rule ---- */
+
+int32_t metro_judge_respect_max100(int32_t max100, int32_t max90) {
+    if (max100 <= 0 || max90 <= max100 || max90 > 1000) return max100;   /* not a loaded Judge */
+    const int32_t wide = max90 * 9 / 10;    /* MAX 100% gets 90% of the game's own MAX 90% window */
+    return wide > max100 ? wide : max100;
+}

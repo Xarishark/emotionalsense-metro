@@ -26,7 +26,7 @@ GAME_BIN = "EmotionalSense-Metro-game.exe" if sys.platform.startswith("win") els
 RENDERER_VALUES = ("auto", "vulkan", "software", "null")
 FULLSCREEN_VALUES = ("auto", "1", "0")
 RESPECT_VALUES = ("original", "respect")
-RESPECT_KEYS = ("speed", "fever", "score")
+RESPECT_KEYS = ("speed", "fever", "score", "judgment")
 UNLOCK_VALUES = ("on", "off")
 # Black Square play options: key -> (CLI/env/launcher.json name suffix is the key; values: original first, then the alternative)
 BS_PLAY = {"key_match": ("original", "strict"), "green_notes": ("original", "normal")}
@@ -98,6 +98,7 @@ CONFIG_DEFAULTS: dict = {
     "speed": "original",      # original | respect (Auto Velocity; Club Tour always original)
     "fever": "respect",      # original | respect (Auto Fever, no lane speed-up)
     "score": "respect",      # original | respect (1,000,000-point score)
+    "judgment": "respect",    # original | respect (wider MAX 100%, inspired by DJMAX Portable 3; Club Tour always original)
     "unlock_all": "on",       # on | off (unlock all songs/modes/items; preserves SD.BIN records)
     "key_match": "strict",     # original (a wrong key counts the note) | strict (BREAK, as in BS-JP) (Black Square)
     "green_notes": "normal",   # original | normal (green notes are ordinary and never mute the music) (Black Square)

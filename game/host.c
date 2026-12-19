@@ -627,6 +627,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     const char *speed_arg = getenv("EMOTIONALSENSE_METRO_SPEED");
     const char *fever_arg = getenv("EMOTIONALSENSE_METRO_FEVER");
     const char *score_arg = getenv("EMOTIONALSENSE_METRO_SCORE");
+    const char *judgment_arg = getenv("EMOTIONALSENSE_METRO_JUDGMENT");
     const char *unlock_arg = getenv("EMOTIONALSENSE_METRO_UNLOCK_ALL");
     const char *buttons_arg = getenv("EMOTIONALSENSE_METRO_BUTTONS");
     const char *confirm_arg = getenv("EMOTIONALSENSE_METRO_CONFIRM");
@@ -670,6 +671,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
         else if (!strcmp(argv[i], "--speed") && i + 1 < argc)          speed_arg = argv[++i];
         else if (!strcmp(argv[i], "--fever") && i + 1 < argc)          fever_arg = argv[++i];
         else if (!strcmp(argv[i], "--score") && i + 1 < argc)          score_arg = argv[++i];
+        else if (!strcmp(argv[i], "--judgment") && i + 1 < argc)       judgment_arg = argv[++i];
         else if (!strcmp(argv[i], "--unlock-all") && i + 1 < argc)     unlock_arg = argv[++i];
         else if (!strcmp(argv[i], "--buttons") && i + 1 < argc)        buttons_arg = argv[++i];
         else if (!strcmp(argv[i], "--confirm") && i + 1 < argc)        confirm_arg = argv[++i];
@@ -695,7 +697,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
             printf("usage: %s [--data <dir>] [--ms <dir>] [--edition %s] [--config <dir>] [--scale N] [--internal-scale N] "
                    "[--renderer vulkan|software|null] [--fps N] [--frames N] [--capture file.ppm] "
                    "[--fullscreen 1|0|auto] [--speed original|respect] [--fever original|respect] "
-                   "[--score original|respect] [--unlock-all on|off] "
+                   "[--score original|respect] [--judgment original|respect] [--unlock-all on|off] "
                    "[--buttons auto|playstation|xbox|steamdeck|nintendo|keyboard] [--confirm original|cross] "
                    "[--analog-intro original|skip] [--key-match original|strict] [--green-notes original|normal] (Black Square) "
                    "[--high-fps auto|off|on|75|90|120|144|...] "
@@ -734,6 +736,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
         metro_speed_respect = 0;
         metro_fever_respect = 0;
         metro_score_respect = 0;
+        metro_judgment_respect = 0;
         metro_unlock_all = 1;
         metro_buttons_style = METRO_BTN_AUTO;
         metro_confirm_cross = 0;
@@ -741,6 +744,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
         if (es_json_get(cfgdir, "speed", jval, (int)sizeof jval)) parse_mode_respect(jval, "launcher.json:speed", &metro_speed_respect);
         if (es_json_get(cfgdir, "fever", jval, (int)sizeof jval)) parse_mode_respect(jval, "launcher.json:fever", &metro_fever_respect);
         if (es_json_get(cfgdir, "score", jval, (int)sizeof jval)) parse_mode_respect(jval, "launcher.json:score", &metro_score_respect);
+        if (es_json_get(cfgdir, "judgment", jval, (int)sizeof jval)) parse_mode_respect(jval, "launcher.json:judgment", &metro_judgment_respect);
         if (es_json_get(cfgdir, "unlock_all", jval, (int)sizeof jval)) parse_on_off(jval, "launcher.json:unlock_all", &metro_unlock_all);
         if (es_json_get(cfgdir, "buttons", jval, (int)sizeof jval)) parse_button_style(jval, "launcher.json:buttons", &metro_buttons_style);
         if (es_json_get(cfgdir, "confirm", jval, (int)sizeof jval)) parse_confirm_mode(jval, "launcher.json:confirm", &metro_confirm_cross);
@@ -759,6 +763,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
         parse_mode_respect(speed_arg, "--speed", &metro_speed_respect);
         parse_mode_respect(fever_arg, "--fever", &metro_fever_respect);
         parse_mode_respect(score_arg, "--score", &metro_score_respect);
+        parse_mode_respect(judgment_arg, "--judgment", &metro_judgment_respect);
         parse_on_off(unlock_arg, "--unlock-all", &metro_unlock_all);
         parse_button_style(buttons_arg, "--buttons", &metro_buttons_style);
         parse_confirm_mode(confirm_arg, "--confirm", &metro_confirm_cross);
@@ -988,6 +993,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     metro_dialog_seed("speed", metro_speed_respect ? "respect" : "original");
     metro_dialog_seed("fever", metro_fever_respect ? "respect" : "original");
     metro_dialog_seed("score", metro_score_respect ? "respect" : "original");
+    metro_dialog_seed("judgment", metro_judgment_respect ? "respect" : "original");
     metro_dialog_seed("unlock_all", metro_unlock_all ? "on" : "off");
     metro_dialog_seed("buttons", metro_buttons_style_name(metro_buttons_style));
     metro_dialog_seed("confirm", metro_confirm_cross ? "cross" : "original");
@@ -1010,6 +1016,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
             metro_speed_tick();
             metro_fever_tick();
             metro_score_tick();
+            metro_judge_tick();
             metro_unlock_tick();
             metro_sos_full_tick();
             metro_buttons_tick();

@@ -32,6 +32,7 @@
 #include <string.h>
 
 int metro_score_respect = 0; /* default: original */
+int metro_judgment_respect = 0;
 
 static uint32_t g_live_counts[14];
 static uint32_t g_live_total = 0;
@@ -158,6 +159,22 @@ static int read_judge_counts(uint32_t judge_addr, uint32_t out[14]) {
     return 1;
 }
 
+/* The Judge keeps one window per judgment, in ticks: MAX 90% at +0x2C, MAX 100% at +0x30 (both editions). The game loads them with each
+ * song, so "original" needs no restore (the option only changes on the title). The result of the rule does not depend on how often it runs. */
+void metro_judge_tick(void) {
+    if (!metro_judgment_respect || psp_read32(METRO_SCENE_WORD) != METRO_SCENE_MAINGAME) return;
+    if (metro_club_tour_active() || metro_calibrate_active()) return;
+    uint32_t app = psp_read32(METRO_APP_PTR);
+    if (app < 0x08000000u || app >= 0x0A000000u) return;
+    const uint32_t judge = app + METRO_MG_OFF_JUDGE;
+
+    const int32_t max100 = (int32_t)psp_read32(judge + 0x30u);
+    const int32_t wide = metro_judge_respect_max100(max100, (int32_t)psp_read32(judge + 0x2Cu));
+    if (wide == max100) return;
+    psp_write32(judge + 0x30u, (uint32_t)wide);
+    psp_log("judgment: respect, MAX 100%% window %d -> %d ticks\n", (int)max100, (int)wide);
+}
+
 void metro_score_tick(void) {
     if (!score_active() || metro_calibrate_active()) return;
 
@@ -270,6 +287,8 @@ void METRO_WRAP(METRO_FN_HUD_SET_RECORD)(void) {
 }
 #else /* edition without this feature: the options stay accepted and have no effect */
 int metro_score_respect = 0;
+int metro_judgment_respect = 0;
+void metro_judge_tick(void) {}
 void metro_score_set_dir(const char *dir) { (void)dir; }
 void metro_score_tick(void) {}
 int metro_score_record_update(uint32_t mode, uint32_t song, uint32_t diff, uint32_t score) { (void)mode; (void)song; (void)diff; (void)score; return 0; }

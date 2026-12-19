@@ -13,6 +13,11 @@ void metro_score_set_dir(const char *dir);
 void metro_score_tick(void);
 
 /* Pure 64-bit Respect score formula: round(1,000,000 * weighted_sum / (100 * total_notes)). */
+/* judgment=respect: a wider MAX 100% window, computed from the one the game loaded. */
+extern int metro_judgment_respect;
+int32_t metro_judge_respect_max100(int32_t max100, int32_t max90);
+void metro_judge_tick(void);
+
 uint32_t metro_score_calc_weights(uint64_t weighted_sum, uint32_t total_notes);
 
 /* Compute Respect score directly from CE-KR Judge counts[14] buckets:

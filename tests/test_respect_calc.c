@@ -7,7 +7,17 @@
 #include <math.h>
 #include <stdio.h>
 
+static void judge_windows(void) {
+    assert(metro_judge_respect_max100(15, 26) == 23);      /* 2B/4B/5B */
+    assert(metro_judge_respect_max100(15, 24) == 21);      /* 6B and FX: stays below MAX 90% */
+    assert(metro_judge_respect_max100(23, 26) == 23);      /* running it again changes nothing */
+    assert(metro_judge_respect_max100(25, 26) == 25);      /* never narrows */
+    assert(metro_judge_respect_max100(0, 0) == 0);         /* Judge not loaded yet */
+    assert(metro_judge_respect_max100(15, 65535) == 15);
+}
+
 int main(void) {
+    judge_windows();
     uint64_t sum; uint32_t total;
     uint32_t c[14] = {0};
 

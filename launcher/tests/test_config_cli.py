@@ -111,6 +111,9 @@ class TestConfigAndCli(unittest.TestCase):
         self.assertEqual((merged["link_charts"], merged["son_of_sun_full"]), ("off", "on"))
 
     def test_cli_respect_flags(self):
+        self.assertEqual(metro_config.validate_config({})["judgment"], "respect")
+        cmd = metro_config.build_run_cmd(Path("/tmp/metro-data"), metro_config.validate_config({"judgment": "respect"}))
+        self.assertEqual(cmd[cmd.index("--judgment") + 1], "respect")
         args = metro_launcher.build_parser().parse_args(["--speed", "respect", "--fever", "original"])
         merged = metro_launcher._apply_cli_overrides(dict(metro_config.CONFIG_DEFAULTS), args)
         self.assertEqual((merged["speed"], merged["fever"], merged["score"]), ("respect", "original", "respect"))

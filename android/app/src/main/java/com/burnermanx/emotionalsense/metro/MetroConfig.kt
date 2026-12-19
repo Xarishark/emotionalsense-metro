@@ -30,6 +30,7 @@ object MetroConfig {
         "speed" to "original",
         "fever" to "respect",
         "score" to "respect",
+        "judgment" to "respect",
         "unlock_all" to "on",
         "key_match" to "strict",
         "green_notes" to "normal",
@@ -53,7 +54,7 @@ object MetroConfig {
     val RENDERER_VALUES = listOf("auto", "vulkan", "software", "null")
     val FULLSCREEN_VALUES = listOf("auto", "1", "0")
     val RESPECT_VALUES = listOf("original", "respect")
-    val RESPECT_KEYS = listOf("speed", "fever", "score")
+    val RESPECT_KEYS = listOf("speed", "fever", "score", "judgment")
     val UNLOCK_VALUES = listOf("on", "off")
     val BS_PLAY: Map<String, List<String>> = linkedMapOf(
         "key_match" to listOf("original", "strict"),
@@ -90,6 +91,7 @@ object MetroConfig {
         "speed" to RESPECT_VALUES,
         "fever" to RESPECT_VALUES,
         "score" to RESPECT_VALUES,
+        "judgment" to RESPECT_VALUES,
         "unlock_all" to UNLOCK_VALUES,
         "key_match" to BS_PLAY.getValue("key_match"),
         "green_notes" to BS_PLAY.getValue("green_notes"),
@@ -109,7 +111,7 @@ object MetroConfig {
         "video" to listOf("renderer", "internal_scale", "fps", "high_fps"),
         "textures" to listOf("tex_filter"),
         "controls" to listOf("buttons", "confirm", "touch_mode", "touch_layout", "touch_haptics"),
-        "rules" to listOf("speed", "fever", "score", "unlock_all", "key_match", "green_notes", "link_charts", "son_of_sun_full"),
+        "rules" to listOf("speed", "fever", "score", "judgment", "unlock_all", "key_match", "green_notes", "link_charts", "son_of_sun_full"),
         "audio" to listOf("audio_buf", "audio_offset", "video_offset", "calibrate_av"),
         "general" to listOf("edition", "language", "theme", "verbose", "perf", "trace_audio", "export_logs"),
     )

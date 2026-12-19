@@ -258,6 +258,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="Clazziquai Edition: Auto Fever and no lane speed-up in Fever (Club Tour stays original; Black Square always original)")
     p.add_argument("--score", choices=metro_config.RESPECT_VALUES, default=None,
                    help="Respect 1,000,000-point score (Club Tour stays original)")
+    p.add_argument("--judgment", choices=metro_config.RESPECT_VALUES, default=None,
+                   help="Judgment windows: the disc's (original) or a wider MAX 100%% (respect, default; Club Tour stays original)")
     p.add_argument("--unlock-all", choices=metro_config.UNLOCK_VALUES, default=None,
                    help="Unlock all songs, modes and items without overwriting records (default: on)")
     p.add_argument("--key-match", choices=metro_config.BS_PLAY["key_match"], default=None,

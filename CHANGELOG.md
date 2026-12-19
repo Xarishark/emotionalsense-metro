@@ -18,6 +18,8 @@ numbers): they become the release notes on GitHub. The technical list under
   back and plays the full Son of Sun by default.
 - **Safer preparation, on PC and Android.** The launcher first checks that your disc image is identical to the
   original disc, and only then writes anything. A bad dump is refused and your install stays as it was.
+- **New option: judgment windows.** MAX 100% is now easier to hit, inspired by DJMAX Portable 3. The disc's own timing
+  is still there as "Original", in the launcher and in the in-game options.
 
 ### Security
 

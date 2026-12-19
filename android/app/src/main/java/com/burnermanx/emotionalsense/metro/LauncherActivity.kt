@@ -116,7 +116,9 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
         super.onCreate(savedInstanceState)
         assets = MetroAssets(this)
         cfg = MetroConfig.load(filesDir)
-        if (!File(filesDir, "launcher.json").isFile) MetroConfig.save(filesDir, cfg)
+        // the game reads this file, not the launcher's defaults: a config written before "judgment" existed is completed here
+        val saved = runCatching { File(filesDir, "launcher.json").readText() }.getOrDefault("")
+        if ("\"judgment\"" !in saved) MetroConfig.save(filesDir, cfg)
         edition = cfg["edition"] as? String ?: Edition.DEFAULT
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         touchMode = prefs.getString("touch_mode", "auto") ?: "auto"
