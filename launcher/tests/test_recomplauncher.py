@@ -43,6 +43,9 @@ class Manifest(unittest.TestCase):
         values["judgment"] = metro_config.JUDGMENT_VALUES
         for sid, s in self.by_id.items():
             self.assertIn(sid, metro_config.CONFIG_DEFAULTS, sid)
+            self.assertEqual(json.loads(s["defaults"][sid]), metro_config.CONFIG_DEFAULTS[sid], sid)
+            if "slider" in s:
+                continue
             got = [json.loads(c["set"][sid]) for c in s["choices"]]
             for v in got:
                 if sid in ("scale", "internal_scale"):
@@ -51,7 +54,19 @@ class Manifest(unittest.TestCase):
                     self.assertIn(v, ("on", "off"), sid)
                 else:
                     self.assertIn(v, values[sid], sid)
-            self.assertEqual(json.loads(s["defaults"][sid]), metro_config.CONFIG_DEFAULTS[sid], sid)
+
+    # launcher.json keys the frontend does not offer, on purpose: diagnostics, the AI texture pack (the frontend cannot build it), internal state
+    NOT_OFFERED = {"fps", "verbose", "perf", "trace_audio", "tex_pack", "tex_model", "texpack_auto", "calib_prompted"}
+
+    def test_every_metro_option_is_offered_or_left_out_on_purpose(self):
+        self.assertEqual(set(metro_config.CONFIG_DEFAULTS) - set(self.by_id), self.NOT_OFFERED)
+
+    def test_sliders_cover_what_the_launcher_accepts(self):
+        for key, ok in (("audio_offset", metro_config.valid_audio_offset), ("video_offset", metro_config.valid_video_offset)):
+            sl = self.by_id[key]["slider"]
+            self.assertEqual(sl["key"], key)
+            self.assertEqual([ok(sl["min"]), ok(sl["max"])], [sl["min"], sl["max"]], key)
+            self.assertEqual([ok(sl["min"] - 1), ok(sl["max"] + 1)], [None, None], key)
 
     def test_edition_lists_the_two_supported_discs(self):
         got = [json.loads(c["set"]["edition"]) for c in self.by_id["edition"]["choices"]]

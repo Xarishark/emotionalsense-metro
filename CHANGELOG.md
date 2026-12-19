@@ -41,6 +41,7 @@ numbers): they become the release notes on GitHub. The technical list under
 - Black Square: the full-length Son of Sun is always in the Arcade and Freestyle lists (the video-end pacing fix of R50 resolved
   its broken combo and score); it is no longer an option.
 - Black Square: Respect Fever now also starts by itself with the x7 effector.
+- RecompLauncher manifest: judgment, audio and video offset and the 24/60 ms audio buffers.
 
 ### Fixed
 
