@@ -42,7 +42,10 @@ void METRO_WRAP(METRO_FN_FEVER_TICK)(void) {
     uint32_t fever = psp_cpu.r[PSP_REG_A0];
     if (fever_active() && psp_mem_ptr(fever + METRO_FEVER_OFF_TYPE2_HOLD, 1) &&
         !psp_read8(fever + METRO_FEVER_OFF_DISABLED) && !psp_read8(fever + METRO_FEVER_OFF_TYPE2_HOLD) &&
-        !psp_read8(fever + METRO_FEVER_OFF_AUTO) && psp_read8(fever + METRO_FEVER_OFF_READY)) {
+#ifdef METRO_FEVER_KEEP_NATIVE_AUTO
+        !psp_read8(fever + METRO_FEVER_OFF_AUTO) &&
+#endif
+        psp_read8(fever + METRO_FEVER_OFF_READY)) {
         uint32_t r[PSP_NUM_GPR];   /* Tick's own arguments (fever, dt) must survive the extra call */
         float f[32];
         memcpy(r, psp_cpu.r, sizeof r);
