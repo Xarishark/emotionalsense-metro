@@ -6,7 +6,7 @@
 #include <math.h>
 #include <stdlib.h>
 
-/* The window is one beat wide and lopsided: latency only delays a tap, up to METRO_AUDIO_OFFSET_MAX (300 ms). */
+/* Audio stage: the window is one beat wide and lopsided, latency only delays a tap, up to METRO_AUDIO_OFFSET_MAX (300 ms). */
 #define CAL_TAP_EARLY_MS 150
 
 int metro_calib_tap_beat(double ms) {
@@ -836,7 +836,7 @@ uint32_t metro_calibrate_filter_pad(uint32_t btns, int esc) {
             psp_log("calibrate: video_diag frames=%d sp_state=%u sp_tick=%u panel_alpha=%u scene_req=%u scene_fade=%u from_launcher=%d\n",
                     g_video_diag_frames, sp_st, sp_tick, pa, sr, sf, g_from_launcher);
         }
-        int beat = metro_calib_tap_beat(sp_ms);
+        int beat = (int)floor((sp_ms + 250.0) / 500.0);   /* the video range is +-200 ms: the window stays centred */
         if (esc) {
             return_to_result();
             return 0;
@@ -1042,7 +1042,7 @@ int metro_calibrate_draw(uint32_t *px, int w, int h) {
             draw_text_center(px, w, h, last, 0, 10.5f, 240, 164, txt);
         }
         draw_text_center(px, w, h, "No moving visuals here so only your ears guide the beat.", 0, 8.5f, 240, 204, dim);
-        draw_text_center(px, w, h, "Start / Esc: Finish early", 0, 8.5f, 240, 224, dim);
+        draw_text_center(px, w, h, "Start: Finish early   |   Esc: Cancel", 0, 8.5f, 240, 224, dim);
         return 1;
     }
 

@@ -140,7 +140,8 @@ Java_com_burnermanx_emotionalsense_metro_GameActivity_nativeGetTouchContext(JNIE
 #endif
                         int respect_auto = 0;
 #if METRO_HAS_FEVER && METRO_HAS_RESPECT
-                        respect_auto = (metro_fever_respect != 0 && !club_tour);
+                        /* the hold-to-charge Fever is never fired for the player (fever.c): keep its button */
+                        respect_auto = (metro_fever_respect != 0 && !club_tour && !psp_read8(app + METRO_MG_OFF_FEVER + METRO_FEVER_OFF_TYPE2_HOLD));
 #endif
                         if (!disabled && !native_auto && !respect_auto) show_fever = 1u;
                     }

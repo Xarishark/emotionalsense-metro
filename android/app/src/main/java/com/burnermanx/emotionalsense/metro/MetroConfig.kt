@@ -69,7 +69,7 @@ object MetroConfig {
     val FPS_CHOICES = listOf("0", "30", "60", "75", "90", "120", "144", "165", "240")
     val BOOLEAN_KEYS = setOf("verbose", "perf", "trace_audio", "calib_prompted")
     // Options that only one edition has (metro_edition.EDITION_ONLY).
-    val EDITION_ONLY: Map<String, String> = mapOf("key_match" to "bs_kr", "green_notes" to "bs_kr", "fever" to "ce_kr")
+    val EDITION_ONLY: Map<String, String> = mapOf("key_match" to "bs_kr", "green_notes" to "bs_kr")
 
     val CHOICES: Map<String, List<String>> = linkedMapOf(
         "edition" to Edition.ALL.map { it.key },

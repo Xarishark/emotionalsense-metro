@@ -62,7 +62,7 @@ int metro_switch_request(void) { return g_switch_req; }
 
 /* ---- the options: only what the recomp has and can change with the game open (or by restarting it) ---- */
 enum { LIVE_NO, LIVE_YES };
-typedef struct { const char *key, *label; int tab, live, n; const char *val[8], *str[8]; int bs, ce; } opt_def;   /* bs: only where METRO_HAS_BSPLAY; ce: only where METRO_HAS_FEVER */
+typedef struct { const char *key, *label; int tab, live, n; const char *val[8], *str[8]; int bs, ce; } opt_def;   /* bs: only where METRO_HAS_BSPLAY; ce: only where METRO_HAS_FEVER (both editions since R71) */
 static const char *const k_tabs[] = { "Game", "Controls", "Video and audio" };
 #define NTABS 3
 static const opt_def k_opt[] = {

@@ -1,4 +1,4 @@
-/* fever.c -- Optional Respect Auto Fever for EmotionalSense-Metro (CE-KR / ULKS-46190).
+/* fever.c -- Optional Respect Auto Fever for EmotionalSense-Metro (CE-KR / ULKS-46190; BS-KR since R71, addresses in editions/bs_kr.h).
  *
  * Original game behavior (docs/ce-gameplay-addrs.md):
  *   - Fever sub-object at *METRO_APP_PTR + METRO_MG_OFF_FEVER (+0x34824).

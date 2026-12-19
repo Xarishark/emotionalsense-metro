@@ -21,8 +21,8 @@ comparison).
 GAME OVER (~vblank 1350 of the first 2B song without hits), the pause menu and its SOUND EQUALIZER row ran at 8,000..27,000 pad reads per
 30 vblanks (one RIGHT press on the equalizer cycled through several settings). With `METRO_CTRL_READ_BLOCKS` in `editions/ce_kr.h`:
 30 per 30 vblanks on those screens. In gameplay and in the calibration audio stage no read ever waits (measured with a temporary counter:
-the sample is already new), so Judge and tap timing are unchanged by construction; on song select every read waits and it stays at 30 fps
-of game frames. With `--renderer software` the figure reads ~47 per 30 *frames* (slow frames span more real vblanks); measure with `null`.
+the sample is already new), so Judge and tap timing are unchanged by construction; on song select every read waits and it stays at one game
+frame per vblank (30 per 30). With `--renderer software` the figure reads ~47 per 30 *frames* (slow frames span more real vblanks); measure with `null`.
 Routes `ce_gameover_pace` and `ce_pause_eq_pace`.
 
 **Study aids:** `EMOTIONALSENSE_METRO_HLE_THREAD=<uid|1>` (firmware calls of a guest thread, per 30 vblanks, `hlethread:` lines; 262144 =

@@ -16,7 +16,7 @@
 #define METRO_HAS_AUDIO_OFFSET     1
 #define METRO_HAS_UNLOCK           1
 #define METRO_HAS_RESPECT          1
-#define METRO_HAS_FEVER            0   /* the native Auto Fever is unreliable here: forced off and hidden (Round 66) */
+#define METRO_HAS_FEVER            1   /* auto-fever by trigger (fever.c, R71). Fever needs a select-screen EFFECTOR (0x1ACDF4): 0 off, 1 x5, 2 auto x5, 3 x7 hold */
 #define METRO_HAS_TRIBUTE          1
 #define METRO_HAS_HFPS_MOTION      1
 #define METRO_HAS_BUTTONS          1
@@ -146,8 +146,8 @@
 #define METRO_FEVER_OFF_READY          0x00000015u
 #define METRO_FEVER_OFF_NO_SPEEDUP     0x00000016u
 #define METRO_FEVER_OFF_SPEED_BOOSTED  0x00000017u
-#define METRO_FEVER_OFF_GAUGE_CUR      0x00000028u  /* trace only, the next ones too: not measured on the BS (CE values) */
-#define METRO_FEVER_OFF_GAUGE_MAX      0x0000002Cu
+#define METRO_FEVER_OFF_GAUGE_CUR      0x0000002Cu  /* u16; CE 0x28 (the BS object has one more word before it) */
+#define METRO_FEVER_OFF_GAUGE_MAX      0x00000030u  /* u16; CE 0x2C */
 #define METRO_FEVER_OFF_SAVED_SPD_IDX  0x00000034u
 #define METRO_FEVER_OFF_LEVEL          0x00000040u
 #define METRO_FEVER_OFF_LEVEL_ACC      0x00000041u
@@ -181,6 +181,8 @@
 #define METRO_PAUSE_SLIDER_VAL   0xB4u  /* the slider widget's value (game index 0..10), at the widget's +0xB4 */
 
 /* Linker --wrap targets */
+#define METRO_FN_FEVER_TICK            00064D98     /* Fever::Tick(fever, dt), called from Panel::Render (CE 0004C774) */
+#define METRO_CALL_FEVER_TRIGGER       00063704     /* Fever trigger entry (CE 0004BAA8) */
 #define METRO_FN_SPEED_DOWN            0006ECFC     /* CE 00051FE8 */
 #define METRO_FN_SPEED_UP              0006ABC8     /* CE 00052074 */
 #define METRO_FN_PANEL_SET_SPD_IDX     000688E8     /* CE 00052108 */

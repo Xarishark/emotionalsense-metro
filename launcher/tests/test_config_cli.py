@@ -87,13 +87,12 @@ class TestConfigAndCli(unittest.TestCase):
         self.assertEqual(env["EMOTIONALSENSE_METRO_SPEED"], "respect")
         self.assertEqual(env["EMOTIONALSENSE_METRO_FEVER"], "respect")
         self.assertEqual(env["EMOTIONALSENSE_METRO_SCORE"], "respect")
-        # the Black Square never receives the auto-fever (its native path is unreliable); the saved choice is kept
+        # the Black Square receives it too (R71: fired by the same trigger as on the Clazziquai)
         bs = metro_config.validate_config({"edition": "bs_kr", "speed": "respect", "fever": "respect", "score": "respect"})
-        self.assertEqual(bs["fever"], "respect")
         bs_cmd = metro_config.build_run_cmd(Path("/tmp/m"), bs)
-        self.assertNotIn("--fever", bs_cmd)
+        self.assertEqual(bs_cmd[bs_cmd.index("--fever") + 1], "respect")
         self.assertEqual(bs_cmd[bs_cmd.index("--score") + 1], "respect")
-        self.assertNotIn("EMOTIONALSENSE_METRO_FEVER", metro_config.build_run_env(bs, {}))
+        self.assertEqual(metro_config.build_run_env(bs, {})["EMOTIONALSENSE_METRO_FEVER"], "respect")
         with tempfile.TemporaryDirectory() as td:
             metro_config.save_config(Path(td), cfg)
             self.assertEqual(json.loads((Path(td) / "launcher.json").read_text())["speed"], "respect")

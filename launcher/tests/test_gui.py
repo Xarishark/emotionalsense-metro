@@ -156,8 +156,8 @@ class TestEditions(unittest.TestCase):
                 ui.tab = [n for n, _ in metro_gui.OPTION_TABS].index("rules")
                 self.assertEqual(all(k in [r[0] for r in ui.options_rows()] for k in names), shown, ed)
 
-    def test_fever_is_listed_only_for_the_clazziquai(self):
-        for ed, shown in (("ce_kr", True), ("bs_kr", False)):
+    def test_fever_is_listed_for_both_editions(self):
+        for ed, shown in (("ce_kr", True), ("bs_kr", True)):
             with tempfile.TemporaryDirectory() as td:
                 ui = ui_in(td, edition=ed)
                 ui.tab = [n for n, _ in metro_gui.OPTION_TABS].index("rules")

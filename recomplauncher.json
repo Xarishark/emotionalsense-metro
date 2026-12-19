@@ -61,8 +61,8 @@
       "defaults": { "speed": "\"original\"" }
     },
     {
-      "id": "fever", "label": "Clazziquai Edition: Fever mode", "group": "Gameplay",
-      "help": "Clazziquai Edition: Respect starts Fever by itself and keeps your speed; Original uses the X button, as on the PSP. Club Tour always uses Original; Black Square always uses Original.",
+      "id": "fever", "label": "Fever mode", "group": "Gameplay",
+      "help": "Respect starts Fever by itself and keeps your speed; Original uses the X button, as on the PSP. Club Tour always uses Original. Black Square needs a Fever effector on the song select screen.",
       "choices": [
         { "label": "Original", "set": { "fever": "\"original\"" } },
         { "label": "Respect", "set": { "fever": "\"respect\"" } }
