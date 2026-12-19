@@ -17,7 +17,7 @@ Black Square title -> Link Disc (two LEFTs from Club Tour) -> START -> "insert D
 
 ## The title menu entry (Linux PC and Steam Deck: the two games under the shell)
 Picking Link Disc in either title menu fades to black, and the shell loads the Black Square from a fresh boot with `link_from` set.
-`metro_linkdisc_drive` then presses the game's own menus under a black "Link Disc..." screen up to the Link Disc title: LEFT until
+`metro_linkdisc_drive` then presses the game's own menus under a black "Linking discs..." screen, with the sound muted, up to the Link Disc title: LEFT until
 the carousel is on Link Disc, START, the two disc prompts, the Clazziquai choice. Every step checks the scene word; a screen it
 does not expect, or a step that takes too long, ends the driving and shows what the game shows.
 

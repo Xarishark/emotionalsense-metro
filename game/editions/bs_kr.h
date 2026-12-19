@@ -214,6 +214,7 @@
  * the update at 0x0006AAAC takes the alpha down 8 per frame, CE 5). ---- */
 #define METRO_CALIB_SONG_ID            1u           /* unlocked song ID used as host shell for native calibration MainGame */
 #define METRO_TRIBUTE_SONG_ID          27u
+#define METRO_TRIBUTE_SONG_ID_LINK     28u          /* in Link Disc mode the songs are numbered as on the Clazziquai disc */
 #define METRO_TRIBUTE_FADE_TICK        51363u
 #define METRO_PANEL_OFF_FADE_OUT       0x00003679u
 #define METRO_PANEL_OFF_FADE_ALPHA     0x0000367Cu

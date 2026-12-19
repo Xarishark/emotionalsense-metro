@@ -39,6 +39,7 @@ int metro_switch_request(void) { return g_switch_req; }
 #include "version.h"
 
 #include <psprecomp/hle.h>
+#include <psprecomp/audio_hist.h>
 #include <psprecomp/log.h>
 #include <psprecomp/mem.h>
 #include <psprecomp/window.h>
@@ -225,6 +226,8 @@ static float fade_alpha(void) {
 
 /* Called by psprecomp for every read of the pad; returns what the game sees. */
 static uint32_t dialog_filter(uint32_t btns) {
+    static int muted;   /* no sound while the menus are driven to the Link Disc title; the game's audio runs on, unheard */
+    if (muted != metro_linkdisc_driving()) { muted = !muted; psp_audio_host_override(muted); }
     if (metro_skip_opening) {   /* START, two vblanks in ten, until the opening ends (title, or save creation on an empty ms/) */
         int done = g_skip_done;
         const uint64_t vb = psp_display_vblanks();
@@ -708,7 +711,7 @@ static int dialog_draw(uint32_t *px, int w, int h) {
         memset(px, 0, (size_t)w * (size_t)h * 4u);
         if (metro_linkdisc_driving()) {
             const float S = scale_of(w);
-            text_c(px, w, h, "Link Disc...", 0, 11.0f, S, (float)w * 0.5f, (float)h * 0.5f, 0xFFFFFF, 1.0f);
+            text_c(px, w, h, "Linking discs...", 0, 11.0f, S, (float)w * 0.5f, (float)h * 0.5f, 0xFFFFFF, 1.0f);
         }
         return 1;
     }
