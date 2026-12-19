@@ -41,6 +41,7 @@ RUNNER = r"""#!/bin/sh
 d=$(cd "$(dirname "$0")" && pwd)
 eval "set -- $(cat "$d/next-run.args" 2>/dev/null)"
 rm -f "$d/run.exit" "$d/run.end" "$d/data/logs/perf.log"
+[ -f "$d/next-run.env" ] && . "$d/next-run.env"   # export lines for what only the launcher would set (e.g. Son of Sun full)
 date +%s > "$d/run.start"
 echo $$ > "$d/run.pid"
 s=$(printf '\037'); ce="$d/bin/libmetro_game_ce_kr.so"; bs="$d/bin/libmetro_game_bs_kr.so"

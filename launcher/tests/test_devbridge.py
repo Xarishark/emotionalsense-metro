@@ -102,12 +102,14 @@ class TestDevbridge(unittest.TestCase):
             for n in ("libmetro_game_ce_kr.so", "libmetro_game_bs_kr.so"):
                 (top / "bin" / n).touch()
             shell = top / "bin" / d.BIN
-            shell.write_text('#!/bin/sh\nfor a; do echo "$a"; done\n')
+            shell.write_text('#!/bin/sh\necho "env=$SOS"\nfor a; do echo "$a"; done\n')
+            (top / "next-run.env").write_text("export SOS=1\n")
             shell.chmod(0o755)
             (top / "run-dev.sh").write_text(d.RUNNER)
             (top / "next-run.args").write_text("-v")
             subprocess.run(["sh", str(top / "run-dev.sh")], check=True)
             out = (top / "game.out").read_text()
+            self.assertIn("env=1\n", out)
             self.assertIn(f"ce={top}/bin/libmetro_game_ce_kr.so\x1f{top}/data\x1f{top}/data/ms", out)
             self.assertIn(f"bs={top}/bin/libmetro_game_bs_kr.so\x1f{top}/data/editions/bs_kr\x1f{top}/data/ms", out)
             self.assertTrue(out.endswith("--\n-v\n"))
