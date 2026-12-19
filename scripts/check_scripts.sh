@@ -685,8 +685,8 @@ for r in $routes; do
                 echo "PASS [bs_opening_hit]: with --green-notes normal the opening note's hit plays the voice (KeyOn $k0 -> $k1)"
                 ;;
             bs_key_match)
-                # R42: the first 14 taps of SuperSonic are pressed with the neighbouring column's button: the original BS-KR counts every one (100% = counts[12]),
-                # strict gives none (BREAK, as in BS-JP). The route is generated from the running chart (gen_bs_wrongkeys.py, nothing stored).
+                # R42: the first 14 taps of SuperSonic are pressed with the neighbouring column's button: the original BS-KR counts every one, in any tier from
+                # 1% to MAX 100% (counts[2..12]; R74: a few vblanks of drift in the song start move the tier), strict gives none (BREAK, as in BS-JP). The route is generated from the running chart (gen_bs_wrongkeys.py, nothing stored).
                 export EMOTIONALSENSE_METRO_MEMDUMP="80036A8:38000:845:$tmp/bs_mg.bin"
                 run_route bs_key_match_dump 850 "$sc" "" bs_supersonic_select
                 unset EMOTIONALSENSE_METRO_MEMDUMP
@@ -694,16 +694,18 @@ for r in $routes; do
                 svb=$(sed -n 's/^scene: vb=\([0-9]*\) [0-9]* -> 25 (app 0x080036A8)$/\1/p' "$tmp/bs_key_match_dump.log" | head -n 1)
                 [ -n "$svb" ] || { echo "FAIL [bs_key_match]: the song did not start" >&2; exit 1; }
                 python3 "$routes_dir/gen_bs_wrongkeys.py" "$tmp/bs_mg.bin" "$svb" "$routes_dir/bs_supersonic_select.script" 14 > "$tmp/bs_wrongkeys.script"
-                export EMOTIONALSENSE_METRO_PEEK='*1403D8+343F8+194'
+                export EMOTIONALSENSE_METRO_PEEK="$(python3 -c "print(','.join('*1403D8+%X' % (0x343F8 + o) for o in range(0x16C, 0x198, 4)))")"
                 run_route bs_key_match_original 1450 "$sc" "" "$tmp/bs_wrongkeys.script"
                 opt_args="--key-match strict"; run_route bs_key_match_strict 1450 "$sc" "" "$tmp/bs_wrongkeys.script"; opt_args=""
                 unset EMOTIONALSENSE_METRO_PEEK
                 for n in original strict; do
-                    eval "hits_$n=\$(grep '^peek: vb=1440 ' \"\$tmp/bs_key_match_$n.log\" | grep -o '343F8+194=[0-9A-F]*' | cut -d= -f2)"
+                    line=$(grep '^peek: vb=1440 ' "$tmp/bs_key_match_$n.log") || { echo "FAIL [bs_key_match]: $n: no judgment counters at vb 1440" >&2; exit 1; }
+                    eval "$(echo "$line" | grep -o '+[0-9A-F]*=[0-9A-F]*' | cut -d= -f2 | python3 -c 'import sys; v = [int(x, 16) for x in sys.stdin.read().split()]; print("hits_'"$n"'=%d max_'"$n"'=%d" % (sum(v), v[-1]) if len(v) == 11 else "false")')" \
+                        || { echo "FAIL [bs_key_match]: $n: expected 11 judgment counters" >&2; exit 1; }
                 done
-                [ "$((0x${hits_original:-0}))" -ge 10 ] || { echo "FAIL [bs_key_match]: original: wrong keys counted $hits_original notes at 100%, expected >= 10" >&2; exit 1; }
-                [ "$((0x${hits_strict:-F}))" -eq 0 ] || { echo "FAIL [bs_key_match]: strict: wrong keys still counted $hits_strict notes" >&2; exit 1; }
-                echo "PASS [bs_key_match]: wrong keys: original counts $((0x$hits_original)) notes, strict counts $((0x$hits_strict)) (BREAK)"
+                [ "$hits_original" -ge 10 ] || { echo "FAIL [bs_key_match]: original: wrong keys counted $hits_original notes, expected >= 10" >&2; exit 1; }
+                [ "$hits_strict" -eq 0 ] || { echo "FAIL [bs_key_match]: strict: wrong keys still counted $hits_strict notes" >&2; exit 1; }
+                echo "PASS [bs_key_match]: wrong keys: original counts $hits_original notes ($max_original at MAX 100%), strict counts $hits_strict (BREAK)"
                 ;;
             bs_supersonic)
                 # a whole SuperSonic (4B): the chart is read from the running game and played (gen_bs_hits.py, nothing stored), with Respect speed and score:
