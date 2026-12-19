@@ -133,7 +133,6 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         if (cfg["perf"] == true) setEnv("EMOTIONALSENSE_METRO_PERF", "1")
         if (cfg["trace_audio"] == true) setEnv("EMOTIONALSENSE_METRO_TRACE_AUDIO", "1")
         if (cfg["link_charts"] == "off") setEnv("EMOTIONALSENSE_METRO_LINK_CHARTS", "0")
-        if (cfg["son_of_sun_full"] == "off") setEnv("EMOTIONALSENSE_METRO_SON_OF_SUN_FULL", "0")
         if (intent?.getBooleanExtra(EXTRA_SKIP_OPENING, false) == true) {
             setEnv("EMOTIONALSENSE_METRO_SKIP_OPENING", "1")
         }

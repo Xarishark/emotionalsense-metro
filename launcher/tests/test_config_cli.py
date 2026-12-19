@@ -98,19 +98,17 @@ class TestConfigAndCli(unittest.TestCase):
             self.assertEqual(json.loads((Path(td) / "launcher.json").read_text())["speed"], "respect")
             self.assertEqual(metro_config.load_config(Path(td))["score"], "respect")
 
-    def test_link_charts_and_son_of_sun_full_options(self):
+    def test_link_charts_option(self):
         d = metro_config.validate_config({})
-        self.assertEqual((d["link_charts"], d["son_of_sun_full"]), ("on", "on"))
-        cfg = metro_config.validate_config({"link_charts": "off", "son_of_sun_full": "on"})
-        self.assertEqual((cfg["link_charts"], cfg["son_of_sun_full"]), ("off", "on"))
+        self.assertEqual(d["link_charts"], "on")
+        self.assertNotIn("son_of_sun_full", d)
+        cfg = metro_config.validate_config({"link_charts": "off"})
+        self.assertEqual(cfg["link_charts"], "off")
         env = metro_config.build_run_env(cfg, {})
         self.assertEqual(env["EMOTIONALSENSE_METRO_LINK_CHARTS"], "0")
-        self.assertNotIn("EMOTIONALSENSE_METRO_SON_OF_SUN_FULL", env)   # on is the game's default
-        off = metro_config.build_run_env(metro_config.validate_config({"son_of_sun_full": "off"}), {})
-        self.assertEqual(off["EMOTIONALSENSE_METRO_SON_OF_SUN_FULL"], "0")
-        args = metro_launcher.build_parser().parse_args(["--link-charts", "off", "--son-of-sun-full", "on"])
+        args = metro_launcher.build_parser().parse_args(["--link-charts", "off"])
         merged = metro_launcher._apply_cli_overrides(dict(metro_config.CONFIG_DEFAULTS), args)
-        self.assertEqual((merged["link_charts"], merged["son_of_sun_full"]), ("off", "on"))
+        self.assertEqual(merged["link_charts"], "off")
 
     def test_cli_respect_flags(self):
         self.assertEqual(metro_config.validate_config({})["judgment"], "portable3")

@@ -11,7 +11,9 @@ nenhum: o medidor interno até sobe, mas `Fever+0x195` = 1 e nem o botão dispar
 - **AUTO x5:** vale o auto do próprio jogo. O gatilho não serve aqui: nesse modo o jogo não marca o nível pendente (`Fever+0x48`) e o
   Fever ficava em x1 (medido). O auto do jogo pede um medidor maior por nível (`+0x52`: 50/120/180/240/300) que o botão (`+0x50`:
   50/70/130/200/240), nas linhas de 22 bytes a partir de `Fever+0x4C`; o host copia a coluna do botão sobre a do auto.
-- **OFF** continua sem Fever e **x7** continua manual, como no CE. O botão é sempre ×.
+- **x7:** também dispara sozinho (`0x63704` desvia o x7 para o início próprio dele, `0x631C4`); medido com um save real: níveis 1 a 7.
+  No CE o x7 continua manual (o gatilho dele não tem esse desvio; não medido).
+- **OFF** continua sem Fever. O botão é sempre ×.
 
 Rota de regressão: `bs_fever`.
 

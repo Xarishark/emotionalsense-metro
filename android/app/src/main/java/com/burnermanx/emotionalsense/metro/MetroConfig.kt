@@ -35,7 +35,6 @@ object MetroConfig {
         "key_match" to "strict",
         "green_notes" to "normal",
         "link_charts" to "on",
-        "son_of_sun_full" to "on",
         "buttons" to "auto",
         "confirm" to "original",
         "high_fps" to "auto",
@@ -97,7 +96,6 @@ object MetroConfig {
         "key_match" to BS_PLAY.getValue("key_match"),
         "green_notes" to BS_PLAY.getValue("green_notes"),
         "link_charts" to UNLOCK_VALUES,
-        "son_of_sun_full" to UNLOCK_VALUES,
         "audio_buf" to AUDIO_BUF_VALUES,
         "language" to LANGUAGE_VALUES,
         "theme" to THEME_VALUES,
@@ -112,7 +110,7 @@ object MetroConfig {
         "video" to listOf("renderer", "internal_scale", "fps", "high_fps"),
         "textures" to listOf("tex_filter"),
         "controls" to listOf("buttons", "confirm", "touch_mode", "touch_layout", "touch_haptics"),
-        "rules" to listOf("speed", "fever", "score", "judgment", "unlock_all", "key_match", "green_notes", "link_charts", "son_of_sun_full"),
+        "rules" to listOf("speed", "fever", "score", "judgment", "unlock_all", "key_match", "green_notes", "link_charts"),
         "audio" to listOf("audio_buf", "audio_offset", "video_offset", "calibrate_av"),
         "general" to listOf("edition", "language", "theme", "verbose", "perf", "trace_audio", "export_logs"),
     )
@@ -205,7 +203,7 @@ object MetroConfig {
         textOf(raw.opt("judgment"))?.let { if (it in JUDGMENT_VALUES) cfg["judgment"] = it }
         textOf(raw.opt("unlock_all"))?.let { v -> onOff(v)?.let { cfg["unlock_all"] = it } }
         for ((k, vals) in BS_PLAY) textOf(raw.opt(k))?.let { if (it in vals) cfg[k] = it }
-        for (k in listOf("link_charts", "son_of_sun_full")) {
+        for (k in listOf("link_charts")) {
             textOf(raw.opt(k))?.let { v -> onOff(v)?.let { cfg[k] = it } }
         }
         textOf(raw.opt("buttons"))?.let { if (it in BUTTONS_VALUES) cfg["buttons"] = it }

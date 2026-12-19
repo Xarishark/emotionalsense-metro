@@ -115,13 +115,14 @@
       "defaults": { "link_charts": "\"on\"" }
     },
     {
-      "id": "son_of_sun_full", "label": "Black Square: full Son of Sun", "group": "Gameplay",
-      "help": "Adds the full-length Son of Sun to the Arcade and Freestyle lists.",
+      "id": "judgment", "label": "Judgment windows", "group": "Gameplay",
+      "help": "Portable 3: a wider MAX 100%. Respect: DJMAX Respect V's windows, the same milliseconds in every song. Original: the disc's own timing.",
       "choices": [
-        { "label": "Off", "set": { "son_of_sun_full": "\"off\"" } },
-        { "label": "On", "set": { "son_of_sun_full": "\"on\"" } }
+        { "label": "Original", "set": { "judgment": "\"original\"" } },
+        { "label": "Portable 3", "set": { "judgment": "\"portable3\"" } },
+        { "label": "Respect", "set": { "judgment": "\"respect\"" } }
       ],
-      "defaults": { "son_of_sun_full": "\"on\"" }
+      "defaults": { "judgment": "\"portable3\"" }
     },
     {
       "id": "confirm", "label": "Confirm button", "group": "Controls",

@@ -38,13 +38,8 @@ abaixo da original (6/11, 7/11; sem a opção, 6/10) e a partida roda com o byte
 ## Recordes e save
 As tabelas do perfil têm 51 músicas (918 entradas de 10 bytes, 18 por música): o id 48 tem as suas, sem relação com o id 22. Medido em `DEVOLUTIVA.md`.
 
-## Padrão: ligada (R71, 2026-12-19)
-Esteve desligada de 2026-12-14 a 2026-12-19: no Arcade e no Freestyle a jogada da full quebrava combo, holds, fever e pontuação
-depois do fim do vídeo. A causa (o laço principal sem a espera do vídeo, [bga-end.md](bga-end.md)) foi corrigida em `883ebf7`. Medido na
-R71: uma partida inteira até o Result (acertos gerados do chart, vida segura por `POKE`), com o vídeo acabando no vblank 7800 de ~12900:
-29..31 leituras de pad por 30 vblanks até o fim, combo sem disparar (máximo 156), pontuação sempre crescente, Result e seleção normais.
-O host também liga por padrão; `EMOTIONALSENSE_METRO_SON_OF_SUN_FULL=0` desliga, e é o que os launchers passam com `son_of_sun_full: off`. Quem já
-tem a chave salva como `off` no `launcher.json` continua desligado até mudar a opção.
+## Sempre ligada (19/12/2026)
+Não há opção: a versão completa entra nas listas do Arcade e do Freestyle sempre que o disco tem os arquivos.
 
 ## Contêiner: bloco final
 O jogo lê o corpo cifrado de um `.tpk` em blocos inteiros de 16 B e os arquivos originais terminam alinhados. O corpo montado por `lk_tpk_build` agora

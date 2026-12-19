@@ -177,8 +177,6 @@ void metro_sos_full_shutdown(void) {
 
 void metro_sos_full_init(void) {
     metro_sos_full_shutdown();   /* re-entrant: a second init starts clean */
-    const char *env = getenv("EMOTIONALSENSE_METRO_SON_OF_SUN_FULL");
-    if (env && !strcmp(env, "0")) { psp_log("son of sun full: off (EMOTIONALSENSE_METRO_SON_OF_SUN_FULL=0)\n"); return; }
     const char *why = "";
     char tpa[1100], ms[1100], csv[1100];
     ids d = { "", "", "sos", "sosfull" };

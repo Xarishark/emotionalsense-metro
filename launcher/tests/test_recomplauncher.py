@@ -40,13 +40,14 @@ class Manifest(unittest.TestCase):
         }
         for key, vals in metro_config.BS_PLAY.items():
             values[key] = vals
+        values["judgment"] = metro_config.JUDGMENT_VALUES
         for sid, s in self.by_id.items():
             self.assertIn(sid, metro_config.CONFIG_DEFAULTS, sid)
             got = [json.loads(c["set"][sid]) for c in s["choices"]]
             for v in got:
                 if sid in ("scale", "internal_scale"):
                     continue
-                if sid in ("unlock_all", "link_charts", "son_of_sun_full"):
+                if sid in ("unlock_all", "link_charts"):
                     self.assertIn(v, ("on", "off"), sid)
                 else:
                     self.assertIn(v, values[sid], sid)

@@ -104,7 +104,6 @@ CONFIG_DEFAULTS: dict = {
     "key_match": "strict",     # original (a wrong key counts the note) | strict (BREAK, as in BS-JP) (Black Square)
     "green_notes": "normal",   # original | normal (green notes are ordinary and never mute the music) (Black Square)
     "link_charts": "on",         # on | off: Link Disc charts on the Clazziquai Edition (needs the Black Square disc prepared)
-    "son_of_sun_full": "on",     # off | on: the full-length Son of Sun in the Arcade/Freestyle lists (Black Square)
     "buttons": "auto",        # auto | playstation | xbox | steamdeck | nintendo | keyboard
     "confirm": "original",    # original (Circle) | cross (Cross confirms outside song)
     "high_fps": "auto",       # auto | off | on | 75 | 90 | 120 | 144 | ...
@@ -184,7 +183,7 @@ def validate_config(raw: Mapping) -> dict:
     for bkey, bvals in BS_PLAY.items():
         if bkey in raw and str(raw[bkey]) in bvals:
             cfg[bkey] = str(raw[bkey])
-    for okey in ("link_charts", "son_of_sun_full"):
+    for okey in ("link_charts",):
         if okey in raw:
             v = str(raw[okey]).lower()
             if v in ("on", "1", "true"):
@@ -445,8 +444,6 @@ def build_run_env(cfg: Mapping, base: Optional[Mapping[str, str]] = None, calibr
             env[f"EMOTIONALSENSE_METRO_{bkey.upper()}"] = norm[bkey]
     if norm["link_charts"] == "off":
         env["EMOTIONALSENSE_METRO_LINK_CHARTS"] = "0"
-    if norm["son_of_sun_full"] == "off":
-        env["EMOTIONALSENSE_METRO_SON_OF_SUN_FULL"] = "0"
     if norm["buttons"] != "auto":
         env["EMOTIONALSENSE_METRO_BUTTONS"] = norm["buttons"]
     if norm["confirm"] != "original":
