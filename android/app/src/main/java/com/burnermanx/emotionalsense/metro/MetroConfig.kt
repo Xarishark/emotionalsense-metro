@@ -2,6 +2,8 @@ package com.burnermanx.emotionalsense.metro
 
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 
 /**
  * `launcher.json` and the option tables, a port of launcher/metro_config.py and the parts of launcher/metro_gui.py
@@ -240,11 +242,17 @@ object MetroConfig {
         for ((k, v) in cfg) raw.put(k, v)
         val norm = validate(raw)
         val haptics = touchHaptics?.let { normalizeTouchHaptics(it) } ?: loadTouchHaptics(root)
+        val file = File(root, "launcher.json")
+        // keys this version does not know are kept
+        val old = try { JSONObject(file.readText(Charsets.UTF_8)) } catch (_: Exception) { JSONObject() }
+        val all = sortedMapOf<String, Any>()
+        for (k in old.keys()) all[k] = old.get(k)
+        all.putAll(norm)
+        if (haptics != null) all["touch_haptics"] = haptics
         val out = JSONObject()
-        for ((k, v) in norm.toSortedMap()) out.put(k, v)
-        if (haptics != null) out.put("touch_haptics", haptics)
+        for ((k, v) in all) out.put(k, v)
         root.mkdirs()
-        File(root, "launcher.json").writeText(out.toString(2) + "\n", Charsets.UTF_8)
+        writeAtomic(file, (out.toString(2) + "\n").toByteArray(Charsets.UTF_8))
     }
 
     /** One step through the option's values (left/right on the PC launcher). */
@@ -270,4 +278,15 @@ object MetroConfig {
 
     fun effectiveLanguage(cfg: Map<String, Any>): String =
         Txt.resolveLanguage(cfg["language"] as? String)
+}
+
+/** A temporary file in the same folder, then a rename: a killed process leaves the old file whole. */
+internal fun writeAtomic(target: File, bytes: ByteArray) {
+    val tmp = File.createTempFile(target.name, ".tmp", target.absoluteFile.parentFile)
+    try {
+        FileOutputStream(tmp).use { it.write(bytes); it.fd.sync() }
+        if (!tmp.renameTo(target)) throw IOException("cannot replace ${target.name}")
+    } finally {
+        tmp.delete()
+    }
 }
