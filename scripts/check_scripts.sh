@@ -729,6 +729,7 @@ for r in $routes; do
                 # R71: SuperSonic played from its own chart, with the Fever effector x5 (0x1ACDF4 = 1; a new save has it OFF: no Fever at all)
                 # and the gauge target shrunk to 4 (test aids, POKE). original + CROSS presses: the Fever starts; respect, no press: it starts
                 # by itself and the lane speed stays; original, no press: it never starts.
+                # The speed check does not tell the hook apart: with this effector the game keeps NO_SPEEDUP = 1 under original Fever too.
                 export EMOTIONALSENSE_METRO_MEMDUMP="80036A8:38000:845:$tmp/bs_fv.bin"
                 run_route bs_fever_dump 850 "$sc" "" bs_supersonic_select
                 unset EMOTIONALSENSE_METRO_MEMDUMP
