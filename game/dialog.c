@@ -643,41 +643,44 @@ static void draw_title_extras(uint32_t *px, int w, int h) {
     }
 }
 
-/* "[R] Black Square" in the CE (bottom right), "[R] Clazziquai Edition" in the BS (top right), when the shell can switch; the symbol follows --buttons */
+/* a shoulder button: width, and drawing with the left edge at x, centred on cy */
+static float pill_width(const char *lab, float S) { return mfont_width(lab, 1, 5.2f * S) + 6.0f * S; }
+static void draw_pill(uint32_t *px, int w, int h, float x, float cy, const char *lab, float S) {
+    const float pw = pill_width(lab, S);
+    fill_rrect(px, w, h, x + pw * 0.5f, cy, pw * 0.5f, 4.5f * S, 4.5f * S, 0x585858, 1.0f);
+    ring_rrect(px, w, h, x + pw * 0.5f, cy, pw * 0.5f, 4.5f * S, 4.5f * S, 0.5f * S, 0xB0B0B0);
+    text_c(px, w, h, lab, 1, 5.2f, S, x + pw * 0.5f, cy, 0xFFFFFF, 1.0f);
+}
+
+/* "[R] Black Square" in the CE (bottom right), "[R] Clazziquai Edition" in the BS (top right), when the shell can switch, and under it
+ * "Hold [L] and press [R] to Link Disc"; the symbols follow --buttons */
 static void draw_switch_hint(uint32_t *px, int w, int h) {
-    const float S = scale_of(w), em = 9.0f;
+    const float S = scale_of(w), em = 9.0f, sem = 8.0f;
     const int top = METRO_TITLE_TEXT_TOPLEFT, self_ce = !strncmp(METRO_EDITION_KEY, "ce", 2), st = metro_buttons_effective_style();
     const unsigned ink = top ? 0xFFFFFF : 0x2A2A2A, halo = top ? 0x000000 : 0xFFFFFF;
     const char *name = self_ce ? "Black Square" : "Clazziquai Edition";
-    const char *lab = st == METRO_BTN_PLAYSTATION || st == METRO_BTN_STEAMDECK ? "R1" : st == METRO_BTN_XBOX ? "RB" : "R";
-    const float base = (top ? 13.0f : 243.0f) * S, gap = 2.5f * S, tw = mfont_width(name, 0, em * S);
-    const float lw = mfont_width(lab, 1, 5.2f * S), pw = lw + 6.0f * S;
-    const float x0 = (float)w - 6.0f * S - tw - gap - pw;
-    for (int pass = 0; pass < 2; pass++) {
-        const float o = pass ? 0.0f : S * 0.6f;
-        if (pass) {
-            const float cy = base - 3.2f * S;
-            fill_rrect(px, w, h, x0 + pw * 0.5f, cy, pw * 0.5f, 4.5f * S, 4.5f * S, 0x585858, 1.0f);
-            ring_rrect(px, w, h, x0 + pw * 0.5f, cy, pw * 0.5f, 4.5f * S, 4.5f * S, 0.5f * S, 0xB0B0B0);
-            text_c(px, w, h, lab, 1, 5.2f, S, x0 + pw * 0.5f, cy, 0xFFFFFF, 1.0f);
-        }
-        text_at(px, w, h, name, 0, em, S, x0 + pw + gap + o, base + o, pass ? ink : halo, pass ? 1.0f : 0.85f);
-    }
-    /* "Hold L1 and press R1 ...", with the labels of the line above; the CE's in two lines, clear of the game's copyright */
+    const char *r = st == METRO_BTN_PLAYSTATION || st == METRO_BTN_STEAMDECK ? "R1" : st == METRO_BTN_XBOX ? "RB" : "R";
     const char *l = st == METRO_BTN_PLAYSTATION || st == METRO_BTN_STEAMDECK ? "L1" : st == METRO_BTN_XBOX ? "LB" : "L";
-    char line[2][96];
-    const int n = top ? 1 : 2;
-    if (top) snprintf(line[0], sizeof line[0], "Hold %s and press %s to link disc with %s", l, lab, name);
-    else {
-        snprintf(line[0], sizeof line[0], "Hold %s and press %s to", l, lab);
-        snprintf(line[1], sizeof line[1], "link disc with %s", name);
-    }
-    for (int i = 0; i < n; i++) {
-        const float sem = 7.5f, lx = (float)w - 6.0f * S - mfont_width(line[i], 0, sem * S), ly = base + (11.0f + 10.0f * (float)i) * S;
-        for (int pass = 0; pass < 2; pass++) {
-            const float o = pass ? 0.0f : S * 0.6f;
-            text_at(px, w, h, line[i], 0, sem, S, lx + o, ly + o, pass ? ink : halo, pass ? 1.0f : 0.85f);
-        }
+    /* the CE's two lines sit higher: its copyright line runs along the bottom */
+    const float base = (top ? 13.0f : 243.0f) * S, base2 = base + 12.0f * S, gap = 2.5f * S;
+    const float x0 = (float)w - 6.0f * S - mfont_width(name, 0, em * S) - gap - pill_width(r, S);
+    const float x1 = (float)w - 6.0f * S - mfont_width("Hold", 0, sem * S) - mfont_width("and press", 0, sem * S) -
+                     mfont_width("to Link Disc", 0, sem * S) - pill_width(l, S) - pill_width(r, S) - 4.0f * gap;
+    for (int pass = 0; pass < 2; pass++) {
+        const float o = pass ? 0.0f : S * 0.6f, a = pass ? 1.0f : 0.85f;
+        const unsigned col = pass ? ink : halo;
+        if (pass) draw_pill(px, w, h, x0, base - 3.2f * S, r, S);
+        text_at(px, w, h, name, 0, em, S, x0 + pill_width(r, S) + gap + o, base + o, col, a);
+        float x = x1;
+        text_at(px, w, h, "Hold", 0, sem, S, x + o, base2 + o, col, a);
+        x += mfont_width("Hold", 0, sem * S) + gap;
+        if (pass) draw_pill(px, w, h, x, base2 - 2.9f * S, l, S);
+        x += pill_width(l, S) + gap;
+        text_at(px, w, h, "and press", 0, sem, S, x + o, base2 + o, col, a);
+        x += mfont_width("and press", 0, sem * S) + gap;
+        if (pass) draw_pill(px, w, h, x, base2 - 2.9f * S, r, S);
+        x += pill_width(r, S) + gap;
+        text_at(px, w, h, "to Link Disc", 0, sem, S, x + o, base2 + o, col, a);
     }
 }
 

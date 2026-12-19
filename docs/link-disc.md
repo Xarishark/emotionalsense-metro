@@ -16,7 +16,7 @@ Black Square title -> Link Disc (two LEFTs from Club Tour) -> START -> "insert D
   argument in `a2`, an open with CREAT and no TRUNC keeps the file, and an empty save from the utility makes the folder.
 
 ## The shortcut (Linux PC and Steam Deck: the two games under the shell)
-Both titles say "Hold L1 and press R1 to link disc with ..." (labels follow `--buttons`). The shell loads the Black Square from a fresh
+Under the `[R1]` switch hint, both titles say "Hold [L1] and press [R1] to Link Disc" (the button symbols follow `--buttons`). The shell loads the Black Square from a fresh
 boot with `link_from` set, and `metro_linkdisc_drive` presses the game's own menus under a black "Link Disc..." screen up to the Link
 Disc title: two LEFTs from Club Tour, START, the two disc prompts, the Clazziquai choice. Every step checks the scene word; a screen
 it does not expect, or a step that takes too long, ends the driving and shows what the game shows.
