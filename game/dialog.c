@@ -226,8 +226,7 @@ static float fade_alpha(void) {
 
 /* Called by psprecomp for every read of the pad; returns what the game sees. */
 static uint32_t dialog_filter(uint32_t btns) {
-    static int muted;   /* no sound while the menus are driven to the Link Disc title; the game's audio runs on, unheard */
-    if (muted != metro_linkdisc_driving()) { muted = !muted; psp_audio_host_override(muted); }
+    psp_audio_mute(metro_linkdisc_driving());   /* no sound while the menus are driven to the Link Disc title */
     if (metro_skip_opening) {   /* START, two vblanks in ten, until the opening ends (title, or save creation on an empty ms/) */
         int done = g_skip_done;
         const uint64_t vb = psp_display_vblanks();
