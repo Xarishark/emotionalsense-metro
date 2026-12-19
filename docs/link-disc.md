@@ -21,8 +21,13 @@ Picking Link Disc in either title menu fades to black, and the shell loads the B
 the carousel is on Link Disc, START, the two disc prompts, the Clazziquai choice. Every step checks the scene word; a screen it
 does not expect, or a step that takes too long, ends the driving and shows what the game shows.
 
-On the Link Disc title, Cancel goes back to the game whose menu was used. Windows and Android have no game switch, and with one
-game only there is no swap either: there the entry opens the game's own dialogs. Leaving the Link Disc that way ("Return to
+Where the swap is not possible, the entry shows a box instead of the game's dialogs, which would lock the game on "Change UMD":
+in the Clazziquai without the shell (Windows, Android) "To play Link Disc, open the Black Square and choose Link Disc in its
+menu.", and in either game without the other one prepared "Link Disc needs both games.". To be done in a later version: the
+Clazziquai entry going to the Link Disc by itself on those platforms.
+
+On the Link Disc title, Cancel goes back to the game whose menu was used. Windows and Android have no game switch: there the
+Black Square entry opens the game's own dialogs. Leaving the Link Disc that way ("Return to
 DJMAX BLACK SQUARE?"), the host gives the game its own disc back.
 
 ## Limits

@@ -16,6 +16,10 @@ uint32_t metro_linkdisc_drive_stat(uint32_t ra);
 /* 1 once disc0: is the Clazziquai disc. */
 int metro_linkdisc_swapped(void);
 
+/* For a title menu's Link Disc entry when no shell can swap games: 0 lets the game's own dialogs run; 1 the other game is not
+ * prepared; 2 this is the Clazziquai, whose dialogs cannot swap discs (the mode is reached from the Black Square). */
+int metro_linkdisc_blocked(void);
+
 /* Link Disc picked in a title menu under the shell: from a fresh boot the game's own menus are pressed up to the Link Disc title.
  * `title` is 1 when the normal title is up and steady; `confirm` is the game's OK button. While driving, the returned pad is all
  * the game sees. */

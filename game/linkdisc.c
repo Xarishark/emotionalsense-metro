@@ -44,6 +44,8 @@ uint32_t metro_linkdisc_drive_stat(uint32_t ra) {
 
 int metro_linkdisc_swapped(void) { return g_step >= 2; }
 
+int metro_linkdisc_blocked(void) { return g_ce[0] ? 0 : 1; }
+
 #define TAP 4u              /* vblanks a button is held */
 #define PERIOD 45u          /* one retry each three quarters of a second */
 static uint64_t g_since;
@@ -116,7 +118,15 @@ uint32_t metro_linkdisc_drive(uint64_t vb, uint32_t scene, int title, uint32_t c
     }
 }
 #else
-void metro_linkdisc_init(const char *data) { (void)data; }
+static int g_has_bs;
+void metro_linkdisc_init(const char *data) {
+    char probe[1100];
+    snprintf(probe, sizeof probe, "%s/editions/bs_kr/disc/PSP_GAME/PARAM.SFO", data);
+    FILE *f = fopen(probe, "rb");
+    g_has_bs = f != NULL;
+    if (f) fclose(f);
+}
+int metro_linkdisc_blocked(void) { return g_has_bs ? 2 : 1; }
 uint32_t metro_linkdisc_drive_stat(uint32_t ra) { (void)ra; return 0; }
 int metro_linkdisc_swapped(void) { return 0; }
 void metro_linkdisc_drive_start(void) {}

@@ -99,6 +99,7 @@ static atomic_int g_opt_open;       /* the options */
 static atomic_int g_opt_req;        /* external request (e.g. Android title overlay) to open options */
 static atomic_int g_on_title;
 static atomic_int g_on_link;          /* the Link Disc title reached from a menu entry */
+static atomic_int g_note;             /* the box of a Link Disc entry that cannot work here: metro_linkdisc_blocked() */
 static atomic_int g_touch_haptics = 2; /* 0=off, 1=low, 2=medium, 3=high */
 static int g_restart;               /* the yes/no box was opened from the options: 1 "Restart the game?", 2 "Restart to apply the changes?" */
 static int g_enabled = 1;
@@ -119,12 +120,12 @@ int metro_dialog_exit_code(void) {
 }
 
 int metro_dialog_on_title(void) {
-    return atomic_load(&g_on_title) && !atomic_load(&g_opt_open) && !atomic_load(&g_open) && !metro_calibrate_active();
+    return atomic_load(&g_on_title) && !atomic_load(&g_opt_open) && !atomic_load(&g_open) && !atomic_load(&g_note) && !metro_calibrate_active();
 }
 
 int metro_dialog_active(void) {
     if (atomic_load(&g_opt_open)) return 2;
-    if (atomic_load(&g_open)) return 1;
+    if (atomic_load(&g_open) || atomic_load(&g_note)) return 1;
     return 0;
 }
 
@@ -327,6 +328,15 @@ static uint32_t dialog_filter(uint32_t btns) {
         prev_dir = dir; prev_select = sel; prev_cancel = cancel != 0; prev_confirm = (btns & PAD_CONFIRM) != 0;
         return 0;
     }
+    if (atomic_load(&g_note)) {           /* the game sees nothing */
+        if (cf || (cancel && !prev_cancel) || esc) {
+            atomic_store(&g_note, 0);
+            title_reads = 0;
+            hold_mask = (int)btns;
+        }
+        prev_dir = dir; prev_select = sel; prev_cancel = cancel != 0; prev_confirm = (btns & PAD_CONFIRM) != 0;
+        return 0;
+    }
     if (!atomic_load(&g_open)) {
         if (g_fade_out_vb && g_fade_target == METRO_SWITCH_RESTART) {   /* the game sees nothing while it fades */
             if (!g_switch_req && psp_display_vblanks() + 1 - g_fade_out_vb >= FADE_FRAMES) {
@@ -345,6 +355,15 @@ static uint32_t dialog_filter(uint32_t btns) {
         atomic_store(&g_on_title, title);
         title_reads = title ? title_reads + 1 : 0;
         prev_confirm = (btns & PAD_CONFIRM) != 0;
+#ifdef METRO_TITLE_ITEM_LINK
+        if (!metro_switch_enabled && title && (btns & (PAD_START | PAD_CONFIRM)) && metro_linkdisc_blocked() &&
+            psp_read32(psp_read32(METRO_APP_PTR) + METRO_TITLE_ITEM_OFF) == METRO_TITLE_ITEM_LINK) {
+            atomic_store(&g_note, metro_linkdisc_blocked());
+            psp_log("link disc: not possible here (note %d)\n", metro_linkdisc_blocked());
+            prev_cancel = cancel != 0;
+            return 0;
+        }
+#endif
         if (metro_switch_enabled && title && title_reads >= ARM_FRAMES) {   /* R on the title: the other game, both ways (the shell loads it) */
             int pick = 0;                     /* the menu's Link Disc entry opens our Link Disc (the shell swaps the game) */
 #ifdef METRO_TITLE_ITEM_LINK
@@ -704,6 +723,19 @@ static void draw_back_hint(uint32_t *px, int w, int h) {
     }
 }
 
+static void draw_note(uint32_t *px, int w, int h) {
+    const float S = scale_of(w), cx = (float)w * 0.5f, cy = (float)h * 0.5f, top = cy - 70.5f * S;
+    const unsigned ink = DLG_INK;
+    draw_panel(px, w, h, cx, cy, 224.5f * S, 70.5f * S, S);
+    if (atomic_load(&g_note) == 2) {
+        text_c(px, w, h, "To play Link Disc, open the Black Square", METRO_DIALOG_BS, 11.0f, S, cx, top + 40.0f * S, ink, 1.0f);
+        text_c(px, w, h, "and choose Link Disc in its menu.", METRO_DIALOG_BS, 11.0f, S, cx, top + 57.0f * S, ink, 1.0f);
+    } else
+        text_c(px, w, h, "Link Disc needs both games.", METRO_DIALOG_BS, 12.0f, S, cx, top + 48.0f * S, ink, 1.0f);
+    draw_bar(px, w, h, cx, top + 111.5f * S, 97.0f * S, 25.0f * S, S, 23.0f);
+    text_c(px, w, h, "OK", 1, 18.0f, S, cx, top + 111.5f * S, DLG_ON, 1.0f);
+}
+
 static int dialog_draw(uint32_t *px, int w, int h) {
     if (metro_calibrate_active()) return 0;
     if (metro_skip_active() || metro_linkdisc_driving()) {   /* the opening, and the menus on the way to the Link Disc, are never seen */
@@ -716,6 +748,7 @@ static int dialog_draw(uint32_t *px, int w, int h) {
     }
     if (atomic_load(&g_opt_open)) { draw_options(px, w, h); return 1; }
     if (atomic_load(&g_open)) { draw_yesno(px, w, h); return 1; }
+    if (atomic_load(&g_note)) { draw_note(px, w, h); return 1; }
     if (atomic_load(&g_on_title)) { draw_title_extras(px, w, h); if (metro_switch_enabled) draw_switch_hint(px, w, h); return 1; }
     if (atomic_load(&g_on_link)) { draw_back_hint(px, w, h); return 1; }
     return 0;
@@ -747,6 +780,7 @@ static uint64_t dialog_gen_base(void) {
     if (metro_calibrate_active()) return 0;
     if (metro_skip_active()) return 0x5C1F5C1Full;
     if (metro_linkdisc_driving()) return 0x11FC11FCull;
+    if (atomic_load(&g_note)) return 0x107E0000ull | (uint64_t)atomic_load(&g_note);
     if (atomic_load(&g_on_link)) return mix(0x11FCull, (uint64_t)(unsigned)metro_buttons_effective_style() << 1 | (uint64_t)metro_buttons_swap_now()) | 1u;
     const int opt = atomic_load(&g_opt_open), open = atomic_load(&g_open), title = atomic_load(&g_on_title);
     if (!opt && !open && !title) return 0;
@@ -763,7 +797,7 @@ void metro_dialog_init(const char *root) {
     /* A second run in the same library (SHELL_NO_DLCLOSE, Android reuse) must start with a clean dialog. */
     g_skip_done = 0; g_switch_req = 0;
     g_fade_out_vb = g_fade_in_vb = 0; g_fade_target = 0;
-    atomic_store(&g_open, 0); atomic_store(&g_sel, 1); atomic_store(&g_opt_open, 0); atomic_store(&g_opt_req, 0); atomic_store(&g_on_title, 0); atomic_store(&g_on_link, 0);
+    atomic_store(&g_open, 0); atomic_store(&g_sel, 1); atomic_store(&g_opt_open, 0); atomic_store(&g_opt_req, 0); atomic_store(&g_on_title, 0); atomic_store(&g_on_link, 0); atomic_store(&g_note, 0);
     g_restart = 0; g_enabled = 1; g_tab = g_row = g_top = 0; g_nvis = 0; memset(g_vis, 0, sizeof g_vis);
     g_launcher_row = 0;
     memset(g_val, 0, sizeof g_val); memset(g_run, 0, sizeof g_run); memset(g_seed, 0, sizeof g_seed);
