@@ -178,8 +178,7 @@ void metro_sos_full_shutdown(void) {
 void metro_sos_full_init(void) {
     metro_sos_full_shutdown();   /* re-entrant: a second init starts clean */
     const char *env = getenv("EMOTIONALSENSE_METRO_SON_OF_SUN_FULL");
-    /* shortcut: off by default until the broken combo/score in its play is fixed (2026-12-14); =1 turns it on. */
-    if (!env || strcmp(env, "1")) { psp_log("son of sun full: off (EMOTIONALSENSE_METRO_SON_OF_SUN_FULL is not 1)\n"); return; }
+    if (env && !strcmp(env, "0")) { psp_log("son of sun full: off (EMOTIONALSENSE_METRO_SON_OF_SUN_FULL=0)\n"); return; }
     const char *why = "";
     char tpa[1100], ms[1100], csv[1100];
     ids d = { "", "", "sos", "sosfull" };

@@ -50,7 +50,10 @@ Apenas opções já suportadas pelo host atual são expostas na CLI e na janela 
 - `perf`: `EMOTIONALSENSE_METRO_PERF=1`
 - `trace_audio`: `EMOTIONALSENSE_METRO_TRACE_AUDIO=1`
 - `speed`: `original` (padrão) ou `respect`; `fever`: `respect` (padrão desde a Rodada 66; só Clazziquai — no Black Square fica sempre `original` e a opção não aparece) ou `original`; `score`: `respect` (padrão desde a Rodada 66) ou `original`; ver [respect-options.md](respect-options.md)
-- `judgment`: `respect` (padrão: o MAX 100% passa a ter 90% da janela do MAX 90% do próprio jogo; inspirado no DJMAX Portable 3) ou `original` (tempo do disco). As outras janelas não mudam. O Club Tour fica original, e os recordes vão para o mesmo save.
+- `judgment` (o Club Tour fica sempre original, e os recordes vão para o mesmo save):
+  - `portable3` (padrão): o MAX 100% passa a ter 90% da janela do MAX 90% do próprio jogo; inspirado no DJMAX Portable 3.
+  - `respect`: as 11 janelas Normal do DJMAX Respect V, em ms (MAX 100% ±42, 90% ±59, 80% ±76, 70% ±93, 60% ±110, 50% ±120, 40% ±130, 30% ±140, 20% ±150, 10% ±160, 1% ±170), iguais em qualquer música, modo e dificuldade. Valores de engenharia reversa feita por fãs (<https://ccccclovemiku.xyz/zh/note-4>), não oficiais. Notas analógicas mantêm a tabela do disco.
+  - `original`: o tempo do disco.
 - `unlock_all`: `on` (padrão, desbloqueia músicas/modos/itens sem sobrescrever recordes) ou `off` (progressão original); ver [respect-options.md](respect-options.md)
 - `key_match`, `green_notes` (só Black Square): `strict` / `normal` (padrões desde a Rodada 66: autocorrect e notas verdes desligados) ou `original` (comportamento do disco; a abertura analógica `analog_intro` está oculta desde a Rodada 44); ver [bs-play-options.md](bs-play-options.md)
 - `link_charts` (Clazziquai Edition): `on` (padrão) ou `off`; `--link-charts` / `EMOTIONALSENSE_METRO_LINK_CHARTS`; ver [link-charts.md](link-charts.md)

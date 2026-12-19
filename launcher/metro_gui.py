@@ -58,7 +58,7 @@ CHOICES = {   # launcher.json key -> the values the left/right keys go through
     "tex_pack": metro_config.TEX_PACK_VALUES, "tex_filter": metro_config.TEX_FILTER_VALUES,
     "tex_model": metro_config.TEX_MODEL_VALUES, "texpack_auto": metro_config.UNLOCK_VALUES, "buttons": metro_config.BUTTONS_VALUES,
     "confirm": metro_config.CONFIRM_VALUES, "speed": metro_config.RESPECT_VALUES, "fever": metro_config.RESPECT_VALUES,
-    "score": metro_config.RESPECT_VALUES, "judgment": metro_config.RESPECT_VALUES, "unlock_all": metro_config.UNLOCK_VALUES, **metro_config.BS_PLAY,
+    "score": metro_config.RESPECT_VALUES, "judgment": metro_config.JUDGMENT_VALUES, "unlock_all": metro_config.UNLOCK_VALUES, **metro_config.BS_PLAY,
     "link_charts": metro_config.UNLOCK_VALUES, "son_of_sun_full": metro_config.UNLOCK_VALUES,
     "audio_buf": metro_config.AUDIO_BUF_VALUES, "language": metro_config.LANGUAGE_VALUES,
     "theme": metro_config.THEME_VALUES, "verbose": (False, True), "perf": (False, True), "trace_audio": (False, True),

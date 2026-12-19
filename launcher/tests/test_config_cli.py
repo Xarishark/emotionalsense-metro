@@ -105,14 +105,17 @@ class TestConfigAndCli(unittest.TestCase):
         self.assertEqual((cfg["link_charts"], cfg["son_of_sun_full"]), ("off", "on"))
         env = metro_config.build_run_env(cfg, {})
         self.assertEqual(env["EMOTIONALSENSE_METRO_LINK_CHARTS"], "0")
-        self.assertEqual(env["EMOTIONALSENSE_METRO_SON_OF_SUN_FULL"], "1")
+        self.assertNotIn("EMOTIONALSENSE_METRO_SON_OF_SUN_FULL", env)   # on is the game's default
+        off = metro_config.build_run_env(metro_config.validate_config({"son_of_sun_full": "off"}), {})
+        self.assertEqual(off["EMOTIONALSENSE_METRO_SON_OF_SUN_FULL"], "0")
         args = metro_launcher.build_parser().parse_args(["--link-charts", "off", "--son-of-sun-full", "on"])
         merged = metro_launcher._apply_cli_overrides(dict(metro_config.CONFIG_DEFAULTS), args)
         self.assertEqual((merged["link_charts"], merged["son_of_sun_full"]), ("off", "on"))
 
     def test_cli_respect_flags(self):
-        self.assertEqual(metro_config.validate_config({})["judgment"], "respect")
+        self.assertEqual(metro_config.validate_config({})["judgment"], "portable3")
         cmd = metro_config.build_run_cmd(Path("/tmp/metro-data"), metro_config.validate_config({"judgment": "respect"}))
+        self.assertEqual(metro_config.validate_config({"judgment": "nope"})["judgment"], "portable3")
         self.assertEqual(cmd[cmd.index("--judgment") + 1], "respect")
         args = metro_launcher.build_parser().parse_args(["--speed", "respect", "--fever", "original"])
         merged = metro_launcher._apply_cli_overrides(dict(metro_config.CONFIG_DEFAULTS), args)

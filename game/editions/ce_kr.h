@@ -109,6 +109,7 @@
 
 /* Judge sub-object (*METRO_APP_PTR + METRO_MG_OFF_JUDGE) */
 #define METRO_MG_OFF_JUDGE             0x000343ACu
+#define METRO_JUDGE_OFF_WINDOW_MULT    0x000001B8u  /* f32 difficulty factor the windows are multiplied by */
 #define METRO_JUDGE_OFF_MAX_COMBO      0x0000010Cu  /* u32 max combo (268 -> MG+0x344B8) */
 #define METRO_JUDGE_OFF_COMBO          0x00000110u  /* u32 current combo (272 -> MG+0x344BC) */
 #define METRO_JUDGE_OFF_SCORE          0x0000011Cu  /* u32 current score (284 -> MG+0x344C8) */

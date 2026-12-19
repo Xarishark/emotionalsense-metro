@@ -59,10 +59,27 @@ uint32_t metro_newrecord_hud_record(int respect_active, uint32_t record) {
     return (respect_active || record == 0u) ? 0x7FFFFFFFu : record;
 }
 
-/* ---- Judgment windows: our "respect" rule ---- */
+/* ---- Judgment windows ---- */
 
-int32_t metro_judge_respect_max100(int32_t max100, int32_t max90) {
+/* portable3: our own rule, inspired by DJMAX Portable 3 */
+int32_t metro_judge_p3_max100(int32_t max100, int32_t max90) {
     if (max100 <= 0 || max90 <= max100 || max90 > 1000) return max100;   /* not a loaded Judge */
     const int32_t wide = max90 * 9 / 10;    /* MAX 100% gets 90% of the game's own MAX 90% window */
     return wide > max100 ? wide : max100;
+}
+
+/* respect: DJMAX Respect V's Normal windows in ms, 1% first, MAX 100% last (fan reverse engineering, ccccclovemiku.xyz/zh/note-4).
+ * The game multiplies its table by the difficulty factor and truncates: each entry is the smallest value that comes out as the wanted
+ * ticks (192 a beat). The game also asks this table about 12 unfactored ticks and expects MAX 100%. */
+int metro_judge_respect_windows(float bpm, float factor, int32_t out[METRO_JUDGE_WINDOWS]) {
+    static const int ms[METRO_JUDGE_WINDOWS] = { 170, 160, 150, 140, 130, 120, 110, 93, 76, 59, 42 };
+    if (!(bpm >= 20.0f && bpm <= 1000.0f) || !(factor > 0.2f && factor < 3.0f)) return 0;
+    for (int i = METRO_JUDGE_WINDOWS - 1; i >= 0; i--) {
+        const int32_t ticks = (int32_t)((float)ms[i] * bpm * 0.0032f + 0.001f);
+        int32_t v = (int32_t)((float)ticks / factor);
+        while ((int32_t)((float)v * factor) < ticks) v++;
+        const int32_t least = i == METRO_JUDGE_WINDOWS - 1 ? 12 : out[i + 1];
+        out[i] = v > least ? v : least;
+    }
+    return 1;
 }

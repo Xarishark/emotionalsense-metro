@@ -43,7 +43,7 @@ Esteve desligada de 2026-12-14 a 2026-12-19: no Arcade e no Freestyle a jogada d
 depois do fim do vídeo. A causa (o laço principal sem a espera do vídeo, [bga-end.md](bga-end.md)) foi corrigida em `883ebf7`. Medido na
 R71: uma partida inteira até o Result (acertos gerados do chart, vida segura por `POKE`), com o vídeo acabando no vblank 7800 de ~12900:
 29..31 leituras de pad por 30 vblanks até o fim, combo sem disparar (máximo 156), pontuação sempre crescente, Result e seleção normais.
-No host ela só liga com `EMOTIONALSENSE_METRO_SON_OF_SUN_FULL=1`; os launchers passam isso com `son_of_sun_full: on` (padrão). Quem já
+O host também liga por padrão; `EMOTIONALSENSE_METRO_SON_OF_SUN_FULL=0` desliga, e é o que os launchers passam com `son_of_sun_full: off`. Quem já
 tem a chave salva como `off` no `launcher.json` continua desligado até mudar a opção.
 
 ## Contêiner: bloco final

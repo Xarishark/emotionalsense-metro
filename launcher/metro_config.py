@@ -26,7 +26,8 @@ GAME_BIN = "EmotionalSense-Metro-game.exe" if sys.platform.startswith("win") els
 RENDERER_VALUES = ("auto", "vulkan", "software", "null")
 FULLSCREEN_VALUES = ("auto", "1", "0")
 RESPECT_VALUES = ("original", "respect")
-RESPECT_KEYS = ("speed", "fever", "score", "judgment")
+RESPECT_KEYS = ("speed", "fever", "score")
+JUDGMENT_VALUES = ("original", "portable3", "respect")
 UNLOCK_VALUES = ("on", "off")
 # Black Square play options: key -> (CLI/env/launcher.json name suffix is the key; values: original first, then the alternative)
 BS_PLAY = {"key_match": ("original", "strict"), "green_notes": ("original", "normal")}
@@ -98,7 +99,7 @@ CONFIG_DEFAULTS: dict = {
     "speed": "original",      # original | respect (Auto Velocity; Club Tour always original)
     "fever": "respect",      # original | respect (Auto Fever, no lane speed-up)
     "score": "respect",      # original | respect (1,000,000-point score)
-    "judgment": "respect",    # original | respect (wider MAX 100%, inspired by DJMAX Portable 3; Club Tour always original)
+    "judgment": "portable3",  # original | portable3 (wider MAX 100%) | respect (DJMAX Respect V windows); Club Tour always original
     "unlock_all": "on",       # on | off (unlock all songs/modes/items; preserves SD.BIN records)
     "key_match": "strict",     # original (a wrong key counts the note) | strict (BREAK, as in BS-JP) (Black Square)
     "green_notes": "normal",   # original | normal (green notes are ordinary and never mute the music) (Black Square)
@@ -172,6 +173,8 @@ def validate_config(raw: Mapping) -> dict:
     for rkey in RESPECT_KEYS:
         if rkey in raw and str(raw[rkey]) in RESPECT_VALUES:
             cfg[rkey] = str(raw[rkey])
+    if str(raw.get("judgment")) in JUDGMENT_VALUES:
+        cfg["judgment"] = str(raw["judgment"])
     if "unlock_all" in raw:
         v = str(raw["unlock_all"]).lower()
         if v in ("on", "1", "true"):
@@ -399,7 +402,7 @@ def _game_options(norm: Mapping, edata: Optional[Path], all_editions: bool = Fal
         cmd += ["--fullscreen", norm["fullscreen"]]
     if norm["fps"] > 0:
         cmd += ["--fps", str(norm["fps"])]
-    for rkey in RESPECT_KEYS:
+    for rkey in RESPECT_KEYS + ("judgment",):
         if norm[rkey] != "original" and (all_editions or norm["edition"] == metro_edition.EDITION_ONLY.get(rkey, norm["edition"])):
             cmd += [f"--{rkey}", norm[rkey]]
     if norm["unlock_all"] != "on":
@@ -432,7 +435,7 @@ def build_run_env(cfg: Mapping, base: Optional[Mapping[str, str]] = None, calibr
     norm = validate_config(cfg)
     env = metro_env.game_env(base)
     env["EMOTIONALSENSE_LAUNCHER_BACK"] = "1"      # the in-game options then offer "Restart the game" and "Open the launcher"
-    for rkey in RESPECT_KEYS:
+    for rkey in RESPECT_KEYS + ("judgment",):
         if norm[rkey] != "original" and norm["edition"] == metro_edition.EDITION_ONLY.get(rkey, norm["edition"]):
             env[f"EMOTIONALSENSE_METRO_{rkey.upper()}"] = norm[rkey]
     if norm["unlock_all"] != "on":
@@ -442,8 +445,8 @@ def build_run_env(cfg: Mapping, base: Optional[Mapping[str, str]] = None, calibr
             env[f"EMOTIONALSENSE_METRO_{bkey.upper()}"] = norm[bkey]
     if norm["link_charts"] == "off":
         env["EMOTIONALSENSE_METRO_LINK_CHARTS"] = "0"
-    if norm["son_of_sun_full"] == "on":
-        env["EMOTIONALSENSE_METRO_SON_OF_SUN_FULL"] = "1"
+    if norm["son_of_sun_full"] == "off":
+        env["EMOTIONALSENSE_METRO_SON_OF_SUN_FULL"] = "0"
     if norm["buttons"] != "auto":
         env["EMOTIONALSENSE_METRO_BUTTONS"] = norm["buttons"]
     if norm["confirm"] != "original":

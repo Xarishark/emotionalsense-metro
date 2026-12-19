@@ -30,7 +30,7 @@ object MetroConfig {
         "speed" to "original",
         "fever" to "respect",
         "score" to "respect",
-        "judgment" to "respect",
+        "judgment" to "portable3",
         "unlock_all" to "on",
         "key_match" to "strict",
         "green_notes" to "normal",
@@ -54,7 +54,8 @@ object MetroConfig {
     val RENDERER_VALUES = listOf("auto", "vulkan", "software", "null")
     val FULLSCREEN_VALUES = listOf("auto", "1", "0")
     val RESPECT_VALUES = listOf("original", "respect")
-    val RESPECT_KEYS = listOf("speed", "fever", "score", "judgment")
+    val RESPECT_KEYS = listOf("speed", "fever", "score")
+    val JUDGMENT_VALUES = listOf("original", "portable3", "respect")
     val UNLOCK_VALUES = listOf("on", "off")
     val BS_PLAY: Map<String, List<String>> = linkedMapOf(
         "key_match" to listOf("original", "strict"),
@@ -91,7 +92,7 @@ object MetroConfig {
         "speed" to RESPECT_VALUES,
         "fever" to RESPECT_VALUES,
         "score" to RESPECT_VALUES,
-        "judgment" to RESPECT_VALUES,
+        "judgment" to JUDGMENT_VALUES,
         "unlock_all" to UNLOCK_VALUES,
         "key_match" to BS_PLAY.getValue("key_match"),
         "green_notes" to BS_PLAY.getValue("green_notes"),
@@ -201,6 +202,7 @@ object MetroConfig {
         }
         intOf(raw.opt("fps"))?.let { if (it >= 0) cfg["fps"] = it }
         for (k in RESPECT_KEYS) textOf(raw.opt(k))?.let { if (it in RESPECT_VALUES) cfg[k] = it }
+        textOf(raw.opt("judgment"))?.let { if (it in JUDGMENT_VALUES) cfg["judgment"] = it }
         textOf(raw.opt("unlock_all"))?.let { v -> onOff(v)?.let { cfg["unlock_all"] = it } }
         for ((k, vals) in BS_PLAY) textOf(raw.opt(k))?.let { if (it in vals) cfg[k] = it }
         for (k in listOf("link_charts", "son_of_sun_full")) {

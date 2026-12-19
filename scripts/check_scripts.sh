@@ -788,7 +788,7 @@ for r in $routes; do
                 # level 13, the original's disc art), CIRCLE plays it. The song byte (0x1A9B89) must read 48 while scene 25 runs. With METRO_SHOT_DIR
                 # set (and METRO_RENDERER=software) the two select screens are captured. _off: the same keys with the default (off)
                 # land on the next song, not on the full version.
-                if [ "$r" = bs_sos_full_off ]; then unset EMOTIONALSENSE_METRO_SON_OF_SUN_FULL; else export EMOTIONALSENSE_METRO_SON_OF_SUN_FULL=1; fi   # off by default
+                if [ "$r" = bs_sos_full_off ]; then export EMOTIONALSENSE_METRO_SON_OF_SUN_FULL=0; else export EMOTIONALSENSE_METRO_SON_OF_SUN_FULL=1; fi   # on by default
                 # bs_sos_full_free: the same in FREESTYLE 4B (R43 fix; the game leaves the full out of that list): 23 DOWNs, CIRCLE
                 scr=bs_sos_full; [ "$r" = bs_sos_full_free ] && scr=bs_sos_full_free
                 export EMOTIONALSENSE_METRO_PEEK="1a9b89"
