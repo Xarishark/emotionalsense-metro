@@ -90,6 +90,9 @@
  * title proper, 0 in the mode list. */
 #define METRO_TITLE_CLASS              0x00137124u
 #define METRO_TITLE_FLAG_OFF           0x000000B7u
+/* the title carousel's selected entry (3 CLUB TOUR ... 21 in steps of 3): Link Disc opens the Black Square's Link Disc */
+#define METRO_TITLE_ITEM_OFF           0x000000B0u
+#define METRO_TITLE_ITEM_LINK          18u
 
 /* MainGame sub-object offsets from *METRO_APP_PTR (valid only when METRO_SCENE_WORD == METRO_SCENE_MAINGAME) */
 #define METRO_MG_OFF_BPM_BASE          0x0000009Cu  /* f32 song base BPM */
