@@ -159,7 +159,7 @@ run_route() {
 if [ "$#" -gt 0 ]; then
     routes="$*"
 else
-    routes="boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart"
+    routes="boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 ce_gameover_pace ce_pause_eq_pace tex_upscale exit_dialog options_dialog options_restart"
     [ -n "$bs_data" ] && routes="$routes link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_sos_full_off bs_bga_end"
 fi
 
@@ -407,6 +407,29 @@ for r in $routes; do
             else
                 echo "PASS [$r]: hook ok (glyph repaint is checked only with METRO_RENDERER=vulkan)"
             fi
+            ;;
+        ce_gameover_pace|ce_pause_eq_pace)
+            # R71: GAME OVER and the pause menu have no movie event flag and no vblank wait of their own: the main loop is paced by the pad read
+            # (METRO_CTRL_READ_BLOCKS), 15..60 reads of the main guest thread per 30 vblanks from 90 vblanks into the song on
+            sc="$tmp/sc_$r"
+            mk_scratch "$sc"
+            if [ -d "$saved_ms/PSP/SAVEDATA" ]; then
+                cp -a "$saved_ms/." "$sc/ms/"
+            elif [ -d "$abs_data/ms/PSP/SAVEDATA" ]; then
+                cp -a "$abs_data/ms/." "$sc/ms/"
+            fi
+            export EMOTIONALSENSE_METRO_HLE_THREAD=262144
+            run_route "$r" 2300 "$sc" ""
+            unset EMOTIONALSENSE_METRO_HLE_THREAD
+            log="$tmp/$r.log"
+            svb=$(sed -n 's/^scene: vb=\([0-9]*\) [0-9]* -> 25 .*/\1/p' "$log" | head -n 1)
+            [ -n "$svb" ] || { echo "FAIL [$r]: the song did not start" >&2; exit 1; }
+            if [ "$r" = ce_gameover_pace ]; then
+                grep -q '^scene: vb=[0-9]* 25 -> 12 ' "$log" || { echo "FAIL [$r]: GAME OVER -> MUSIC SELECT did not happen" >&2; grep '^scene:' "$log" >&2; exit 1; }
+            fi
+            bad=$(grep '^hlethread: vb=' "$log" | awk -v v="$svb" '{split($2,a,"="); if (a[2] >= v + 90) { n = 0; for (i = 3; i <= NF; i++) if ($i ~ /^sceCtrlReadBufferPositive@40000=/) { split($i,b,"="); n = b[2] } if (n < 15 || n > 60) print a[2] ":" n } }' | head -n 3)
+            [ -z "$bad" ] || { echo "FAIL [$r]: the main thread is not paced (vblank:reads per 30) $bad" >&2; exit 1; }
+            echo "PASS [$r]: 15..60 pad reads per 30 vblanks"
             ;;
         hfps_120)
             sc="$tmp/sc_hfps_120"
@@ -920,7 +943,7 @@ PY
             esac
             ;;
         *)
-            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_sos_full_off bs_bga_end)" >&2
+            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 ce_gameover_pace ce_pause_eq_pace tex_upscale exit_dialog options_dialog options_restart bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_sos_full_off bs_bga_end)" >&2
             exit 2
             ;;
     esac

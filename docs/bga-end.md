@@ -15,7 +15,15 @@ next vblank sample (the sampling cycle), which is the pace the game relies on.
 previous read already took the current one. It waits on the real vblank timeline (`psp_vblank_index`), not with
 `psp_threadman_frame_wait`, which advances the shared frame index (a second caller per frame halved the display rate to 30/s). The host
 turns it on for the BS only (`METRO_CTRL_READ_BLOCKS` in `editions/bs_kr.h`; `EMOTIONALSENSE_METRO_CTRL_BLOCK=0` turns it off for a
-comparison). The CE is unchanged.
+comparison).
+
+**CE (R71): same cause, other screens.** The CE main loop in `MainGame` has no vblank wait either; only the movie's event flag paces it.
+GAME OVER (~vblank 1350 of the first 2B song without hits), the pause menu and its SOUND EQUALIZER row ran at 8,000..27,000 pad reads per
+30 vblanks (one RIGHT press on the equalizer cycled through several settings). With `METRO_CTRL_READ_BLOCKS` in `editions/ce_kr.h`:
+30 per 30 vblanks on those screens. In gameplay and in the calibration audio stage no read ever waits (measured with a temporary counter:
+the sample is already new), so Judge and tap timing are unchanged by construction; on song select every read waits and it stays at 30 fps
+of game frames. With `--renderer software` the figure reads ~47 per 30 *frames* (slow frames span more real vblanks); measure with `null`.
+Routes `ce_gameover_pace` and `ce_pause_eq_pace`.
 
 **Study aids:** `EMOTIONALSENSE_METRO_HLE_THREAD=<uid|1>` (firmware calls of a guest thread, per 30 vblanks, `hlethread:` lines; 262144 =
 the main thread, 1 = every thread), `EMOTIONALSENSE_METRO_TRACE_MPEG=1` (`mpeg[...]` edges and `mpegrate[...]` per 60 vblanks),

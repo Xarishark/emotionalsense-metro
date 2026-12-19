@@ -1,0 +1,24 @@
+# Route: ce_pause_eq_pace (CE-KR). Arcade 2B, first song, START -> 4x DOWN (SOUND EQUALIZER) -> RIGHT twice, stay there.
+120:0008:6
+160:2000:6
+
+# Title carousel (starts on CLUB TOUR) -> RIGHT to ARCADE, confirm with START/CIRCLE
+360:0020:6
+440:0008:6
+480:2000:6
+
+# Arcade mode select (default 2B INTRO MODE) -> confirm with CIRCLE
+580:2000:6
+630:2000:6
+
+# FreeSelectMusic -> start first song
+760:2000:6
+810:2000:6
+
+@25+300:0008:6
+@25+400:0040:6
+@25+450:0040:6
+@25+500:0040:6
+@25+550:0040:6
+@25+700:0020:4
+@25+800:0020:4

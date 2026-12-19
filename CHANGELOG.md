@@ -14,6 +14,13 @@ numbers): they become the release notes on GitHub. The technical list under
 
 ## [Unreleased]
 
+- **Clazziquai Edition: menus no longer race after a failed song or on the pause screen.**
+
+### Fixed
+
+- CE: GAME OVER and the pause menu (where the SOUND EQUALIZER setting jumped by several values per press) are paced again: the pad read
+  waits for the vblank sample, as on the PSP (`METRO_CTRL_READ_BLOCKS`, as the Black Square since R50).
+
 ## [0.1.0] - 2026-12-18
 
 - **A new way to play two DJMAX Portable classics on PC and Android.** Clazziquai Edition and Black Square

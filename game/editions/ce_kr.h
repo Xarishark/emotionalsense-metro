@@ -20,6 +20,7 @@
 #define METRO_HAS_HFPS_MOTION      1
 #define METRO_HAS_AUDIO_OFFSET     1
 #define METRO_HAS_DIALOG           1
+#define METRO_CTRL_READ_BLOCKS     1   /* R71: without the movie's event flag (game over, pause, BGA over) the main loop is paced by the pad read, as on the BS (R50) */
 
 /* Where the EBOOT keeps the 16-byte container key (.rodata, read by the container reader at 0x000E0804): read from the
  * player's own module at run time to open the Black Square's linkdata (game/linkcharts.c). */
