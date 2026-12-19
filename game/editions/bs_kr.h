@@ -22,6 +22,7 @@
 #define METRO_LINK_SCENE_CHOOSE 7u            /* Link Disc menus: "Choose Link UMD" */
 #define METRO_LINK_SCENE_INSERT 5u            /* "insert the disc", install, "disc verified" */
 #define METRO_LINK_SCENE_TITLE  6u            /* the Link Disc title */
+#define METRO_LINK_WAIT_BS_RA 0x000C89E8u   /* "Change UMD to BLACK SQUARE", leaving the Link Disc by the game's own exit */
 #define METRO_LINK_WAIT_CE_RA 0x000CBC74u   /* the Link Disc screen that waits for the Clazziquai UMD (sceUmdGetDriveStat) */
 #define METRO_HAS_FEVER            1   /* auto-fever by trigger (fever.c, R71). Fever needs a select-screen EFFECTOR (0x1ACDF4): 0 off, 1 x5, 2 auto x5, 3 x7 hold */
 #define METRO_HAS_TRIBUTE          1

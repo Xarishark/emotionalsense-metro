@@ -9,6 +9,7 @@
 
 #ifdef METRO_LINK_WAIT_CE_RA
 static char g_ce[1024];
+static char g_bs[1024];      /* this data folder: the Black Square's own disc */
 static int g_step;
 static int g_drive = -1;    /* -1: not driving; else the step */
 
@@ -16,6 +17,7 @@ void metro_linkdisc_init(const char *data) {
     char probe[1100];
     g_step = 0;
     g_drive = -1;
+    snprintf(g_bs, sizeof g_bs, "%s", data);
     if (metro_linkdisc_ce_dir(data, g_ce, sizeof g_ce)) { g_ce[0] = '\0'; return; }
     snprintf(probe, sizeof probe, "%s/disc/PSP_GAME/PARAM.SFO", g_ce);
     FILE *f = fopen(probe, "rb");
@@ -24,6 +26,14 @@ void metro_linkdisc_init(const char *data) {
 }
 
 uint32_t metro_linkdisc_drive_stat(uint32_t ra) {
+    if (ra == METRO_LINK_WAIT_BS_RA && g_step >= 2) {   /* the way back (no shell): the game waits for its own disc */
+        if (g_step++ == 2) return 0x01u;   /* not present */
+        psp_io_set_disc_root(g_bs);
+        metro_sos_full_init();             /* the Black Square's data.tpa edits come back with its disc */
+        g_step = 0;
+        psp_log("link disc: disc0: is the Black Square disc again\n");
+        return 0;
+    }
     if (ra != METRO_LINK_WAIT_CE_RA || !g_ce[0] || g_step >= 2) return 0;
     if (g_step++ == 0) return 0x01u;   /* not present */
     metro_sos_full_suspend();

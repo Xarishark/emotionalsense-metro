@@ -22,7 +22,8 @@ the carousel is on Link Disc, START, the two disc prompts, the Clazziquai choice
 does not expect, or a step that takes too long, ends the driving and shows what the game shows.
 
 On the Link Disc title, Cancel goes back to the game whose menu was used. Windows and Android have no game switch, and with one
-game only there is no swap either: there the entry opens the game's own dialogs.
+game only there is no swap either: there the entry opens the game's own dialogs. Leaving the Link Disc that way ("Return to
+DJMAX BLACK SQUARE?"), the host gives the game its own disc back.
 
 ## Limits
 - Choosing "DJMAX PORTABLE 1 or 2" leaves the game waiting for a disc the recomp does not have.
