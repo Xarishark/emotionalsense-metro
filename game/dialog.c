@@ -97,7 +97,7 @@ static atomic_int g_sel;            /* 0 yes, 1 no */
 static atomic_int g_opt_open;       /* the options */
 static atomic_int g_opt_req;        /* external request (e.g. Android title overlay) to open options */
 static atomic_int g_on_title;
-static atomic_int g_on_link;          /* the Link Disc title reached by the shortcut */
+static atomic_int g_on_link;          /* the Link Disc title reached from a menu entry */
 static atomic_int g_touch_haptics = 2; /* 0=off, 1=low, 2=medium, 3=high */
 static int g_restart;               /* the yes/no box was opened from the options: 1 "Restart the game?", 2 "Restart to apply the changes?" */
 static int g_enabled = 1;
@@ -344,7 +344,7 @@ static uint32_t dialog_filter(uint32_t btns) {
         title_reads = title ? title_reads + 1 : 0;
         prev_confirm = (btns & PAD_CONFIRM) != 0;
         if (metro_switch_enabled && title && title_reads >= ARM_FRAMES) {   /* R on the title: the other game, both ways (the shell loads it) */
-            int pick = 0;                     /* the menu's own Link Disc entry does what L+R does */
+            int pick = 0;                     /* the menu's Link Disc entry opens our Link Disc (the shell swaps the game) */
 #ifdef METRO_TITLE_ITEM_LINK
             if (psp_read32(psp_read32(METRO_APP_PTR) + METRO_TITLE_ITEM_OFF) == METRO_TITLE_ITEM_LINK) {
                 pick = (btns & (PAD_START | PAD_CONFIRM)) != 0;
@@ -353,14 +353,14 @@ static uint32_t dialog_filter(uint32_t btns) {
 #endif
             const int r = (btns & PAD_RT) != 0;
             if (((r && !prev_sw) || pick) && !g_fade_out_vb) {
-                g_fade_target = pick || (btns & PAD_LT) ? METRO_SWITCH_LINK : !strncmp(METRO_EDITION_KEY, "ce", 2) ? METRO_SWITCH_BS : METRO_SWITCH_CE;
+                g_fade_target = pick ? METRO_SWITCH_LINK : !strncmp(METRO_EDITION_KEY, "ce", 2) ? METRO_SWITCH_BS : METRO_SWITCH_CE;
                 g_fade_out_vb = psp_display_vblanks() + 1;
             }
             prev_sw = r;
             if (g_fade_out_vb && !g_switch_req && psp_display_vblanks() + 1 - g_fade_out_vb >= FADE_FRAMES) g_switch_req = g_fade_target;
             if (g_fade_out_vb) btns = 0;   /* fading to the other game: this one sees no buttons */
             if (g_switch_req) psp_log("switch: %s asked at vblank %llu\n", g_switch_req == METRO_SWITCH_CE ? "ce" : g_switch_req == METRO_SWITCH_LINK ? "link disc" : "bs", (unsigned long long)psp_display_vblanks());
-            btns &= ~(uint32_t)(PAD_RT | PAD_LT);
+            btns &= ~(uint32_t)PAD_RT;
         }
         if (atomic_exchange(&g_opt_req, 0) && title && !g_fade_out_vb) {
             open_options();
@@ -660,39 +660,24 @@ static void draw_pill(uint32_t *px, int w, int h, float x, float cy, const char 
     text_c(px, w, h, lab, 1, 5.2f, S, x + pw * 0.5f, cy, 0xFFFFFF, 1.0f);
 }
 
-/* "[R] Black Square" in the CE (bottom right), "[R] Clazziquai Edition" in the BS (top right), when the shell can switch, and under it
- * "Hold [L] and press [R] to Link Disc"; the symbols follow --buttons */
+/* "[R] Black Square" in the CE (bottom right), "[R] Clazziquai Edition" in the BS (top right), when the shell can switch; the symbol follows --buttons */
 static void draw_switch_hint(uint32_t *px, int w, int h) {
-    const float S = scale_of(w), em = 9.0f, sem = 8.0f;
+    const float S = scale_of(w), em = 9.0f;
     const int top = METRO_TITLE_TEXT_TOPLEFT, self_ce = !strncmp(METRO_EDITION_KEY, "ce", 2), st = metro_buttons_effective_style();
     const unsigned ink = top ? 0xFFFFFF : 0x2A2A2A, halo = top ? 0x000000 : 0xFFFFFF;
     const char *name = self_ce ? "Black Square" : "Clazziquai Edition";
     const char *r = st == METRO_BTN_PLAYSTATION || st == METRO_BTN_STEAMDECK ? "R1" : st == METRO_BTN_XBOX ? "RB" : "R";
-    const char *l = st == METRO_BTN_PLAYSTATION || st == METRO_BTN_STEAMDECK ? "L1" : st == METRO_BTN_XBOX ? "LB" : "L";
-    /* the CE's two lines sit higher: its copyright line runs along the bottom */
-    const float base = (top ? 13.0f : 243.0f) * S, base2 = base + 12.0f * S, gap = 2.5f * S;
+    const float base = (top ? 13.0f : 265.0f) * S, gap = 2.5f * S;
     const float x0 = (float)w - 6.0f * S - mfont_width(name, 0, em * S) - gap - pill_width(r, S);
-    const float x1 = (float)w - 6.0f * S - mfont_width("Hold", 0, sem * S) - mfont_width("and press", 0, sem * S) -
-                     mfont_width("to Link Disc", 0, sem * S) - pill_width(l, S) - pill_width(r, S) - 4.0f * gap;
     for (int pass = 0; pass < 2; pass++) {
         const float o = pass ? 0.0f : S * 0.6f, a = pass ? 1.0f : 0.85f;
         const unsigned col = pass ? ink : halo;
         if (pass) draw_pill(px, w, h, x0, base - 3.2f * S, r, S);
         text_at(px, w, h, name, 0, em, S, x0 + pill_width(r, S) + gap + o, base + o, col, a);
-        float x = x1;
-        text_at(px, w, h, "Hold", 0, sem, S, x + o, base2 + o, col, a);
-        x += mfont_width("Hold", 0, sem * S) + gap;
-        if (pass) draw_pill(px, w, h, x, base2 - 2.9f * S, l, S);
-        x += pill_width(l, S) + gap;
-        text_at(px, w, h, "and press", 0, sem, S, x + o, base2 + o, col, a);
-        x += mfont_width("and press", 0, sem * S) + gap;
-        if (pass) draw_pill(px, w, h, x, base2 - 2.9f * S, r, S);
-        x += pill_width(r, S) + gap;
-        text_at(px, w, h, "to Link Disc", 0, sem, S, x + o, base2 + o, col, a);
     }
 }
 
-/* the Link Disc title, reached by the shortcut: how to leave it */
+/* the Link Disc title, reached from a menu entry: how to leave it */
 static void draw_back_hint(uint32_t *px, int w, int h) {
     const float S = scale_of(w), em = 9.0f, gap = 2.5f * S, r = 4.6f * S;
     int shape = 0;

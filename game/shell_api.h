@@ -21,7 +21,7 @@ typedef struct {
 #define METRO_RUN_TITLE   11    /* title_hold vblanks after the title appeared */
 #define METRO_RUN_SWITCH_CE 12  /* L on the title: the Clazziquai Edition */
 #define METRO_RUN_SWITCH_BS 13  /* R on the title: the Black Square */
-#define METRO_RUN_SWITCH_LINK 15 /* L+R on the title: the Black Square in Link Disc mode */
+#define METRO_RUN_SWITCH_LINK 15 /* Link Disc picked in a title menu: the Black Square in Link Disc mode */
 #define METRO_RUN_RESTART 14    /* "Restart the game" in the options: the shell runs this edition again */
 #define METRO_RUN_FAILED  -1
 

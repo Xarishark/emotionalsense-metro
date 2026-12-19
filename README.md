@@ -142,7 +142,7 @@ a restart are applied by **Restart the game**.
 | Renderer | Automatic (Vulkan with software fallback), Vulkan or software |
 
 **Link Disc.** With both games prepared, the Black Square's Link Disc mode (the Clazziquai songs on the Black Square
-engine) works: pick it in the Black Square title menu, or, on Linux and Steam Deck, hold L1 and press R1 on either title.
+engine) works: pick it in the Black Square title menu or, on Linux and Steam Deck, in either game's title menu.
 There is no disc to swap.
 
 ### AI texture pack
