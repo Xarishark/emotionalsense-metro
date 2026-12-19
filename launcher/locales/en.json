@@ -155,5 +155,12 @@
  "calib.prompt.title": "Calibrate audio & video?",
  "calib.prompt.body": "Your game is ready! Calibrating audio and video latency before playing keeps notes in sync with your screen and speakers. If this is your first launch, create your in-game profile first and calibration will open right after.",
  "calib.prompt.now": "Calibrate now",
- "calib.prompt.later": "Not now"
+ "calib.prompt.later": "Not now",
+ "opt.app_update_check": "Check for updates",
+ "hint.app_update_check": "Once a day, ask GitHub for a newer release and say so on the game's title screen. Not used under RecompLauncher or Quiver.",
+ "prepare.step.update": "Downloading the update",
+ "appupdate.running": "Downloading the new version. Back cancels; nothing changes until the download is checked.",
+ "appupdate.rebuild": "The program was updated: the game is being recompiled for the new version. This can take several minutes.",
+ "appupdate.cancelled": "Update cancelled.",
+ "appupdate.failed": "The update failed, nothing was changed: {error}"
 }

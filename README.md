@@ -53,13 +53,23 @@ manager), open it, choose your disc image and press prepare; the game is recompi
 and compiled on the device (it takes several minutes)
 and the APK itself carries nothing from the game. See [`docs/android.md`](docs/android.md)
 for the Android architecture and what is not in this first Android build (no AI
-texture pack, no in-app update, no CHD).
+texture pack, no CHD).
 
 Both **RecompLauncher** and **Quiver Launcher** read the `recomplauncher.json` in
 the package: they install the release, ask for your disc, prepare it with the
 launcher and start the game. The AppImage also carries its update information and
 its `.zsync` file is published beside it, so AppImageUpdate and similar tools can
-install the next release.
+install the next release. A release candidate carries its `-rcN` in the version and
+also updates to newer candidates.
+
+**Updates.** A copy downloaded from GitHub asks the releases page once a day whether
+there is a newer version and offers it in a dialog on the title screen (*Update* or
+*Later*); **Check for updates** in the in-game options asks right away. *Update*
+downloads it, checks it against the release's `SHA256SUMS` (an AppImage is updated by
+AppImage's own updater, fetched at that moment; on Android the system asks you to
+confirm) and the game is recompiled for the new version from the disc data already
+extracted (on Android, press *Prepare* and *Install* once after updating). The request carries no data about you. Turn the daily check off in the
+launcher's options. Under RecompLauncher or Quiver it never runs: they update the game.
 
 ## First use
 
@@ -77,7 +87,7 @@ install the next release.
    discs or open in-game options); PC changes editions from the title screen's L/R switch inside the same
    window (when both saves exist). Android offers adaptive curved-fan touch controls (with a floating analog
    stick and configurable haptic feedback) or a classic pad, and automatically hides the overlay when a
-   physical or built-in gamepad is connected; the AI texture pack and the in-app program update are PC-only.
+   physical or built-in gamepad is connected; the AI texture pack is PC-only.
 
 ## Where your data lives
 

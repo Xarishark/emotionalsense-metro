@@ -16,6 +16,7 @@ the launcher at the player's machine.
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -33,6 +34,8 @@ def cmake_sources(text: str, start_pat: str) -> list:
 
 
 def version() -> str:
+    if os.environ.get("METRO_VERSION"):   # the release tag, -rcN kept (release.yml)
+        return os.environ["METRO_VERSION"].lstrip("v")
     text = (ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
     m = re.search(r"project\(emotionalsense_metro\s+VERSION\s+([0-9.]+)", text)
     s = re.search(r'set\(METRO_VERSION_SUFFIX\s+"([^"]*)"\)', text)

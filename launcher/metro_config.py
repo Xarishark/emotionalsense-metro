@@ -20,6 +20,7 @@ import metro_texpack
 # exit codes of the game (game/dialog.h): "Open the launcher" and "Restart the game" in the in-game options
 GAME_EXIT_OPEN_LAUNCHER = 75
 GAME_EXIT_RESTART = 76
+GAME_EXIT_UPDATE = 77      # "Update to x.y.z" (metro_appupdate)
 
 GAME_BIN = "EmotionalSense-Metro-game.exe" if sys.platform.startswith("win") else "EmotionalSense-Metro-game"
 
@@ -116,6 +117,7 @@ CONFIG_DEFAULTS: dict = {
     "audio_buf": "auto",      # auto (32 ms desktop / 40 ms Android) | low | normal | high | 5..100 ms
     "theme": "system",        # launcher look: system (the OS's light/dark) | light (Clazziquai) | dark (Black Square)
     "language": "auto",       # launcher language: auto (the system's) | en | pt-BR | es | ja | ko
+    "app_update_check": "on",   # on | off: look for a newer release once a day and tell the player on the title screen
     "calib_prompted": False,
 }
 
@@ -183,7 +185,7 @@ def validate_config(raw: Mapping) -> dict:
     for bkey, bvals in BS_PLAY.items():
         if bkey in raw and str(raw[bkey]) in bvals:
             cfg[bkey] = str(raw[bkey])
-    for okey in ("link_charts",):
+    for okey in ("link_charts", "app_update_check"):
         if okey in raw:
             v = str(raw[okey]).lower()
             if v in ("on", "1", "true"):
@@ -430,10 +432,13 @@ def _game_options(norm: Mapping, edata: Optional[Path], all_editions: bool = Fal
     return cmd
 
 
-def build_run_env(cfg: Mapping, base: Optional[Mapping[str, str]] = None, calibrate: bool = False) -> dict[str, str]:
+def build_run_env(cfg: Mapping, base: Optional[Mapping[str, str]] = None, calibrate: bool = False,
+                  restarted: bool = False) -> dict[str, str]:
     norm = validate_config(cfg)
     env = metro_env.game_env(base)
     env["EMOTIONALSENSE_LAUNCHER_BACK"] = "1"      # the in-game options then offer "Restart the game" and "Open the launcher"
+    if restarted:
+        env["EMOTIONALSENSE_UPDATE_SHOWN"] = "1"   # not a new opening: the update dialog does not come up again
     for rkey in RESPECT_KEYS + ("judgment",):
         if norm[rkey] != "original" and norm["edition"] == metro_edition.EDITION_ONLY.get(rkey, norm["edition"]):
             env[f"EMOTIONALSENSE_METRO_{rkey.upper()}"] = norm[rkey]

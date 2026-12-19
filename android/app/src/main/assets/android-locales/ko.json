@@ -49,5 +49,6 @@
   "android.install.partial.body": "이 기기에 두 게임이 모두 있지만 {name}이(가) 아직 준비되지 않았습니다. 하나의 모듈에 두 게임이 함께 포함되므로 지금 설치하면 {name}을(를) 준비한 뒤 다시 설치해야 합니다.",
   "android.install.partial.prepare_and_install": "{name} 준비 후 설치",
   "android.install.partial.continue": "그래도 설치",
-  "android.hint.export_logs": "게임의 perf.log와 renderer.log를 다른 앱과 공유합니다."
+  "android.hint.export_logs": "게임의 perf.log와 renderer.log를 다른 앱과 공유합니다.",
+ "android.appupdate.signature": "내려받은 앱이 다른 키로 서명되어 있어 교체할 수 없습니다. 데이터는 변경되지 않았습니다."
 }

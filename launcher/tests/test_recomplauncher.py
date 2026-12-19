@@ -56,7 +56,8 @@ class Manifest(unittest.TestCase):
                     self.assertIn(v, values[sid], sid)
 
     # launcher.json keys the frontend does not offer, on purpose: diagnostics, the AI texture pack (the frontend cannot build it), internal state
-    NOT_OFFERED = {"fps", "verbose", "perf", "trace_audio", "tex_pack", "tex_model", "texpack_auto", "calib_prompted"}
+    # app_update_check: never used under RecompLauncher (it updates the program itself and forbids the check)
+    NOT_OFFERED = {"app_update_check", "fps", "verbose", "perf", "trace_audio", "tex_pack", "tex_model", "texpack_auto", "calib_prompted"}
 
     def test_every_metro_option_is_offered_or_left_out_on_purpose(self):
         self.assertEqual(set(metro_config.CONFIG_DEFAULTS) - set(self.by_id), self.NOT_OFFERED)

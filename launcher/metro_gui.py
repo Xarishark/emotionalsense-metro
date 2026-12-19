@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import List, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import metro_appupdate  # noqa: E402
 import metro_config  # noqa: E402
 import metro_edition  # noqa: E402
 import metro_i18n  # noqa: E402
@@ -49,7 +50,7 @@ OPTION_TABS = (
     ("controls", ("buttons", "confirm")),
     ("rules", ("speed", "fever", "score", "judgment", "unlock_all", "key_match", "green_notes", "link_charts")),
     ("audio", ("audio_buf", "audio_offset", "video_offset", "calibrate_av")),
-    ("general", ("edition", "language", "theme", "verbose", "perf", "trace_audio", "open_data")),
+    ("general", ("edition", "language", "theme", "app_update_check", "verbose", "perf", "trace_audio", "open_data")),
 )
 ACTIONS = ("texpack_build", "texpack_queue", "open_data", "calibrate_av")
 CHOICES = {   # launcher.json key -> the values the left/right keys go through
@@ -59,7 +60,7 @@ CHOICES = {   # launcher.json key -> the values the left/right keys go through
     "tex_model": metro_config.TEX_MODEL_VALUES, "texpack_auto": metro_config.UNLOCK_VALUES, "buttons": metro_config.BUTTONS_VALUES,
     "confirm": metro_config.CONFIRM_VALUES, "speed": metro_config.RESPECT_VALUES, "fever": metro_config.RESPECT_VALUES,
     "score": metro_config.RESPECT_VALUES, "judgment": metro_config.JUDGMENT_VALUES, "unlock_all": metro_config.UNLOCK_VALUES, **metro_config.BS_PLAY,
-    "link_charts": metro_config.UNLOCK_VALUES,
+    "link_charts": metro_config.UNLOCK_VALUES, "app_update_check": metro_config.UNLOCK_VALUES,
     "audio_buf": metro_config.AUDIO_BUF_VALUES, "language": metro_config.LANGUAGE_VALUES,
     "theme": metro_config.THEME_VALUES, "verbose": (False, True), "perf": (False, True), "trace_audio": (False, True),
 }
@@ -109,6 +110,7 @@ class Ui:
         self.system_theme = system_theme            # a test or a shot may fix what "system" means
         self.theme = self._resolve_theme()
         self.screen = "play" if self.game_ready() else "setup"
+        self.loading_note = "prepare.first_run"
         self.sel = {"setup": 0, "play": 0, "options": 0, "loading": 0, "texpack": 0, "calib_prompt": 0}
         self.tab = 0
         self.iso: Optional[Path] = None
@@ -313,7 +315,7 @@ class Ui:
         if fx > x0:
             img.alpha_composite(th.hgradient(fx - x0, 8, [(0, th_.bar_a + (255,)), (1, th_.bar_b + (255,))]), (x0, y))
         img.alpha_composite(self.text(t("prepare.step." + self.step) if self.step else "", 32, th_.text), (56, 270))
-        lines = [(ln, th_.text) for ln in self.wrap(t("prepare.first_run"), 19, 800)]
+        lines = [(ln, th_.text) for ln in self.wrap(t(self.loading_note), 19, 800)]
         if self.last_log:
             lines.append((short_path(Path(self.last_log), 800, self) if "/" in self.last_log and len(self.last_log) > 90 else self.last_log[:110], th_.dim))
         if self.message:
@@ -786,6 +788,7 @@ class App:
     def start_prepare(self, iso: Path):
         ui = self.ui
         ui.progress, ui.step, ui.message, ui.last_log, ui.cancel_flag = 0.0, "check", "", "", False
+        ui.loading_note = "prepare.first_run"
         ui.goto("loading")
         opts = metro_pipeline.PipelineOptions(iso=Path(iso), data_dir=ui.data, edition=ui.iso_edition, jobs=ui.jobs)
 
@@ -820,7 +823,54 @@ class App:
                 self.q.put(("tfail", str(e)))
         threading.Thread(target=work, daemon=True).start()
 
-    def launch(self, calibrate: bool = False):
+    def after_start(self):
+        """Delete what an update left behind, ask for a newer release, and rebuild what an older version built."""
+        ui = self.ui
+        if getattr(sys, "frozen", False):
+            metro_appupdate.cleanup_old(Path(sys.executable).parent)
+        metro_appupdate.start(ui.data, ui.cfg, metro_pipeline.VERSION, log=lambda s: print(s, file=sys.stderr))
+        stale = metro_launcher.stale_editions(ui.data)
+        if stale:
+            self.start_rebuild(stale)
+
+    def _loading(self, step: str, note: str):
+        ui = self.ui
+        ui.progress, ui.step, ui.message, ui.last_log, ui.cancel_flag = 0.0, step, "", "", False
+        ui.loading_note = note
+        ui.goto("loading")
+
+    def start_rebuild(self, editions: list):
+        ui = self.ui
+        self._loading("check", "appupdate.rebuild")
+
+        def work():
+            try:
+                for i, k in enumerate(editions):
+                    def progress(f, _s, i=i):
+                        self.q.put(("p", (i + f) / len(editions)))
+                        self.q.put(("s", STEP_KEYS[min(len(STEP_KEYS) - 1, int(f * len(STEP_KEYS)))]))
+                    metro_launcher.rebuild(ui.data, k, ui.jobs, lambda m: self.q.put(("log", m)), progress, lambda: ui.cancel_flag)
+                self.q.put(("rebuilt", None))
+            except Exception as e:             # noqa: BLE001
+                self.q.put(("fail", str(e)))
+        threading.Thread(target=work, daemon=True).start()
+
+    def start_app_update(self):
+        """The player chose "Update" on the game's title: download (Back cancels), check, swap, start the new program."""
+        ui = self.ui
+        self._loading("update", "appupdate.running")
+
+        def work():
+            try:
+                self.q.put(("au_done", metro_appupdate.apply(ui.data, metro_pipeline.VERSION, lambda f: self.q.put(("p", f)),
+                                                            lambda: ui.cancel_flag)))
+            except metro_texdl.Cancelled:
+                self.q.put(("au_fail", t("appupdate.cancelled")))
+            except Exception as e:             # noqa: BLE001
+                self.q.put(("au_fail", t("appupdate.failed", error=str(e))))
+        threading.Thread(target=work, daemon=True).start()
+
+    def launch(self, calibrate: bool = False, restarted: bool = False):
         ui = self.ui
         if not ui.game_ready():
             ui.message = t("main.game_missing")
@@ -835,7 +885,8 @@ class App:
         self.crashes_before = {e: set(metro_launcher.crash_reports(e)) for e in self.edatas}
         self.game_started = time.time()
         ui.auto = metro_texpack.start_auto(self.edata, ui.game_exe(), ui.cfg)
-        ui.running = subprocess.Popen(cmd, env=metro_config.build_run_env(ui.cfg, calibrate=calibrate))
+        metro_appupdate.start(ui.data, ui.cfg, metro_pipeline.VERSION)
+        ui.running = subprocess.Popen(cmd, env=metro_config.build_run_env(ui.cfg, calibrate=calibrate, restarted=restarted))
         ui.message = ""
         try:
             self.root.withdraw()               # out of the way while the game runs; tick() brings it back
@@ -873,6 +924,15 @@ class App:
                         ui.goto("calib_prompt")
                     else:
                         ui.goto("play")
+                elif kind == "rebuilt":
+                    ui.goto("play")
+                elif kind == "au_done":
+                    metro_appupdate.restart(v)
+                    self.root.destroy()
+                    return
+                elif kind == "au_fail":
+                    ui.goto("play")
+                    ui.message = v
                 elif kind == "fail":
                     cancelled = ui.cancel_flag
                     ui.message = t("prepare.cancelled") if cancelled else t("prepare.failed", error=v)
@@ -891,17 +951,19 @@ class App:
             ui.cfg = metro_config.load_config(ui.data)
             ui.theme = ui._resolve_theme()
             if code == metro_config.GAME_EXIT_RESTART:     # "Restart the game": again, with the options just saved
-                self.launch()
+                self.launch(restarted=True)
                 if ui.running:
                     self.root.after(60, self.tick)
                     return
-            ui.message = t("main.game_ended", code=code) if code not in (0, metro_config.GAME_EXIT_OPEN_LAUNCHER) else ""
+            ui.message = t("main.game_ended", code=code) if code not in (0, metro_config.GAME_EXIT_OPEN_LAUNCHER, metro_config.GAME_EXIT_UPDATE) else ""
             ui.dirty = True
             self.pad.rearm()
             self.bring_back()
             self.root.update()
             for e in self.edatas:
                 metro_launcher.report_dialogs(e, code, self.crashes_before[e], self.game_started)
+            if code == metro_config.GAME_EXIT_UPDATE:
+                self.start_app_update()
         if not self._anim:
             self.redraw()
         working = ui.screen == "loading" or (ui.screen == "texpack" and ui.tp_state == "working")
@@ -934,6 +996,8 @@ def run_gui(data: Path, jobs: int, iso: Optional[Path] = None) -> int:
     if iso is not None:
         ui.screen, ui.setup_back = "setup", False
         ui.set_iso(Path(iso))
+    else:
+        app.after_start()
     app.run()
     return 0
 

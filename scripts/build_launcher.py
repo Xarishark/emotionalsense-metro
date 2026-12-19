@@ -37,11 +37,16 @@ REPO = ("burnermanx", "emotionalsense-metro")
 
 
 def update_info(target: str) -> str:
-    """AppImage update information: the .zsync of this target in the latest GitHub release."""
-    return f"gh-releases-zsync|{REPO[0]}|{REPO[1]}|latest|{DISPLAY}-*-{target}.AppImage.zsync"
+    """AppImage update information: the .zsync of this target in the latest GitHub release. A release candidate follows
+    newer candidates too (latest-all); a final release never moves to a candidate."""
+    channel = "latest-all" if "-" in project_version() else "latest"
+    return f"gh-releases-zsync|{REPO[0]}|{REPO[1]}|{channel}|{DISPLAY}-*-{target}.AppImage.zsync"
 
 
 def project_version() -> str:
+    """The release's SemVer: the tag release.yml passes in METRO_VERSION (-rcN kept), else CMakeLists.txt."""
+    if os.environ.get("METRO_VERSION"):
+        return os.environ["METRO_VERSION"].lstrip("v")
     import re
     m = re.search(r"project\(emotionalsense_metro\s+VERSION\s+([0-9.]+)",
                   (ROOT / "CMakeLists.txt").read_text(encoding="utf-8"))

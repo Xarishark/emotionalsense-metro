@@ -155,5 +155,12 @@
  "calib.prompt.title": "Calibrar áudio e vídeo?",
  "calib.prompt.body": "Seu jogo está pronto! Calibrar a latência de áudio e vídeo antes de jogar mantém os notes sincronizados com sua tela e som. Se for a primeira vez abrindo o jogo, crie seu perfil primeiro e a calibração abrirá logo em seguida.",
  "calib.prompt.now": "Calibrar agora",
- "calib.prompt.later": "Agora não"
+ "calib.prompt.later": "Agora não",
+ "opt.app_update_check": "Procurar atualizações",
+ "hint.app_update_check": "Uma vez por dia, consulta o GitHub por uma versão nova e avisa na tela título do jogo. Não é usado no RecompLauncher nem no Quiver.",
+ "prepare.step.update": "Baixando a atualização",
+ "appupdate.running": "Baixando a versão nova. Voltar cancela; nada muda até o download ser conferido.",
+ "appupdate.rebuild": "O programa foi atualizado: o jogo está sendo recompilado para a versão nova. Pode levar alguns minutos.",
+ "appupdate.cancelled": "Atualização cancelada.",
+ "appupdate.failed": "A atualização falhou e nada foi alterado: {error}"
 }

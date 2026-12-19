@@ -3,6 +3,8 @@
 # repository. release.yml tries this mirror before the BtbN autobuilds, which
 # are deleted after a few weeks. Run it after bumping the FFmpeg pins; it needs
 # gh auth with release permission and network access to BtbN.
+# A mirror published after a release candidate shadows it for the candidate AppImages' updater (latest-all takes the
+# newest release): publish a new candidate after mirroring.
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)

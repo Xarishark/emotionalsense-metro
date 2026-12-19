@@ -155,5 +155,12 @@
  "calib.prompt.title": "音声と映像をキャリブレーションしますか？",
  "calib.prompt.body": "ゲームの準備が完了しました！プレイ前に音声と映像の遅延を補正すると、画面と音にノーツが正確に同期します。初回起動時はゲーム内でプロフィールを作成すると、直後にキャリブレーションが開きます。",
  "calib.prompt.now": "今すぐキャリブレーション",
- "calib.prompt.later": "あとで"
+ "calib.prompt.later": "あとで",
+ "opt.app_update_check": "アップデートを確認",
+ "hint.app_update_check": "1日1回GitHubで新しいバージョンを確認し、タイトル画面でお知らせします。RecompLauncherとQuiverでは使いません。",
+ "prepare.step.update": "アップデートをダウンロード中",
+ "appupdate.running": "新しいバージョンをダウンロードしています。戻るで中止します。確認が終わるまで何も変更されません。",
+ "appupdate.rebuild": "プログラムが更新されたため、ゲームを新しいバージョン用に再コンパイルしています。数分かかることがあります。",
+ "appupdate.cancelled": "アップデートを中止しました。",
+ "appupdate.failed": "アップデートに失敗しました。何も変更されていません: {error}"
 }

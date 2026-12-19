@@ -1,5 +1,7 @@
 package com.burnermanx.emotionalsense.metro
 
+import android.widget.Toast
+import android.app.AlertDialog
 import android.Manifest
 import android.app.ActivityManager
 import android.content.ClipData
@@ -41,6 +43,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
         private const val PREFS = "metro_prefs"
         const val EXTRA_RELAUNCH_EDITION = "relaunch_edition"
         const val EXTRA_SKIP_OPENING = "skip_opening"
+        const val EXTRA_APP_UPDATE = "app_update"
         /** Not exported alias of this activity (manifest): only the app itself may ask for a relaunch. */
         const val RELAUNCH_ALIAS = "com.burnermanx.emotionalsense.metro.Relaunch"
     }
@@ -230,6 +233,11 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
 
     private fun handleRelaunchIntent(inIntent: Intent?) {
         if (inIntent?.component?.className != RELAUNCH_ALIAS) return
+        if (inIntent.getBooleanExtra(EXTRA_APP_UPDATE, false)) {
+            inIntent.removeExtra(EXTRA_APP_UPDATE)
+            startAppUpdate()
+            return
+        }
         val targetEd = inIntent.getStringExtra(EXTRA_RELAUNCH_EDITION)?.takeIf { Edition.get(it) != null } ?: return
         val skipOpening = inIntent.getBooleanExtra(EXTRA_SKIP_OPENING, false)
         inIntent.removeExtra(EXTRA_RELAUNCH_EDITION)
@@ -287,6 +295,45 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
     }
 
     // -- state -----------------------------------------------------------------------------------------------
+
+    private var pendingAppUpdate = false
+    @Volatile private var appUpdateCancel = false
+
+    /** The player chose "Update" in the game: download, check, hand to the system installer. */
+    private fun startAppUpdate() {
+        if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+            pendingAppUpdate = true
+            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+            return
+        }
+        appUpdateCancel = false
+        val dlg = AlertDialog.Builder(this).setMessage(Txt.s("appupdate.running")).setCancelable(false)
+            .setNegativeButton(android.R.string.cancel) { _, _ -> appUpdateCancel = true }.show()
+        val app = applicationContext
+        Thread {
+            var error: String? = null
+            try {
+                val info = AppUpdate.find(app)
+                var shown = -1
+                val apk = AppUpdate.download(app, info, { f ->
+                    val pct = (f * 100).toInt()
+                    if (pct != shown) {
+                        shown = pct
+                        mainHandler.post { dlg.setMessage(Txt.s("appupdate.running") + "\n\n$pct%") }
+                    }
+                }, { appUpdateCancel })
+                AppUpdate.install(app, apk)
+            } catch (_: AppUpdate.Cancelled) {
+                error = Txt.s("appupdate.cancelled")
+            } catch (t: Throwable) {
+                error = Txt.s("appupdate.failed", "error" to (t.message ?: t.toString()))
+            }
+            mainHandler.post {
+                if (!isFinishing && !isDestroyed) dlg.dismiss()
+                error?.let { Toast.makeText(app, it, Toast.LENGTH_LONG).show() }
+            }
+        }.start()
+    }
 
     private fun saveConfig() {
         MetroConfig.save(filesDir, cfg, touchHaptics)
@@ -398,6 +445,11 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
     override fun onResume() {
         super.onResume()
         PrepareJob.resumed(this)
+        AppUpdate.refresh(this, MetroConfig.load(filesDir)["app_update_check"] != "off")
+        if (pendingAppUpdate && Build.VERSION.SDK_INT >= 26 && packageManager.canRequestPackageInstalls()) {
+            pendingAppUpdate = false
+            startAppUpdate()
+        }
         if (pendingInstallAfterPerm && Build.VERSION.SDK_INT >= 26 && packageManager.canRequestPackageInstalls()) {
             pendingInstallAfterPerm = false
             startInstallModule(skipOtherCheck = true)

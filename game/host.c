@@ -1081,8 +1081,8 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
 #ifdef __ANDROID__
         {
             const int code = metro_dialog_exit_code();
-            if (code == 75 || code == 76)
-                metro_android_leave(code == 76 ? "restartFromGame" : "openLauncherFromGame");
+            if (code >= 75 && code <= 77)
+                metro_android_leave(code == 76 ? "restartFromGame" : code == 77 ? "updateFromGame" : "openLauncherFromGame");
         }
 #endif
         host_exit_now(metro_dialog_exit_code());
