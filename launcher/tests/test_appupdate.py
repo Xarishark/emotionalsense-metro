@@ -154,6 +154,15 @@ class Check(unittest.TestCase):
         with self.assertRaises(au.UpdateError):
             au.find_package("0.1.1", "linux-x86_64.tar.gz")
 
+    def test_the_updater_is_pointed_at_the_chosen_release(self):
+        with mock.patch("subprocess.Popen") as popen:
+            popen.return_value.stdout.read1.side_effect = [b"50% done", b""]
+            popen.return_value.returncode = 0
+            seen = []
+            au.run_appimage_tool(Path("tool"), Path(self.tmp.name) / "M.AppImage", seen.append, lambda: False, "https://x/m.zsync")
+        self.assertEqual(popen.call_args[0][0][1:3], ["-u", "zsync|https://x/m.zsync"])
+        self.assertEqual(seen, [0.5])
+
     def test_swap_keeps_what_is_not_in_the_package_and_rolls_back(self):
         app = Path(self.tmp.name) / au.PRODUCT
         (app / "kit").mkdir(parents=True)
@@ -173,10 +182,12 @@ class Check(unittest.TestCase):
     def test_appimage_is_replaced_in_place_only_when_the_download_checks_out(self):
         app = Path(self.tmp.name) / "Metro.AppImage"
         app.write_bytes(b"old")
-        info = {"name": f"{au.PRODUCT}-0.1.1-linux-x86_64.AppImage", "sha256": hashlib.sha256(b"new").hexdigest()}
+        info = {"name": f"{au.PRODUCT}-0.1.1-linux-x86_64.AppImage", "sha256": hashlib.sha256(b"new").hexdigest(),
+                "zsync": "https://x/m.zsync"}
 
         def tool(content):
-            def run(_tool, appimage, _p, _c):
+            def run(_tool, appimage, _p, _c, zsync):
+                self.assertEqual(zsync, "https://x/m.zsync")
                 appimage.with_name(info["name"]).write_bytes(content)
             return run
 

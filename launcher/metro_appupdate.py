@@ -234,7 +234,7 @@ def find_package(current: str, suffix: str) -> dict:
     sha = parse_sums(_get(assets["SHA256SUMS"]).decode("utf-8", "replace")).get(name)
     if not sha:
         raise UpdateError(f"no checksum for {name}")
-    return {"version": ver, "name": name, "url": assets[name], "sha256": sha}
+    return {"version": ver, "name": name, "url": assets[name], "sha256": sha, "zsync": assets.get(name + ".zsync")}
 
 
 def _extract(pkg: Path, tmp: Path) -> Path:
@@ -322,12 +322,14 @@ def cleanup_old(appdir: Path) -> int:
     return n
 
 
-def run_appimage_tool(tool: Path, appimage: Path, progress: Progress, cancelled: Cancel) -> None:
+def run_appimage_tool(tool: Path, appimage: Path, progress: Progress, cancelled: Cancel, zsync: Optional[str] = None) -> None:
     """appimageupdatetool writes the new AppImage beside the old one, which it leaves as it was."""
     import metro_env
     env = metro_env.child_env()
     env["APPIMAGE_EXTRACT_AND_RUN"] = "1"       # it is an AppImage itself: no FUSE needed
-    p = subprocess.Popen([str(tool), str(appimage)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env,
+    # the release we chose, not the channel in the AppImage: a dependency mirror published later would come first in it
+    source = ["-u", "zsync|" + zsync] if zsync else []
+    p = subprocess.Popen([str(tool), *source, str(appimage)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env,
                          cwd=str(appimage.parent))
     tail = b""
     while True:
@@ -359,7 +361,7 @@ def update_appimage(info: dict, data: Path, appimage: Path, progress: Progress, 
     new = appimage.with_name(info["name"])
     if new == appimage:
         raise UpdateError("the new file would have the name of the running one")
-    run_tool(tool, appimage, progress, cancelled)
+    run_tool(tool, appimage, progress, cancelled, info.get("zsync"))
     if not new.is_file():
         raise UpdateError(f"the updater wrote no {info['name']}")
     if metro_texdl.sha256_file(new) != info["sha256"]:
