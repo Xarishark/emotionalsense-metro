@@ -395,7 +395,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         overlay?.resetState()
         safeSetTouchState(0, 128, 128, 0)
         val launch: () -> Unit = {
-            val i = Intent(this, LauncherActivity::class.java).apply {
+            val i = Intent().setClassName(this, LauncherActivity.RELAUNCH_ALIAS).apply {
                 addFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK or
                         Intent.FLAG_ACTIVITY_CLEAR_TOP or
@@ -444,7 +444,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
             overlay?.resetState()
             safeSetTouchState(0, 128, 128, 0)
             // Relay through LauncherActivity (main process) so this :game process exits cleanly before a fresh one starts.
-            val i = Intent(this, LauncherActivity::class.java).apply {
+            val i = Intent().setClassName(this, LauncherActivity.RELAUNCH_ALIAS).apply {
                 addFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK or
                         Intent.FLAG_ACTIVITY_CLEAR_TOP or
