@@ -160,7 +160,7 @@ if [ "$#" -gt 0 ]; then
     routes="$*"
 else
     routes="boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 ce_gameover_pace ce_pause_eq_pace tex_upscale exit_dialog options_dialog options_restart"
-    [ -n "$bs_data" ] && routes="$routes link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_bga_end bs_fever"
+    [ -n "$bs_data" ] && routes="$routes link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_bga_end bs_fever bs_link_disc"
 fi
 
 # Keep the SD.BIN produced by boot_title so subsequent routes test save reload
@@ -594,7 +594,7 @@ for r in $routes; do
             fi
             abs_data="$ce_abs"; game="$ce_game"
             ;;
-        bs_exit_dialog|bs_options_dialog|bs_audio_offset|bs_supersonic|bs_speed_pause|bs_buttons_xbox|bs_buttons_footer|bs_buttons_cross|bs_analog_intro|bs_key_match|bs_green_notes|bs_opening_hit|bs_sos_full|bs_sos_full_free|bs_bga_end|bs_fever)
+        bs_exit_dialog|bs_options_dialog|bs_audio_offset|bs_supersonic|bs_speed_pause|bs_buttons_xbox|bs_buttons_footer|bs_buttons_cross|bs_analog_intro|bs_key_match|bs_green_notes|bs_opening_hit|bs_sos_full|bs_sos_full_free|bs_bga_end|bs_fever|bs_link_disc)
             [ -n "$bs_data" ] || { echo "error: route $r needs METRO_CHECK_BS_DATA (a prepared bs_kr directory)" >&2; exit 2; }
             ce_abs="$abs_data"; ce_game="$game"; abs_data="$bs_abs"; game="$bs_game"
             sc="$tmp/sc_$r"
@@ -603,6 +603,26 @@ for r in $routes; do
             elif [ -d "$abs_data/ms/PSP/SAVEDATA" ]; then cp -a "$abs_data/ms/." "$sc/ms/"
             else echo "FAIL [$r]: needs a profile: run bs_boot_title first or prepare ms/ in the bs_kr data" >&2; exit 1; fi
             case "$r" in
+            bs_link_disc)
+                # Link Disc (R75): the data folder laid out as a player's (<ce>/editions/bs_kr) so the game finds the Clazziquai disc.
+                # The game installs ULKS46189LINK from its linkdata/, asks for the Clazziquai UMD (the host swaps disc0:), and a song
+                # of that disc plays. Every installed file must be the disc's own (a truncating open once left zeros).
+                mkdir -p "$sc/link/editions/bs_kr"
+                ln -s "$ce_abs/disc" "$sc/link/disc"; cp "$ce_abs/disc_lba.txt" "$sc/link/disc_lba.txt"
+                ln -s "$abs_data/disc" "$sc/link/editions/bs_kr/disc"; ln -s "$abs_data/module" "$sc/link/editions/bs_kr/module"
+                cp "$abs_data/disc_lba.txt" "$sc/link/editions/bs_kr/disc_lba.txt"
+                opt_args="--ms $sc/ms --confirm original"; run_route bs_link_disc 3400 "$sc/link/editions/bs_kr" ""; opt_args=""
+                log="$tmp/bs_link_disc.log"
+                grep -q '^link disc: disc0: is now the Clazziquai disc$' "$log" || { echo "FAIL [bs_link_disc]: the disc was not swapped" >&2; grep '^scene:' "$log" >&2; exit 1; }
+                grep -q '^scene: vb=[0-9]* [0-9]* -> 25 ' "$log" || { echo "FAIL [bs_link_disc]: no song started in Link Disc mode" >&2; grep '^scene:' "$log" >&2; exit 1; }
+                n=0; bad=0
+                for f in "$sc"/ms/PSP/SAVEDATA/ULKS46189LINK/*; do
+                    num=$(basename "$f" | tr -cd '0-9'); n=$((n+1))
+                    cmp -s "$f" "$sc/link/editions/bs_kr/disc/PSP_GAME/USRDIR/linkdata/linkdata$num.tpk" || bad=$((bad+1))
+                done
+                [ "$n" -eq 61 ] && [ "$bad" -eq 0 ] || { echo "FAIL [bs_link_disc]: $n files installed, $bad differ from the disc" >&2; exit 1; }
+                echo "PASS [bs_link_disc]: 61 link files installed as on the disc, disc swapped, a Clazziquai song played"
+                ;;
             bs_exit_dialog)
                 # the options box and the quit box work on the title scene of the Black Square as in the CE (same routes)
                 run_route bs_exit_dialog 800 "$sc" "" exit_dialog
@@ -967,7 +987,7 @@ PY
             esac
             ;;
         *)
-            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 ce_gameover_pace ce_pause_eq_pace tex_upscale exit_dialog options_dialog options_restart bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_bga_end bs_fever)" >&2
+            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 ce_gameover_pace ce_pause_eq_pace tex_upscale exit_dialog options_dialog options_restart bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_bga_end bs_fever bs_link_disc)" >&2
             exit 2
             ;;
     esac

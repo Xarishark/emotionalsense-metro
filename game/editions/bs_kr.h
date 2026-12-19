@@ -16,6 +16,7 @@
 #define METRO_HAS_AUDIO_OFFSET     1
 #define METRO_HAS_UNLOCK           1
 #define METRO_HAS_RESPECT          1
+#define METRO_LINK_WAIT_CE_RA 0x000CBC74u   /* the Link Disc screen that waits for the Clazziquai UMD (sceUmdGetDriveStat) */
 #define METRO_HAS_FEVER            1   /* auto-fever by trigger (fever.c, R71). Fever needs a select-screen EFFECTOR (0x1ACDF4): 0 off, 1 x5, 2 auto x5, 3 x7 hold */
 #define METRO_HAS_TRIBUTE          1
 #define METRO_HAS_HFPS_MOTION      1

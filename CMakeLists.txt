@@ -68,6 +68,10 @@ if(NOT CMAKE_CROSSCOMPILING)
     target_link_libraries(test_respect_calc PRIVATE m)
     add_test(NAME respect_calc COMMAND test_respect_calc)
 
+    add_executable(test_linkdisc_dir tests/test_linkdisc_dir.c game/linkdisc_dir.c)
+    target_include_directories(test_linkdisc_dir PRIVATE game)
+    add_test(NAME linkdisc_dir COMMAND test_linkdisc_dir)
+
     add_executable(test_hfps tests/test_hfps.c game/hfps_calc.c)
     target_include_directories(test_hfps PRIVATE game psprecomp/include)
     target_compile_definitions(test_hfps PRIVATE "METRO_EDITION_HEADER=\"editions/${METRO_EDITION}.h\"")

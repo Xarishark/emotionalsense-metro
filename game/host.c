@@ -15,6 +15,7 @@
 
 #include "edition.h"
 #include "linkcharts.h"
+#include "linkdisc.h"
 #include "sosfull.h"
 #include "av_offset.h"
 #include "bsplay.h"
@@ -898,6 +899,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     psp_recomp_register();
     metro_link_charts_init(data);
     metro_sos_full_init();
+    metro_linkdisc_init(data);
 #ifdef METRO_SCENE_WORD
     psp_set_scene_source_ptr(0, 0, METRO_SCENE_WORD);
 #ifdef METRO_SCENE_MAINGAME

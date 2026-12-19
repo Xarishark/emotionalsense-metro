@@ -1,0 +1,22 @@
+# Link Disc (Black Square + Clazziquai Edition)
+
+The original game's mode that plays the Clazziquai songs with the Black Square engine (the only place with 6B FX for them).
+Both discs have to be prepared. Measured in Round 75 (19/12/2026).
+
+## The original flow
+Black Square title -> Link Disc (two LEFTs from Club Tour) -> START -> "insert DJMAX PORTABLE" YES -> choose Clazziquai ->
+"insert Clazziquai" YES -> the game installs `ms0:PSP/SAVEDATA/ULKS46189LINK/DATA01..61.TPK` (copies of its disc's
+`linkdata/`) -> "Change UMD" -> Link Disc title ("Clazziquai Edition"). Later visits skip the install.
+
+## What the host does
+- `game/linkdisc.c`: when the screen that waits for the Clazziquai UMD asks `sceUmdGetDriveStat` (BS `0x000CBC74`), it answers
+  "no disc" once, then points `disc0:` at the Clazziquai disc (`<data>/../../disc`). The Son of Sun add-on is suspended first:
+  its virtual `data.tpa` belongs to the Black Square disc.
+- Emulation fixes the flow needed: the "Memory Stick inserted" callback fires on registration, callbacks get their `common`
+  argument in `a2`, an open with CREAT and no TRUNC keeps the file, and an empty save from the utility makes the folder.
+
+## Limits
+- Choosing "DJMAX PORTABLE 1 or 2" leaves the game waiting for a disc the recomp does not have.
+- Going back to the Black Square's own disc inside the same run is not handled (restart the game).
+
+Route: `bs_link_disc`.

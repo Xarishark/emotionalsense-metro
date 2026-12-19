@@ -9,5 +9,8 @@ void metro_sos_full_init(void);
 /* Library mode: free the virtual data.tpa buffers/files before the module is unloaded. Safe to call repeatedly. */
 void metro_sos_full_shutdown(void);
 
+/* The disc is about to change (Link Disc): stop serving and editing Black Square lists. */
+void metro_sos_full_suspend(void);
+
 /* Every vblank: Freestyle list (see sosfull.c). */
 void metro_sos_full_tick(void);

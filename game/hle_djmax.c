@@ -15,6 +15,7 @@
 #include "edition.h"
 #include "at3_dec.h"
 #include "dialog.h"
+#include "linkdisc.h"
 #include "avc_dec.h"
 #include "mfont.h"
 
@@ -109,7 +110,8 @@ static void hle_UmdCheckMedium(void) {
 }
 
 static void hle_UmdGetDriveStat(void) {
-    psp_ret(PSP_UMD_PRESENT | PSP_UMD_READABLE | PSP_UMD_READY);
+    const uint32_t link = metro_linkdisc_drive_stat(psp_cpu.r[31]);
+    psp_ret(link ? link : PSP_UMD_PRESENT | PSP_UMD_READABLE | PSP_UMD_READY);
 }
 
 static void hle_UmdRegisterUMDCallBack(void) {
@@ -302,6 +304,12 @@ static void hle_SavedataInitStart(void) {
                 uint32_t len = psp_read32(params + SD_DATASIZE);
                 void *p = len ? psp_mem_ptr(buf, len) : NULL;
                 if (p) savedata_write(path, p, len);
+                else if (!len) {   /* an empty save only makes the folder (the Link Disc install); never truncate a file */
+                    char dir[512];
+                    snprintf(dir, sizeof dir, "%s", path);
+                    char *slash = strrchr(dir, '/');
+                    if (slash) { *slash = '\0'; savedata_mkdirs(dir); }
+                }
             } else if (mode == 0 || mode == 4) {   /* LOAD / AUTOLOAD */
                 uint32_t buf = psp_read32(params + SD_BUF);
                 uint32_t cap = psp_read32(params + SD_BUFSIZE);

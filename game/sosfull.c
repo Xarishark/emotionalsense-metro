@@ -4,6 +4,7 @@
 #ifndef METRO_SOS_KEY_ADDR
 void metro_sos_full_init(void) {}   /* this edition has no Son of Sun (full version) */
 void metro_sos_full_shutdown(void) {}
+void metro_sos_full_suspend(void) {}
 void metro_sos_full_tick(void) {}
 #else
 
@@ -172,6 +173,13 @@ void metro_sos_full_shutdown(void) {
         memset(&g_vf[i], 0, sizeof g_vf[i]);
     }
     for (int i = 0; i < 2; i++) { av_free(g_aes[i]); g_aes[i] = NULL; }
+    g_orig = g_full = -1;
+}
+
+/* The Link Disc swaps disc0: to the Clazziquai disc: the Black Square's virtual data.tpa and list edits must not follow. */
+void metro_sos_full_suspend(void) {
+    psp_io_remove_virtual(DISC_TPA);
+    psp_io_remove_virtual(MS_TPA);
     g_orig = g_full = -1;
 }
 
