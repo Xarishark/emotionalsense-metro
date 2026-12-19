@@ -160,7 +160,7 @@ if [ "$#" -gt 0 ]; then
     routes="$*"
 else
     routes="boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 ce_gameover_pace ce_pause_eq_pace tex_upscale exit_dialog options_dialog options_restart"
-    [ -n "$bs_data" ] && routes="$routes link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_sos_full_off bs_bga_end"
+    [ -n "$bs_data" ] && routes="$routes link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_sos_full_off bs_bga_end bs_fever"
 fi
 
 # Keep the SD.BIN produced by boot_title so subsequent routes test save reload
@@ -593,7 +593,7 @@ for r in $routes; do
             fi
             abs_data="$ce_abs"; game="$ce_game"
             ;;
-        bs_exit_dialog|bs_options_dialog|bs_audio_offset|bs_supersonic|bs_speed_pause|bs_buttons_xbox|bs_buttons_footer|bs_buttons_cross|bs_analog_intro|bs_key_match|bs_green_notes|bs_opening_hit|bs_sos_full|bs_sos_full_free|bs_sos_full_off|bs_bga_end)
+        bs_exit_dialog|bs_options_dialog|bs_audio_offset|bs_supersonic|bs_speed_pause|bs_buttons_xbox|bs_buttons_footer|bs_buttons_cross|bs_analog_intro|bs_key_match|bs_green_notes|bs_opening_hit|bs_sos_full|bs_sos_full_free|bs_sos_full_off|bs_bga_end|bs_fever)
             [ -n "$bs_data" ] || { echo "error: route $r needs METRO_CHECK_BS_DATA (a prepared bs_kr directory)" >&2; exit 2; }
             ce_abs="$abs_data"; ce_game="$game"; abs_data="$bs_abs"; game="$bs_game"
             sc="$tmp/sc_$r"
@@ -724,6 +724,29 @@ for r in $routes; do
                 sc_line=$(grep '^score: respect result ' "$log" | tail -n 1)
                 [ -n "$sc_line" ] || { echo "FAIL [bs_supersonic]: no Respect result score" >&2; exit 1; }
                 echo "PASS [bs_supersonic]: whole SuperSonic: tribute fade, held end, text, Result; $sc_line"
+                ;;
+            bs_fever)
+                # R71: SuperSonic played from its own chart, with the Fever effector x5 (0x1ACDF4 = 1; a new save has it OFF: no Fever at all)
+                # and the gauge target shrunk to 4 (test aids, POKE). original + CROSS presses: the Fever starts; respect, no press: it starts
+                # by itself and the lane speed stays; original, no press: it never starts.
+                export EMOTIONALSENSE_METRO_MEMDUMP="80036A8:38000:845:$tmp/bs_fv.bin"
+                run_route bs_fever_dump 850 "$sc" "" bs_supersonic_select
+                unset EMOTIONALSENSE_METRO_MEMDUMP
+                svb=$(sed -n 's/^scene: vb=\([0-9]*\) [0-9]* -> 25 (app 0x080036A8)$/\1/p' "$tmp/bs_fever_dump.log" | head -n 1)
+                [ -n "$svb" ] && [ -s "$tmp/bs_fv.bin" ] || { echo "FAIL [bs_fever]: the song did not start" >&2; exit 1; }
+                python3 "$routes_dir/gen_bs_hits.py" "$tmp/bs_fv.bin" "$svb" "$routes_dir/bs_supersonic_select.script" > "$tmp/bs_fv_hits.script"
+                { cat "$tmp/bs_fv_hits.script"; for v in $(seq 1100 90 2900); do echo "$v:4000:4"; done; } > "$tmp/bs_fv_cross.script"
+                export EMOTIONALSENSE_METRO_TRACE_RESPECT=1 EMOTIONALSENSE_METRO_POKE="1ACDF4:1:560:*;8037F98:4:900:*"
+                opt_args="--fever original"; run_route bs_fever_button 3000 "$sc" "" "$tmp/bs_fv_cross.script"
+                opt_args="--fever respect"; run_route bs_fever_auto 3000 "$sc" "" "$tmp/bs_fv_hits.script"
+                opt_args="--fever original"; run_route bs_fever_none 3000 "$sc" "" "$tmp/bs_fv_hits.script"
+                opt_args=""; unset EMOTIONALSENSE_METRO_TRACE_RESPECT EMOTIONALSENSE_METRO_POKE
+                grep -q ' act=1 ' "$tmp/bs_fever_button.log" || { echo "FAIL [bs_fever]: CROSS with a full gauge did not start the Fever" >&2; exit 1; }
+                grep -q ' act=1 ' "$tmp/bs_fever_auto.log" || { echo "FAIL [bs_fever]: --fever respect did not start the Fever by itself" >&2; exit 1; }
+                ! grep -q ' act=1 ' "$tmp/bs_fever_none.log" || { echo "FAIL [bs_fever]: the Fever started with --fever original and no press" >&2; exit 1; }
+                n=$(sed -n 's/^respect_trace: .* tgt=\([0-9.]*\) .*/\1/p' "$tmp/bs_fever_auto.log" | grep -vx '1.0000' | sort -u | wc -l)
+                [ "$n" -eq 1 ] || { echo "FAIL [bs_fever]: the lane speed changed under --fever respect ($n values)" >&2; exit 1; }
+                echo "PASS [bs_fever]: CROSS starts the Fever, respect starts it by itself at the same lane speed, original alone does not"
                 ;;
             bs_bga_end)
                 # R50: after the background video ends the main loop must stay paced (sceCtrlReadBufferPositive waits for the vblank sample, as on the
@@ -942,7 +965,7 @@ PY
             esac
             ;;
         *)
-            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 ce_gameover_pace ce_pause_eq_pace tex_upscale exit_dialog options_dialog options_restart bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_sos_full_off bs_bga_end)" >&2
+            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 ce_gameover_pace ce_pause_eq_pace tex_upscale exit_dialog options_dialog options_restart bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_sos_full_off bs_bga_end bs_fever)" >&2
             exit 2
             ;;
     esac
