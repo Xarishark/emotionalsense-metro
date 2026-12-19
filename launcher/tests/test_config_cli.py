@@ -101,7 +101,7 @@ class TestConfigAndCli(unittest.TestCase):
 
     def test_link_charts_and_son_of_sun_full_options(self):
         d = metro_config.validate_config({})
-        self.assertEqual((d["link_charts"], d["son_of_sun_full"]), ("on", "off"))
+        self.assertEqual((d["link_charts"], d["son_of_sun_full"]), ("on", "on"))
         cfg = metro_config.validate_config({"link_charts": "off", "son_of_sun_full": "on"})
         self.assertEqual((cfg["link_charts"], cfg["son_of_sun_full"]), ("off", "on"))
         env = metro_config.build_run_env(cfg, {})

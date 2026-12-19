@@ -16,6 +16,11 @@ numbers): they become the release notes on GitHub. The technical list under
 
 - **Clazziquai Edition: menus no longer race after a failed song or on the pause screen.**
 
+### Changed
+
+- Black Square: the full-length Son of Sun is on by default (the video-end pacing fix of R50 resolved its broken combo and score). A saved
+  `son_of_sun_full: off` is kept.
+
 ### Fixed
 
 - Calibration: with a texture pack on, its screens were not drawn (the overlay registry held 4 clients, the calibration was the 5th).

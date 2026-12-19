@@ -94,7 +94,7 @@
  "hint.score": "Respect: a score out of 1,000,000 on the result screen. Club Tour stays original.",
  "hint.unlock_all": "Unlocks every song, mode and item without touching the records already in your save.",
  "hint.link_charts": "Clazziquai Edition plays the Link Disc charts (NM/HD/MX/RD) from Black Square when its disc is prepared.",
- "hint.son_of_sun_full": "Adds the full-length Son of Sun to the Arcade and Freestyle lists (Black Square). Experimental.",
+ "hint.son_of_sun_full": "Adds the full-length Son of Sun to the Arcade and Freestyle lists (Black Square).",
  "hint.key_match": "Strict: pressing the wrong key at a note's time is a BREAK, as in the Japanese version. Original counts the note. Black Square only.",
  "hint.green_notes": "Normal: green notes become ordinary notes and never mute the music when missed. Black Square only.",
  "hint.audio_buf": "Audio buffer: lower is quicker, raise it if the sound crackles. Auto is 32 ms.",

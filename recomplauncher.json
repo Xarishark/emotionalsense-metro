@@ -116,12 +116,12 @@
     },
     {
       "id": "son_of_sun_full", "label": "Black Square: full Son of Sun", "group": "Gameplay",
-      "help": "Adds the full-length Son of Sun to the Arcade and Freestyle lists. Experimental.",
+      "help": "Adds the full-length Son of Sun to the Arcade and Freestyle lists.",
       "choices": [
         { "label": "Off", "set": { "son_of_sun_full": "\"off\"" } },
         { "label": "On", "set": { "son_of_sun_full": "\"on\"" } }
       ],
-      "defaults": { "son_of_sun_full": "\"off\"" }
+      "defaults": { "son_of_sun_full": "\"on\"" }
     },
     {
       "id": "confirm", "label": "Confirm button", "group": "Controls",

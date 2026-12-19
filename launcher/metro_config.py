@@ -102,7 +102,7 @@ CONFIG_DEFAULTS: dict = {
     "key_match": "strict",     # original (a wrong key counts the note) | strict (BREAK, as in BS-JP) (Black Square)
     "green_notes": "normal",   # original | normal (green notes are ordinary and never mute the music) (Black Square)
     "link_charts": "on",         # on | off: Link Disc charts on the Clazziquai Edition (needs the Black Square disc prepared)
-    "son_of_sun_full": "off",    # off | on: the full-length Son of Sun in the Arcade/Freestyle lists (Black Square; experimental)
+    "son_of_sun_full": "on",     # off | on: the full-length Son of Sun in the Arcade/Freestyle lists (Black Square)
     "buttons": "auto",        # auto | playstation | xbox | steamdeck | nintendo | keyboard
     "confirm": "original",    # original (Circle) | cross (Cross confirms outside song)
     "high_fps": "auto",       # auto | off | on | 75 | 90 | 120 | 144 | ...

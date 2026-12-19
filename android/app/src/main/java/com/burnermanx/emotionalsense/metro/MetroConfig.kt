@@ -32,7 +32,7 @@ object MetroConfig {
         "key_match" to "strict",
         "green_notes" to "normal",
         "link_charts" to "on",
-        "son_of_sun_full" to "off",
+        "son_of_sun_full" to "on",
         "buttons" to "auto",
         "confirm" to "original",
         "high_fps" to "auto",
