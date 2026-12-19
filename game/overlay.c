@@ -3,6 +3,7 @@
 
 #include <string.h>
 
+#include <psprecomp/log.h>
 #include <psprecomp/window.h>
 
 typedef int (*draw_fn)(uint32_t *, int, int);
@@ -31,7 +32,10 @@ static uint64_t dispatch_gen(void) {
 }
 
 int metro_overlay_add(draw_fn draw, gen_fn gen) {
-    if (g_n >= METRO_OVERLAY_MAX) return -1;
+    if (g_n >= METRO_OVERLAY_MAX) {
+        psp_log("overlay: registry full (%d), a client will not be drawn\n", METRO_OVERLAY_MAX);
+        return -1;
+    }
     g_draw[g_n] = draw; g_gen[g_n] = gen; g_n++;
     psp_window_set_overlay(dispatch);
     psp_window_set_overlay_gen(dispatch_gen);

@@ -18,6 +18,10 @@ numbers): they become the release notes on GitHub. The technical list under
 
 ### Fixed
 
+- Calibration: with a texture pack on, its screens were not drawn (the overlay registry held 4 clients, the calibration was the 5th).
+- Calibration: a tap later than 250 ms changed sign (280 ms read as -220 ms); the tap window now covers the whole audio offset range.
+- Calibration: cancelling while a stage was still loading opened it anyway; the 4B test average no longer adds up earlier runs;
+  "Finish early" keeps the taps already made; "Reset offsets" goes to the result screen to be saved; a failed save is logged.
 - CE: GAME OVER and the pause menu (where the SOUND EQUALIZER setting jumped by several values per press) are paced again: the pad read
   waits for the vblank sample, as on the PSP (`METRO_CTRL_READ_BLOCKS`, as the Black Square since R50).
 

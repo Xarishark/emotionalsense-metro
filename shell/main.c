@@ -106,6 +106,8 @@ static const char *const k_dlg_flag[] = { "--speed", "--fever", "--score", "--un
                                           "--high-fps", "--tex-pack", "--tex-filter", "--audio-buf", "--audio-offset", "--video-offset", NULL };
 static const char *const k_dlg_env[] = { "SPEED", "FEVER", "SCORE", "UNLOCK_ALL", "BUTTONS", "CONFIRM", "KEY_MATCH", "GREEN_NOTES",
                                          "HIGH_FPS", "TEX_PACK", "TEX_FILTER", "AUDIO_BUF", "AUDIO_OFFSET", "VIDEO_OFFSET", NULL };
+/* The in-game calibration writes these two to launcher.json: they are also dropped on a disc switch, or the other game gets the old value. */
+static int av_flag(const char *a) { return !strcmp(a, "--audio-offset") || !strcmp(a, "--video-offset"); }
 static int dlg_flag(const char *a) { for (int i = 0; k_dlg_flag[i]; i++) if (!strcmp(a, k_dlg_flag[i])) return 1; return 0; }
 
 int main(int argc, char **argv) {
@@ -201,7 +203,7 @@ int main(int argc, char **argv) {
     for (char *t = strtok(seqc, ","); t && nsteps < MAX_STEPS; t = strtok(NULL, ",")) steps[nsteps++] = t;
 
     const char *env_script = getenv("EMOTIONALSENSE_METRO_SCRIPT") ? strdup(getenv("EMOTIONALSENSE_METRO_SCRIPT")) : NULL;
-    int last_rc = 0, passthru = 0, fails = 0, switches = 0, arrived_by_switch = 0, restarts = 0, from_json = 0;
+    int last_rc = 0, passthru = 0, fails = 0, switches = 0, arrived_by_switch = 0, restarts = 0, from_json = 0, av_json = 0;
     double prev_stop = 0;
     const char *cur = seq ? NULL : start ? start : g_game[0].key;
     for (int n = 0; !g_quit; n++) {
@@ -236,8 +238,8 @@ int main(int argc, char **argv) {
         if (g_game[gi].ms[0]) { av[ac++] = "--ms"; av[ac++] = g_game[gi].ms; }
         if (frames > 0 || auto_loops) { av[ac++] = "--frames"; av[ac++] = fr; }
         if (config) { av[ac++] = "--config"; av[ac++] = (char *)config; }
-        for (int i = 0; i < g_game[gi].narg; i++) { if (from_json && dlg_flag(g_game[gi].arg[i])) { i++; continue; } av[ac++] = g_game[gi].arg[i]; }
-        for (int i = 0; i < nextra; i++) { if (from_json && dlg_flag(extra[i])) { i++; continue; } av[ac++] = extra[i]; }
+        for (int i = 0; i < g_game[gi].narg; i++) { if ((from_json && dlg_flag(g_game[gi].arg[i])) || (av_json && av_flag(g_game[gi].arg[i]))) { i++; continue; } av[ac++] = g_game[gi].arg[i]; }
+        for (int i = 0; i < nextra; i++) { if ((from_json && dlg_flag(extra[i])) || (av_json && av_flag(extra[i]))) { i++; continue; } av[ac++] = extra[i]; }
         av[ac] = NULL;
         metro_shell_api api = { .window = win, .title_hold = seq && frames == 0 ? hold : auto_loops && switches >= 2 * auto_loops ? 60 : 0, .switch_enabled = can_switch, .skip_opening = arrived_by_switch || auto_loops || force_skip, .pad_style = pad_style };
         const int rc = run(&api, ac, av);
@@ -280,7 +282,10 @@ int main(int argc, char **argv) {
                 int known = 0;
                 for (int i = 0; i < g_ngames; i++) known |= !strcmp(g_game[i].key, to);
                 if (!known) g_quit = 1;
-                else { cur = to; arrived_by_switch = 1; prev_stop = api.stop_s; switches++; }
+                else {
+                    cur = to; arrived_by_switch = 1; prev_stop = api.stop_s; switches++;
+                    if (config) { av_json = 1; unsetenv("EMOTIONALSENSE_METRO_AUDIO_OFFSET"); unsetenv("EMOTIONALSENSE_METRO_VIDEO_OFFSET"); }
+                }
             } else {
                 g_quit = 1;
                 if (auto_loops && switches < 2 * auto_loops) printf("shell: no switch happened in run %d (rc %d)\n", n + 1, rc);

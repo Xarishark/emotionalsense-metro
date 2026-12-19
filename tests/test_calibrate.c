@@ -7,6 +7,7 @@
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 int main(void) {
     /* 1. Pure median + outlier rejection */
@@ -23,6 +24,18 @@ int main(void) {
         int med = 99;
         assert(metro_calib_compute_median_ms(too_few, 3, &med, NULL, NULL) == 0);
         assert(med == 99);
+    }
+
+    /* A late tap keeps its sign up to the largest configurable audio offset (Bluetooth: 280 ms must not read as -220) */
+    for (int lat = -100; lat <= METRO_AUDIO_OFFSET_MAX; lat += 20) {
+        int s[8], med = 0;
+        for (int i = 0; i < 8; i++) {
+            const double t = (4 + i) * (double)METRO_CALIB_BEAT_MS + lat + (i % 3 - 1) * 15;
+            s[i] = (int)(t - metro_calib_tap_beat(t) * (double)METRO_CALIB_BEAT_MS);
+        }
+        assert(metro_calib_compute_median_ms(s, 8, &med, NULL, NULL) == 1);
+        if (abs(med - lat) > 15) fprintf(stderr, "latency %d ms read as %d ms\n", lat, med);
+        assert(abs(med - lat) <= 15);
     }
 
     /* 2. 4B calibration chart validity & non-silent audio synthesis */

@@ -84,6 +84,10 @@ if(NOT CMAKE_CROSSCOMPILING)
     target_link_libraries(test_calibrate PRIVATE m)
     add_test(NAME calibrate COMMAND test_calibrate)
 
+    add_executable(test_overlay tests/test_overlay.c game/overlay.c)
+    target_include_directories(test_overlay PRIVATE psprecomp/include)
+    add_test(NAME overlay COMMAND test_overlay)
+
     add_executable(test_tribute tests/test_tribute.c)
     add_test(NAME tribute COMMAND test_tribute)
 

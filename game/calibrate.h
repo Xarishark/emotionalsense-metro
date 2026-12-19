@@ -4,6 +4,9 @@
 
 #include <stdint.h>
 
+/* The beat a tap at `ms` of song time belongs to; `ms - beat * METRO_CALIB_BEAT_MS` is its error. */
+int metro_calib_tap_beat(double ms);
+
 /* Register the calibration overlay (call after metro_dialog_init so it draws on top). */
 void metro_calibrate_init(const char *root);
 /* Reset static state between shell runs. */
