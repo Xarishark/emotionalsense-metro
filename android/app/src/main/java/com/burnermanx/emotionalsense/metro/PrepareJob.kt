@@ -177,7 +177,7 @@ object PrepareJob {
                         intent.getParcelableExtra(Intent.EXTRA_INTENT)
                     }
                     if (confirmIntent != null) {
-                        confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        // no NEW_TASK: it would bring back the installer's old task, with an abandoned session's dialog
                         pendingConfirm = confirmIntent
                         openConfirm()
                     }
