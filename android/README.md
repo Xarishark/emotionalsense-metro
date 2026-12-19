@@ -54,7 +54,9 @@ mudar (o stamp do kit entra no dex).
 1. **LauncherActivity** (tema do Metro): SAF (`ACTION_OPEN_DOCUMENT`) escolhe ISO/CSO/ZSO; o SFO identifica a edição
    (`ce_kr` = ULKS46190 1.04, `bs_kr` = ULKS46189 1.13). SETUP/LOADING/PLAY/OPTIONS; o log e o progresso do trabalho
    vêm do `PrepareJob` (sobrevive à rotação e ao app em segundo plano) com notificação do `PrepareService`.
-2. **Preparo no aparelho** (`RecompPipeline`): extrai o disco para `filesDir` (ou `editions/bs_kr/`), grava
+2. **Preparo no aparelho** (`RecompPipeline`): antes de gravar qualquer coisa, confere tamanho e SHA-256 da imagem
+   (setores de 2048 bytes; tabela em `Edition.kt`, igual à de `launcher/metro_edition.py`). Depois extrai o disco para
+   `filesDir` (ou `editions/bs_kr/`), com o marcador `.extracted.json` (o SHA-256) gravado por último; grava
    `disc_lba.txt`, executa `libpspdecrypt.so` como processo separado, confere o SHA-256 do EBOOT decifrado,
    reloca com `libmetro_prxreloc.so`, roda `liballegrexrecomp.so funcs` + `emit ... metro --extern ...` para
    `gen/metro_*.c`, compila com `libclang21.so` do kit e linka com `liblld.so`. O kit tem `objs/` do host por edição e

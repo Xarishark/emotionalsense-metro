@@ -16,8 +16,21 @@ numbers): they become the release notes on GitHub. The technical list under
 
 - **Clazziquai Edition: menus no longer race after a failed song or on the pause screen.** Black Square gets Auto Fever
   back and plays the full Son of Sun by default.
+- **Safer preparation, on PC and Android.** The launcher first checks that your disc image is identical to the
+  original disc, and only then writes anything. A bad dump is refused and your install stays as it was.
+
+### Security
+
+- The disc image (ISO, CSO/ZSO, CHD) is checked by size and SHA-256 before anything is written, on PC and Android.
+  Installs made before this check keep working; they are checked the next time an image is read.
+- Disc images with unsafe file names are refused.
+- Extracting another image replaces the whole `disc/` folder (saves in `ms/` are not touched); the module and the
+  settings file are written atomically.
+- Android: the launcher's internal requests (install result, game restart) no longer accept other apps.
 
 ### Changed
+
+- Android: the header button cycles the theme through Auto, Light and Dark (PR #18).
 
 - Black Square: Auto Fever (`Respect`) is back: the Fever fires by itself when the gauge is full and the lane keeps your speed. The Fever
   itself comes from the effector picked on song select (Triangle): with OFF there is no Fever, x7 is still charged by hand. With the AUTO x5
@@ -33,6 +46,9 @@ numbers): they become the release notes on GitHub. The technical list under
   "Finish early" keeps the taps already made; "Reset offsets" goes to the result screen to be saved; a failed save is logged.
 - CE: GAME OVER and the pause menu (where the SOUND EQUALIZER setting jumped by several values per press) are paced again: the pad read
   waits for the vblank sample, as on the PSP (`METRO_CTRL_READ_BLOCKS`, as the Black Square since R50).
+- Android: the install confirmation shows up when you return to the launcher, and Cancel ends a pending install;
+  "Calibrate" works with the game still open in the background; "Prepare" after a preparation is about the edition on
+  screen, not the last image picked.
 
 ## [0.1.0] - 2026-12-18
 

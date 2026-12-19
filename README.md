@@ -22,6 +22,7 @@
 - Your own **ISO of DJMAX Portable Clazziquai Edition** (Korea `ULKS-46190`, version 1.04) or **DJMAX Portable
   Black Square** (Korea `ULKS-46189`, version 1.13), or a **CHD** made from it (PC), or a CSO/ZSO image. Other
   discs (including Black Square Japan) are refused for now. Android accepts ISO, CSO and ZSO (not CHD).
+  The image must be identical to the original disc (size and SHA-256 are checked before anything is written).
 - A computer with a Vulkan graphics driver (the software renderer works too, but slowly) or an **Android
   8.0+** phone or tablet (arm64 or x86_64).
 - Nothing else: the compiler travels inside the launcher, so no CMake, git, compiler, `-dev` packages or
