@@ -17,6 +17,10 @@ numbers): they become the release notes on GitHub. The technical list under
 - **Link Disc mode works.** With both games prepared, the Black Square plays the Clazziquai songs as on the PSP, with no
   disc to swap. On Linux and Steam Deck, the Link Disc entry of either title menu goes straight to it.
   On Windows and Android it is reached from the Black Square menu; the Clazziquai entry says so.
+- **The game tells you about new versions** (copies downloaded from GitHub). A dialog on the title screen offers the
+  update, and **Check for updates** in the in-game options asks right away. The launcher downloads it, checks it and
+  recompiles the game; no need to choose your disc again. The daily check can be turned off in the launcher; under
+  RecompLauncher or Quiver it never runs.
 - **The song's title card stays for 2 seconds** before the gameplay, however fast the song loads.
 - **Clazziquai Edition: menus no longer race after a failed song or on the pause screen.** Black Square gets Auto Fever
   back and plays the full Son of Sun by default.
@@ -31,6 +35,8 @@ numbers): they become the release notes on GitHub. The technical list under
 - The disc image (ISO, CSO/ZSO, CHD) is checked by size and SHA-256 before anything is written, on PC and Android.
   Installs made before this check keep working; they are checked the next time an image is read.
 - Disc images with unsafe file names are refused.
+- The program now connects to GitHub to look for new versions (once a day, can be turned off; Android gains the
+  Internet permission for it). Downloads are checked against the release's `SHA256SUMS`.
 - Extracting another image replaces the whole `disc/` folder (saves in `ms/` are not touched); the module and the
   settings file are written atomically.
 - Android: the launcher's internal requests (install result, game restart) no longer accept other apps.
