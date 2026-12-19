@@ -17,6 +17,7 @@ import metro_config  # noqa: E402
 import metro_edition  # noqa: E402
 import metro_pipeline  # noqa: E402
 from test_cso_iso import build_cso, build_sfo, build_synthetic_iso  # noqa: E402
+from test_prxreloc import _make_synthetic_prx  # noqa: E402
 
 SFO = build_sfo({"DISC_ID": "ULKS46190", "DISC_VERSION": "1.04", "TITLE": "CE MOCK"})
 ISO = build_synthetic_iso(SFO, b"eboot one")
@@ -124,6 +125,27 @@ class DiscGuard(unittest.TestCase):
             with metro_pipeline.Iso9660(path) as iso:
                 with self.assertRaisesRegex(metro_pipeline.PipelineError, "unsafe", msg=repr(name)):
                     iso.walk()
+
+    def test_a_truncated_module_is_rebuilt(self):
+        raw = _make_synthetic_prx([0x00000000], [0x00000010], 0x00010000, [])
+        ref = dataclasses.replace(metro_edition.EDITIONS["ce_kr"], sha256=hashlib.sha256(raw).hexdigest())
+        eboot = self.data / "disc/PSP_GAME/SYSDIR/EBOOT.BIN"
+        eboot.parent.mkdir(parents=True)
+        eboot.write_bytes(b"~PSP")
+        tool = self.root / "pspdecrypt"
+        tool.write_text("")
+        pipe = self.pipeline(ISO, pspdecrypt=tool)
+        calls = []
+        pipe.run_cmd = lambda cmd, **_kw: (calls.append(cmd), Path(cmd[3]).write_bytes(raw))
+        with mock.patch.dict(metro_edition.EDITIONS, {"ce_kr": ref}):
+            pipe.step_decrypt()
+            good = pipe.elf.read_bytes()
+            pipe.elf.write_bytes(good[:10])         # truncated by an older version
+            pipe.step_decrypt()
+            self.assertEqual((pipe.elf.read_bytes(), len(calls)), (good, 1))
+            pipe.raw_elf.write_bytes(raw[:10])      # the decrypted file itself
+            pipe.step_decrypt()
+        self.assertEqual((pipe.raw_elf.read_bytes(), pipe.elf.read_bytes(), len(calls)), (raw, good, 2))
 
     def test_config_is_replaced_whole(self):
         metro_config.save_config(self.data, dict(metro_config.CONFIG_DEFAULTS))
