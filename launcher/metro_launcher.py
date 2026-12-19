@@ -258,6 +258,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="Clazziquai Edition: Auto Fever and no lane speed-up in Fever (Club Tour stays original; Black Square always original)")
     p.add_argument("--score", choices=metro_config.RESPECT_VALUES, default=None,
                    help="Respect 1,000,000-point score (Club Tour stays original)")
+    p.add_argument("--judgment", choices=metro_config.JUDGMENT_VALUES, default=None,
+                   help="Judgment windows: the disc's (original) or a wider MAX 100%% (respect, default; Club Tour stays original)")
     p.add_argument("--unlock-all", choices=metro_config.UNLOCK_VALUES, default=None,
                    help="Unlock all songs, modes and items without overwriting records (default: on)")
     p.add_argument("--key-match", choices=metro_config.BS_PLAY["key_match"], default=None,
@@ -266,8 +268,6 @@ def build_parser() -> argparse.ArgumentParser:
                    help="Black Square: green notes become ordinary notes and never mute the music (default: normal)")
     p.add_argument("--link-charts", choices=metro_config.UNLOCK_VALUES, default=None,
                    help="Clazziquai Edition: use the Link Disc charts of the Black Square disc (default: on)")
-    p.add_argument("--son-of-sun-full", choices=metro_config.UNLOCK_VALUES, default=None,
-                   help="Black Square: add the full-length Son of Sun to the Arcade/Freestyle lists (default: off; experimental)")
     p.add_argument("--buttons", choices=metro_config.BUTTONS_VALUES, default=None,
                    help="Button glyph style in menus (default: auto = the controller used last; Vulkan renderer only)")
     p.add_argument("--confirm", choices=metro_config.CONFIRM_VALUES, default=None,
@@ -315,7 +315,7 @@ def _apply_cli_overrides(cfg: dict, args: argparse.Namespace) -> dict:
     if args.edition is not None:
         merged["edition"] = args.edition
     for key in ("renderer", "scale", "internal_scale", "fullscreen", "fps", "verbose", "perf", "trace_audio",
-                *metro_config.RESPECT_KEYS, "unlock_all", *metro_config.BS_PLAY, "link_charts", "son_of_sun_full", "buttons", "confirm", "high_fps",
+                *metro_config.RESPECT_KEYS, "unlock_all", *metro_config.BS_PLAY, "link_charts", "buttons", "confirm", "high_fps",
                 "tex_pack", "tex_filter", "tex_model", "texpack_auto", "audio_buf", "audio_offset", "video_offset", "theme", "language"):
         val = getattr(args, key)
         if val is not None:
@@ -409,6 +409,8 @@ def main(argv: Optional[list[str]] = None) -> int:
             return 1
 
     if args.prepare:
+        import metro_i18n
+        metro_i18n.set_language(args.language or metro_config.load_config(data_dir)["language"])
         lines = ProgressLines() if args.progress_lines else None
         log = (lambda s: print(s, file=sys.stderr)) if lines else print
         prog = lines.progress if lines else (lambda f, s: None)

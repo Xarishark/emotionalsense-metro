@@ -84,6 +84,7 @@ no pre-generated masks.
   | Game | Auto velocity (`speed`) | Original, Respect | yes |
   | Game (Clazziquai only) | Auto fever (`fever`) | Original, Respect | yes |
   | Game | Score (`score`) | Original, Respect | yes |
+  | Game | Judgment windows (`judgment`) | Original, Portable 3, Respect | yes |
   | Game | Unlock everything (`unlock_all`) | On, Off | restart |
   | Game (Black Square only) | Wrong key on a note (`key_match`) | Counts (original), Strict (BREAK) | live |
   | Game (Black Square only) | Green notes (`green_notes`) | Original, Normal | live |

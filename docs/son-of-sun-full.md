@@ -38,10 +38,8 @@ abaixo da original (6/11, 7/11; sem a opção, 6/10) e a partida roda com o byte
 ## Recordes e save
 As tabelas do perfil têm 51 músicas (918 entradas de 10 bytes, 18 por música): o id 48 tem as suas, sem relação com o id 22. Medido em `DEVOLUTIVA.md`.
 
-## Ligar (desligada por padrão desde 2026-12-14)
-No Arcade e no Freestyle, a jogada da full quebra combo, holds, fever e pontuação (na missão do DJ ECO, no Club Tour, ela funciona).
-Até a correção, a full só entra com `EMOTIONALSENSE_METRO_SON_OF_SUN_FULL=1` (testes) ou `son_of_sun_full: on` no
-`launcher.json` / `--son-of-sun-full on` (experimental; ver [launcher.md](launcher.md)).
+## Sempre ligada (19/12/2026)
+Não há opção: a versão completa entra nas listas do Arcade e do Freestyle sempre que o disco tem os arquivos.
 
 ## Contêiner: bloco final
 O jogo lê o corpo cifrado de um `.tpk` em blocos inteiros de 16 B e os arquivos originais terminam alinhados. O corpo montado por `lk_tpk_build` agora

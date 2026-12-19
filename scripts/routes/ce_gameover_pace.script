@@ -1,0 +1,19 @@
+# Route: ce_gameover_pace (CE-KR). Arcade 2B, first song, no hits until the life runs out, then GAME OVER -> DOWN (MUSIC SELECT) -> CIRCLE.
+120:0008:6
+160:2000:6
+
+# Title carousel (starts on CLUB TOUR) -> RIGHT to ARCADE, confirm with START/CIRCLE
+360:0020:6
+440:0008:6
+480:2000:6
+
+# Arcade mode select (default 2B INTRO MODE) -> confirm with CIRCLE
+580:2000:6
+630:2000:6
+
+# FreeSelectMusic -> start first song
+760:2000:6
+810:2000:6
+
+@25+1100:0040:6
+@25+1200:2000:6

@@ -50,8 +50,8 @@ class PrepareService : Service() {
                     NotificationChannel(CHANNEL, Txt.s("android.notif.channel"), NotificationManager.IMPORTANCE_LOW)
                 )
             }
-            val open = Intent(context, LauncherActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            // like the launcher icon: brings the task back as it is (CLEAR_TOP would close the installer's confirmation)
+            val open = context.packageManager.getLaunchIntentForPackage(context.packageName)!!
             val pi = PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val title = when (PrepareJob.kind) {
                 PrepareJob.Kind.INSTALL -> Txt.s("android.notif.install")

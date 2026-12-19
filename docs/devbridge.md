@@ -25,7 +25,9 @@ scripts/devbridge.py status | tail [-f] | stop
 scripts/devbridge.py logs                           # -> ~/.cache/metro-study/remote/<host>/<date-time>/ (session.json, game.out, logs/)
 ```
 Linux plays through the shell (round 47): `push` sends `bin/libmetro_game_<edition>.so` (the default is `<data>/game/`, `METRO_EDITION` picks the edition) and `bin/emotionalsense-metro-shell` (from `<data>/shell/`, or beside `--game`'s `../shell/`), and `run-dev.sh` opens the shell with the options after `--`.
-Everything lives under `~/emotionalsense-metro-dev/` on the device (`bin/`, `data/`, `run-dev.sh`, `next-run.args`, `game.out`,
+With `<data>/editions/bs_kr/game/libmetro_game_bs_kr.so` present, `push` also sends Black Square and `run-dev.sh` starts both games
+with the title switch. `next-run.env` (optional, on the device) holds `export` lines for options the launcher passes only in the
+environment, such as `EMOTIONALSENSE_METRO_TRACE_RESPECT=1`. Everything lives under `~/emotionalsense-metro-dev/` on the device (`bin/`, `data/`, `run-dev.sh`, `next-run.args`, `game.out`,
 `run.pid`, `run.exit`). `push` is incremental (`rsync --partial`). A `module -> disc` link is recreated, not duplicated.
 
 `session.json` has device, OS, glibc, GPU, build commit, mode, options, start/end, exit code, average and minimum FPS (`shown/s` of

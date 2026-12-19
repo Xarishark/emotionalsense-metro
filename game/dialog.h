@@ -22,6 +22,8 @@ void metro_dialog_request_options(void);
 extern int metro_switch_enabled;
 #define METRO_SWITCH_CE 1
 #define METRO_SWITCH_BS 2
+#define METRO_SWITCH_LINK 4      /* L held and R: the Link Disc */
+extern int metro_link_from;      /* shell_api.link_from of this run */
 #define METRO_SWITCH_RESTART 3   /* "Restart the game" inside the shell: the shell loads this edition again (same window) */
 extern int metro_shell_mode;   /* 1: running as a library under the shell */
 int metro_switch_request(void);

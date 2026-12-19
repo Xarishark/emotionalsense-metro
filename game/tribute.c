@@ -6,6 +6,7 @@
 #include "edition.h"
 #include "calibrate.h"
 #include "tribute.h"
+#include "linkdisc.h"
 
 #if METRO_HAS_TRIBUTE
 #include "tribute_calc.h"
@@ -70,7 +71,12 @@ static uint32_t fade_tick_of(uint32_t sp) {
 }
 
 static int in_tribute_song(void) {
-    return psp_read32(METRO_SCENE_WORD) == METRO_SCENE_MAINGAME && psp_read8(METRO_GAME_SONG_BYTE) == METRO_TRIBUTE_SONG_ID &&
+#ifdef METRO_TRIBUTE_SONG_ID_LINK
+    const uint32_t id = metro_linkdisc_swapped() ? METRO_TRIBUTE_SONG_ID_LINK : METRO_TRIBUTE_SONG_ID;
+#else
+    const uint32_t id = METRO_TRIBUTE_SONG_ID;
+#endif
+    return psp_read32(METRO_SCENE_WORD) == METRO_SCENE_MAINGAME && psp_read8(METRO_GAME_SONG_BYTE) == id &&
            psp_read32(METRO_APP_PTR) != 0u;
 }
 

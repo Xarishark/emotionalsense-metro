@@ -1,4 +1,4 @@
-/* fever.c -- Optional Respect Auto Fever for EmotionalSense-Metro (CE-KR / ULKS-46190).
+/* fever.c -- Optional Respect Auto Fever for EmotionalSense-Metro (CE-KR / ULKS-46190; BS-KR since R71, addresses in editions/bs_kr.h).
  *
  * Original game behavior (docs/ce-gameplay-addrs.md):
  *   - Fever sub-object at *METRO_APP_PTR + METRO_MG_OFF_FEVER (+0x34824).
@@ -33,7 +33,7 @@ int metro_fever_respect = 0; /* default: original */
 #ifdef METRO_FN_FEVER_TICK
 /* CE: the native Auto Fever (Fever+0x166, 0x0004BAE4) is a discounted path: the level stops at x3 (0x0004BBC4 clamps it to 2),
  * against x5 for the button path (0x0004D264). So the flag stays 0 and the host presses the button for the player: when the
- * gauge is full (READY) Fever::Tick runs the same trigger the button runs. Editions without METRO_FN_FEVER_TICK use the flag. */
+ * gauge is full (READY) Fever::Tick runs the same trigger the button runs (x7 effector included on Black Square). Editions without METRO_FN_FEVER_TICK use the flag. */
 #define METRO_AUTO_BY_TRIGGER 1
 static int fever_active(void);
 void METRO_CAT(psp_func_, METRO_CALL_FEVER_TRIGGER)(void);
@@ -41,7 +41,13 @@ void METRO_REAL(METRO_FN_FEVER_TICK)(void);
 void METRO_WRAP(METRO_FN_FEVER_TICK)(void) {
     uint32_t fever = psp_cpu.r[PSP_REG_A0];
     if (fever_active() && psp_mem_ptr(fever + METRO_FEVER_OFF_TYPE2_HOLD, 1) &&
-        !psp_read8(fever + METRO_FEVER_OFF_DISABLED) && !psp_read8(fever + METRO_FEVER_OFF_TYPE2_HOLD) &&
+        !psp_read8(fever + METRO_FEVER_OFF_DISABLED) &&
+#ifndef METRO_FEVER_AUTO_X7
+        !psp_read8(fever + METRO_FEVER_OFF_TYPE2_HOLD) &&
+#endif
+#ifdef METRO_FEVER_KEEP_NATIVE_AUTO
+        !psp_read8(fever + METRO_FEVER_OFF_AUTO) &&
+#endif
         psp_read8(fever + METRO_FEVER_OFF_READY)) {
         uint32_t r[PSP_NUM_GPR];   /* Tick's own arguments (fever, dt) must survive the extra call */
         float f[32];
@@ -108,7 +114,14 @@ void metro_fever_tick(void) {
     uint8_t disabled = psp_read8(fever + METRO_FEVER_OFF_DISABLED);
     if (!disabled) {
 #ifdef METRO_AUTO_BY_TRIGGER
+#ifdef METRO_FEVER_KEEP_NATIVE_AUTO
+        /* the game's own auto fires; give it the button's gauge sizes so it is not discounted */
+        if (psp_read8(fever + METRO_FEVER_OFF_AUTO) != 0) {
+            for (uint32_t row = fever + METRO_FEVER_OFF_ROWS, i = 0; i < 5; i++, row += 22u) psp_write16(row + 6u, psp_read16(row + 4u));
+        }
+#else
         if (psp_read8(fever + METRO_FEVER_OFF_AUTO) != 0) psp_write8(fever + METRO_FEVER_OFF_AUTO, 0);
+#endif
 #else
         if (psp_read8(fever + METRO_FEVER_OFF_AUTO) == 0) {
             psp_write8(fever + METRO_FEVER_OFF_AUTO, 1);

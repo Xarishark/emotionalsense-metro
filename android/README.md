@@ -54,7 +54,9 @@ mudar (o stamp do kit entra no dex).
 1. **LauncherActivity** (tema do Metro): SAF (`ACTION_OPEN_DOCUMENT`) escolhe ISO/CSO/ZSO; o SFO identifica a edição
    (`ce_kr` = ULKS46190 1.04, `bs_kr` = ULKS46189 1.13). SETUP/LOADING/PLAY/OPTIONS; o log e o progresso do trabalho
    vêm do `PrepareJob` (sobrevive à rotação e ao app em segundo plano) com notificação do `PrepareService`.
-2. **Preparo no aparelho** (`RecompPipeline`): extrai o disco para `filesDir` (ou `editions/bs_kr/`), grava
+2. **Preparo no aparelho** (`RecompPipeline`): antes de gravar qualquer coisa, confere tamanho e SHA-256 da imagem
+   (setores de 2048 bytes; tabela em `Edition.kt`, igual à de `launcher/metro_edition.py`). Depois extrai o disco para
+   `filesDir` (ou `editions/bs_kr/`), com o marcador `.extracted.json` (o SHA-256) gravado por último; grava
    `disc_lba.txt`, executa `libpspdecrypt.so` como processo separado, confere o SHA-256 do EBOOT decifrado,
    reloca com `libmetro_prxreloc.so`, roda `liballegrexrecomp.so funcs` + `emit ... metro --extern ...` para
    `gen/metro_*.c`, compila com `libclang21.so` do kit e linka com `liblld.so`. O kit tem `objs/` do host por edição e
@@ -66,7 +68,7 @@ mudar (o stamp do kit entra no dex).
 4. **GameActivity** (`SDLActivity`, processo `:game`): carrega `libSDL2.so`, `libavutil.so`, `libavcodec.so` e o `.so`
    da edição pelo `nativeLibraryDir` do pacote do módulo (`System.load`). Passa `--data` (pasta da edição),
    `--config filesDir`, `--edition`, `--ms filesDir/ms`; o host lê o `launcher.json` (o mesmo do PC) e o app aplica
-   por env/CLI o que o host não lê do JSON (`verbose`, `perf`, `trace_audio`, `link_charts`, `son_of_sun_full`,
+   por env/CLI o que o host não lê do JSON (`verbose`, `perf`, `trace_audio`, `link_charts`,
    `renderer`, `internal_scale`, `fps`). O diálogo de opções do jogo grava `launcher.json`; ao voltar, o launcher relê.
    "Abrir o launcher"/"Reiniciar o jogo" usam JNI no host (`openLauncherFromGame`/`restartFromGame`).
 5. **Toque**: o overlay atual do Metro (PAD simples, `TouchOverlay.java`) é mantido; a opção Android "Controles na
@@ -93,7 +95,7 @@ não tem permissão de INTERNET. `psp-files/` nunca é tocado pelo Android.
   `texpack_auto` e a ação "abrir pasta de dados" ficam fora. `open_data` foi trocado por "Exportar logs" (perf/renderer
   é o que o jogador consegue compartilhar). `edition`, `language`, `theme`, `renderer`, `internal_scale`, `fps`,
   `high_fps`, `tex_filter`, `buttons`, `confirm`, `speed`, `fever`, `score`, `unlock_all`, `key_match`, `green_notes`,
-  `link_charts`, `son_of_sun_full`, `audio_buf`, `audio_offset`, `verbose`, `perf` e `trace_audio` estão na UI.
+  `link_charts`, `audio_buf`, `audio_offset`, `verbose`, `perf` e `trace_audio` estão na UI.
 
 ## Testes
 

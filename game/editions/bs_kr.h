@@ -16,7 +16,15 @@
 #define METRO_HAS_AUDIO_OFFSET     1
 #define METRO_HAS_UNLOCK           1
 #define METRO_HAS_RESPECT          1
-#define METRO_HAS_FEVER            0   /* the native Auto Fever is unreliable here: forced off and hidden (Round 66) */
+/* The title carousel's selected entry, at *METRO_APP_PTR + OFF: 17, 20, ... 35 in steps of 3 (step 0x0002D448; 17 CLUB TOUR) */
+#define METRO_TITLE_ITEM_OFF    0x000000E8u
+#define METRO_TITLE_ITEM_LINK   32u
+#define METRO_LINK_SCENE_CHOOSE 7u            /* Link Disc menus: "Choose Link UMD" */
+#define METRO_LINK_SCENE_INSERT 5u            /* "insert the disc", install, "disc verified" */
+#define METRO_LINK_SCENE_TITLE  6u            /* the Link Disc title */
+#define METRO_LINK_WAIT_BS_RA 0x000C89E8u   /* "Change UMD to BLACK SQUARE", leaving the Link Disc by the game's own exit */
+#define METRO_LINK_WAIT_CE_RA 0x000CBC74u   /* the Link Disc screen that waits for the Clazziquai UMD (sceUmdGetDriveStat) */
+#define METRO_HAS_FEVER            1   /* auto-fever by trigger (fever.c, R71). Fever needs a select-screen EFFECTOR (0x1ACDF4): 0 off, 1 x5, 2 auto x5, 3 x7 hold */
 #define METRO_HAS_TRIBUTE          1
 #define METRO_HAS_HFPS_MOTION      1
 #define METRO_HAS_BUTTONS          1
@@ -137,6 +145,7 @@
 #define METRO_PANEL_OFF_PATTERN        0x00001B40u  /* u32 active pattern: 0=2B, 1=4B, 2=5B, 3=6B, 4=4BFX, 5=6BFX (CE 0x1B1C + 0x24) */
 #define METRO_PANEL_OFF_LANES          0x00001B44u  /* u32 lane count of the mode (5 in 4B): the host writes only those lanes (the CE has no such limit) */
 #define METRO_MG_OFF_JUDGE             0x000343F8u  /* CE 0x343AC */
+#define METRO_JUDGE_OFF_WINDOW_MULT    0x00000204u  /* f32 difficulty factor the windows are multiplied by (CE 0x1B8) */
 #define METRO_JUDGE_OFF_MAX_COMBO      0x0000014Cu  /* the Judge fields move by +0x3C (CE 0x10C) */
 #define METRO_JUDGE_OFF_COMBO          0x00000150u
 #define METRO_JUDGE_OFF_SCORE          0x00000158u  /* CE 0x11C */
@@ -146,12 +155,12 @@
 #define METRO_FEVER_OFF_READY          0x00000015u
 #define METRO_FEVER_OFF_NO_SPEEDUP     0x00000016u
 #define METRO_FEVER_OFF_SPEED_BOOSTED  0x00000017u
-#define METRO_FEVER_OFF_GAUGE_CUR      0x00000028u  /* trace only, the next ones too: not measured on the BS (CE values) */
-#define METRO_FEVER_OFF_GAUGE_MAX      0x0000002Cu
+#define METRO_FEVER_OFF_GAUGE_CUR      0x0000002Cu  /* u16; CE 0x28 (the BS object has one more word before it) */
+#define METRO_FEVER_OFF_GAUGE_MAX      0x00000030u  /* u16; CE 0x2C */
 #define METRO_FEVER_OFF_SAVED_SPD_IDX  0x00000034u
-#define METRO_FEVER_OFF_LEVEL          0x00000040u
-#define METRO_FEVER_OFF_LEVEL_ACC      0x00000041u
-#define METRO_FEVER_OFF_MULTIPLIER     0x00000042u
+#define METRO_FEVER_OFF_LEVEL          0x00000044u  /* CE 0x40, as the gauge */
+#define METRO_FEVER_OFF_LEVEL_ACC      0x00000045u
+#define METRO_FEVER_OFF_MULTIPLIER     0x00000046u
 #define METRO_FEVER_OFF_DISABLED       0x00000195u  /* CE 0x165 (FeverUpdate 0x00063FF4 reads 0x195/0x196/0x197 where the CE reads 0x165/0x166/0x167) */
 #define METRO_FEVER_OFF_AUTO           0x00000196u
 #define METRO_FEVER_OFF_TYPE2_HOLD     0x00000197u
@@ -181,6 +190,11 @@
 #define METRO_PAUSE_SLIDER_VAL   0xB4u  /* the slider widget's value (game index 0..10), at the widget's +0xB4 */
 
 /* Linker --wrap targets */
+#define METRO_FN_FEVER_TICK            00064D98     /* Fever::Tick(fever, dt), called from Panel::Render (CE 0004C774) */
+#define METRO_CALL_FEVER_TRIGGER       00063704     /* Fever trigger entry (CE 0004BAA8) */
+#define METRO_FEVER_KEEP_NATIVE_AUTO   1            /* the trigger does not level up under the AUTO x5 effector: keep the game's own auto */
+#define METRO_FEVER_AUTO_X7            1            /* 0x63704 dispatches the x7 effector to its own start, so auto covers it */
+#define METRO_FEVER_OFF_ROWS           0x0000004Cu  /* 5 level rows of 22 bytes; u16 gauge max at +4 (button) and +6 (auto, dearer) */
 #define METRO_FN_SPEED_DOWN            0006ECFC     /* CE 00051FE8 */
 #define METRO_FN_SPEED_UP              0006ABC8     /* CE 00052074 */
 #define METRO_FN_PANEL_SET_SPD_IDX     000688E8     /* CE 00052108 */
@@ -201,6 +215,7 @@
  * the update at 0x0006AAAC takes the alpha down 8 per frame, CE 5). ---- */
 #define METRO_CALIB_SONG_ID            1u           /* unlocked song ID used as host shell for native calibration MainGame */
 #define METRO_TRIBUTE_SONG_ID          27u
+#define METRO_TRIBUTE_SONG_ID_LINK     28u          /* in Link Disc mode the songs are numbered as on the Clazziquai disc */
 #define METRO_TRIBUTE_FADE_TICK        51363u
 #define METRO_PANEL_OFF_FADE_OUT       0x00003679u
 #define METRO_PANEL_OFF_FADE_ALPHA     0x0000367Cu

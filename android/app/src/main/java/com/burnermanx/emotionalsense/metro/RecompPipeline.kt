@@ -196,12 +196,10 @@ object RecompPipeline {
         progress(0.05f, "prepare.step.extract")
         val extractResult = if (isoSpec != null) {
             IsoExtractor.extract(
-                context = context, spec = isoSpec, root = root, force = force, log = log,
+                context = context, spec = isoSpec, root = root, force = force, want = edition, log = log,
                 progress = { f, key -> progress(0.05f + 0.15f * f, key) },
                 cancelled = cancelled
-            ).also {
-                if (edition != null && it.edition != edition) throw IOException("This disc is the edition ${it.edition}, not $edition.")
-            }
+            )
         } else {
             val ed = Edition.get(edition ?: Edition.DEFAULT) ?: throw IOException("Unknown edition: $edition")
             val edir = Edition.dir(root, ed.key)
@@ -223,32 +221,34 @@ object RecompPipeline {
         val ebootDec = File(moduleDir, "eboot.raw.elf")
         val ebootElf = File(moduleDir, "eboot.elf")
 
-        if (force || !ebootDec.isFile || !ebootElf.isFile) {
+        // never skipped, also for a cached file: a host built with the wrong table would patch the wrong functions
+        fun rawOk() = ebootDec.isFile && sha256Hex(ebootDec.readBytes()) == ed.sha256
+        val prxreloc = File(nativeLibDir, "libmetro_prxreloc.so")
+        if (!prxreloc.canExecute()) throw IOException("Missing executable ${prxreloc.absolutePath}")
+        if (force || !rawOk()) {
             val pspdecrypt = File(nativeLibDir, "libpspdecrypt.so")
-            val prxreloc = File(nativeLibDir, "libmetro_prxreloc.so")
             if (!pspdecrypt.canExecute()) throw IOException("Missing executable ${pspdecrypt.absolutePath}")
-            if (!prxreloc.canExecute()) throw IOException("Missing executable ${prxreloc.absolutePath}")
+            ebootDec.delete()
             runTool(
                 cmd = listOf(pspdecrypt.absolutePath, ebootBin.absolutePath, "-o", ebootDec.absolutePath),
                 nativeLibDir = nativeLibDir, log = log, cancelled = cancelled
             )
-            val hdr = ByteArray(4)
-            ebootDec.inputStream().use { it.read(hdr) }
-            if (hdr[0] != 0x7F.toByte() || hdr[1] != 'E'.code.toByte() ||
-                hdr[2] != 'L'.code.toByte() || hdr[3] != 'F'.code.toByte()
-            ) throw IOException("pspdecrypt output is not an ELF file")
-            // never skipped: a host built with the wrong table would patch the wrong functions
-            if (sha256Hex(ebootDec.readBytes()) != ed.sha256) {
+            if (!rawOk()) {
                 ebootDec.delete()
                 throw IOException("The game's executable does not match the edition ${ed.key}. Prepare the game again from the original disc.")
             }
-            progress(0.24f, "prepare.step.decrypt")
+        }
+        progress(0.24f, "prepare.step.decrypt")
+        // relocated on every run (cheap) into a temporary file, so a truncated eboot.elf never survives
+        val elfPart = File(moduleDir, "eboot.elf.part")
+        try {
             runTool(
-                cmd = listOf(prxreloc.absolutePath, ebootDec.absolutePath, ebootElf.absolutePath),
+                cmd = listOf(prxreloc.absolutePath, ebootDec.absolutePath, elfPart.absolutePath),
                 nativeLibDir = nativeLibDir, log = log, cancelled = cancelled
             )
-        } else {
-            log("Using cached module/eboot.elf")
+            if (!elfPart.renameTo(ebootElf)) throw IOException("Failed to replace ${ebootElf.absolutePath}")
+        } finally {
+            elfPart.delete()
         }
         if (cancelled()) throw IOException("Cancelled")
 

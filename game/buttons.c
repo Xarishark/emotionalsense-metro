@@ -142,6 +142,12 @@ void metro_buttons_shoulder_label(int right, char out[4]) {
     if (!out[0]) { out[0] = right ? 'R' : 'L'; out[1] = 0; }
 }
 
+char metro_buttons_cancel_face(int *shape) {
+    const psp_glyph_look l = resolve_face_look(metro_buttons_effective_style(), metro_buttons_swap_now(), METRO_NATIVE_CONFIRM_CROSS);
+    *shape = !l.letter;
+    return l.letter ? (char)l.letter : (char)l.shows;
+}
+
 void metro_buttons_init(void) {
     int n = (int)(sizeof k_glyph_rules / sizeof k_glyph_rules[0]);
     psp_render_set_glyph_rules(k_glyph_rules, n);
@@ -178,6 +184,7 @@ const char *metro_buttons_style_name(int style) { (void)style; return "auto"; }
 int metro_buttons_effective_style(void) { return METRO_BTN_PLAYSTATION; }
 int metro_buttons_swap_now(void) { return 0; }
 void metro_buttons_shoulder_label(int right, char out[4]) { out[0] = right ? 'R' : 'L'; out[1] = 0; }
+char metro_buttons_cancel_face(int *shape) { *shape = 1; return 'x'; }
 void metro_buttons_init(void) {}
 void metro_buttons_tick(void) {}
 #endif

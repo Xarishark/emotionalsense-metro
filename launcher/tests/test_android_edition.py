@@ -16,9 +16,9 @@ KT = (ROOT / "android/app/src/main/java/com/burnermanx/emotionalsense/metro/Edit
 class AndroidEdition(unittest.TestCase):
     def test_table_matches_python(self):
         rows = re.findall(
-            r'Ed\("(\w+)", "(\w+)", "([\d.]+)", "([^"]*)", "([0-9a-f]{64})",\s*"([^"]+)"\)', KT)
-        got = {r[0]: (r[1], r[2], r[3], r[4], r[5]) for r in rows}
-        want = {e.key: (e.disc_id, e.disc_version, e.app_ver, e.sha256, e.title)
+            r'Ed\("(\w+)", "(\w+)", "([\d.]+)", "([^"]*)", "([0-9a-f]{64})",\s*"([^"]+)",\s*(\d+)L, "([0-9a-f]{64})"\)', KT)
+        got = {r[0]: (r[1], r[2], r[3], r[4], r[5], int(r[6]), r[7]) for r in rows}
+        want = {e.key: (e.disc_id, e.disc_version, e.app_ver, e.sha256, e.title, e.iso_size, e.iso_sha256)
                 for e in metro_edition.EDITIONS.values() if e.supported}
         self.assertEqual(got, want)
 

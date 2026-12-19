@@ -32,6 +32,7 @@
 #include <string.h>
 
 int metro_score_respect = 0; /* default: original */
+int metro_judgment = 0;
 
 static uint32_t g_live_counts[14];
 static uint32_t g_live_total = 0;
@@ -158,6 +159,40 @@ static int read_judge_counts(uint32_t judge_addr, uint32_t out[14]) {
     return 1;
 }
 
+/* The Judge keeps one window per judgment, in ticks: 1% at +0x08 up to MAX 90% at +0x2C and MAX 100% at +0x30 (both editions). The game
+ * loads them with each song, so "original" needs no restore (the option only changes on the title). Both rules give the same result however
+ * often they run; "respect" follows the current BPM, so tempo changes inside a song keep the same milliseconds. */
+void metro_judge_tick(void) {
+    if (!metro_judgment || psp_read32(METRO_SCENE_WORD) != METRO_SCENE_MAINGAME) return;
+    if (metro_club_tour_active() || metro_calibrate_active()) return;
+    uint32_t app = psp_read32(METRO_APP_PTR);
+    if (app < 0x08000000u || app >= 0x0A000000u) return;
+    const uint32_t judge = app + METRO_MG_OFF_JUDGE;
+    const int32_t max100 = (int32_t)psp_read32(judge + 0x30u);
+    if (max100 <= 0 || max100 > 1000) return;   /* table not loaded yet */
+
+    if (metro_judgment == METRO_JUDGMENT_PORTABLE3) {
+        const int32_t wide = metro_judge_p3_max100(max100, (int32_t)psp_read32(judge + 0x2Cu));
+        if (wide == max100) return;
+        psp_write32(judge + 0x30u, (uint32_t)wide);
+        psp_log("judgment: portable3, MAX 100%% window %d -> %d ticks\n", (int)max100, (int)wide);
+        return;
+    }
+
+    float bpm = psp_read_f32(app + METRO_MG_OFF_BPM_CUR);
+    if (!(bpm >= 20.0f && bpm <= 1000.0f)) bpm = psp_read_f32(app + METRO_MG_OFF_BPM_BASE);
+    const float factor = psp_read_f32(judge + METRO_JUDGE_OFF_WINDOW_MULT);
+    int32_t w[METRO_JUDGE_WINDOWS];
+    if (!metro_judge_respect_windows(bpm, factor, w)) return;
+    int changed = 0;
+    for (int i = 0; i < METRO_JUDGE_WINDOWS; i++) {
+        const uint32_t at = judge + 0x08u + 4u * (uint32_t)i;
+        if ((int32_t)psp_read32(at) != w[i]) { psp_write32(at, (uint32_t)w[i]); changed = 1; }
+    }
+    if (changed) psp_log("judgment: respect at %.1f bpm x%.2f, MAX 100%% %d, MAX 90%% %d, MAX 1%% %d ticks\n",
+                         (double)bpm, (double)factor, (int)w[10], (int)w[9], (int)w[0]);
+}
+
 void metro_score_tick(void) {
     if (!score_active() || metro_calibrate_active()) return;
 
@@ -270,6 +305,8 @@ void METRO_WRAP(METRO_FN_HUD_SET_RECORD)(void) {
 }
 #else /* edition without this feature: the options stay accepted and have no effect */
 int metro_score_respect = 0;
+int metro_judgment = 0;
+void metro_judge_tick(void) {}
 void metro_score_set_dir(const char *dir) { (void)dir; }
 void metro_score_tick(void) {}
 int metro_score_record_update(uint32_t mode, uint32_t song, uint32_t diff, uint32_t score) { (void)mode; (void)song; (void)diff; (void)score; return 0; }

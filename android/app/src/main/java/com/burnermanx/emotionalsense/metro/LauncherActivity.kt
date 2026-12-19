@@ -41,6 +41,8 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
         private const val PREFS = "metro_prefs"
         const val EXTRA_RELAUNCH_EDITION = "relaunch_edition"
         const val EXTRA_SKIP_OPENING = "skip_opening"
+        /** Not exported alias of this activity (manifest): only the app itself may ask for a relaunch. */
+        const val RELAUNCH_ALIAS = "com.burnermanx.emotionalsense.metro.Relaunch"
     }
 
     enum class Screen { SETUP, LOADING, PLAY, OPTIONS }
@@ -114,7 +116,9 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
         super.onCreate(savedInstanceState)
         assets = MetroAssets(this)
         cfg = MetroConfig.load(filesDir)
-        if (!File(filesDir, "launcher.json").isFile) MetroConfig.save(filesDir, cfg)
+        // the game reads this file, not the launcher's defaults: a config written before "judgment" existed is completed here
+        val saved = runCatching { File(filesDir, "launcher.json").readText() }.getOrDefault("")
+        if ("\"judgment\"" !in saved) MetroConfig.save(filesDir, cfg)
         edition = cfg["edition"] as? String ?: Edition.DEFAULT
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         touchMode = prefs.getString("touch_mode", "auto") ?: "auto"
@@ -154,7 +158,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
                 onPrepareFromSetup = { activatePrepareFromSetup() },
                 onOpenOptions = { screen = Screen.OPTIONS; optionsTab = 0; message = ""; syncUiState() },
                 onOpenSetup = { screen = Screen.SETUP; setupBack = true; message = ""; syncUiState() },
-                onCancelJob = { PrepareJob.cancelRequested.set(true) },
+                onCancelJob = { PrepareJob.cancel(this) },
                 onBack = { handleBack() },
                 onSelectTab = { idx -> optionsTab = idx.coerceIn(0, MetroConfig.UI_TABS.lastIndex); syncUiState() },
                 onOptionStep = { key, dir -> onOptionChanged(key, dir) },
@@ -225,7 +229,8 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
     }
 
     private fun handleRelaunchIntent(inIntent: Intent?) {
-        val targetEd = inIntent?.getStringExtra(EXTRA_RELAUNCH_EDITION)?.takeIf { Edition.get(it) != null } ?: return
+        if (inIntent?.component?.className != RELAUNCH_ALIAS) return
+        val targetEd = inIntent.getStringExtra(EXTRA_RELAUNCH_EDITION)?.takeIf { Edition.get(it) != null } ?: return
         val skipOpening = inIntent.getBooleanExtra(EXTRA_SKIP_OPENING, false)
         inIntent.removeExtra(EXTRA_RELAUNCH_EDITION)
         inIntent.removeExtra(EXTRA_SKIP_OPENING)
@@ -257,20 +262,28 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
         mainHandler.postDelayed({ launchWhenGameExited(skipOpening, triesLeft = 25) }, 120L)
     }
 
-    private fun isGameProcessRunning(): Boolean {
-        val am = getSystemService(ACTIVITY_SERVICE) as? ActivityManager ?: return false
+    private fun gamePid(): Int? {
+        val am = getSystemService(ACTIVITY_SERVICE) as? ActivityManager ?: return null
         val target = "$packageName:game"
         @Suppress("DEPRECATION")
-        return am.runningAppProcesses?.any { it.processName == target } == true
+        return am.runningAppProcesses?.firstOrNull { it.processName == target }?.pid
     }
 
-    private fun launchWhenGameExited(skipOpening: Boolean, triesLeft: Int) {
+    private fun isGameProcessRunning(): Boolean = gamePid() != null
+
+    private fun killGame(): Boolean {
+        val pid = gamePid() ?: return false
+        android.os.Process.killProcess(pid)
+        return true
+    }
+
+    private fun launchWhenGameExited(skipOpening: Boolean, triesLeft: Int, calibrate: Boolean = false) {
         if (isFinishing || isDestroyed) return
         if (triesLeft > 0 && isGameProcessRunning()) {
-            mainHandler.postDelayed({ launchWhenGameExited(skipOpening, triesLeft - 1) }, 60L)
+            mainHandler.postDelayed({ launchWhenGameExited(skipOpening, triesLeft - 1, calibrate) }, 60L)
             return
         }
-        launchGame(skipOpening = skipOpening, noAnim = true)
+        launchGame(skipOpening = skipOpening, noAnim = true, calibrate = calibrate)
     }
 
     // -- state -----------------------------------------------------------------------------------------------
@@ -377,8 +390,14 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
         }
     }
 
+    override fun onPause() {
+        PrepareJob.paused(this)
+        super.onPause()
+    }
+
     override fun onResume() {
         super.onResume()
+        PrepareJob.resumed(this)
         if (pendingInstallAfterPerm && Build.VERSION.SDK_INT >= 26 && packageManager.canRequestPackageInstalls()) {
             pendingInstallAfterPerm = false
             startInstallModule(skipOtherCheck = true)
@@ -464,6 +483,13 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
         } else if (kind == PrepareJob.Kind.PREPARE) {
             val shouldAutoInstall = autoInstallAfterPrepare
             autoInstallAfterPrepare = false
+            if (fail == null) {       // the next "Prepare" is about the edition on screen, not the last image picked
+                selectedIso = null
+                selectedEdition = null
+                selectedTitle = null
+                selectedDiscId = null
+                isoError = null
+            }
             if (fail == null && shouldAutoInstall) {
                 syncUiState()
                 startInstallModule(skipOtherCheck = true)
@@ -668,7 +694,9 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
             PrepareJob.log(Txt.s("android.log.install_started"))
             val apk = GameModulePackager.buildAndSignModuleApk(ctx) { PrepareJob.log(it) }
             PrepareJob.progress(ctx, 0.8f, Txt.s("prepare.step.install"))
-            GameModulePackager.installModuleApk(ctx, apk) { PrepareJob.log(it) }
+            GameModulePackager.installModuleApk(
+                ctx, apk, onSession = { PrepareJob.session(it) }, cancelled = { PrepareJob.cancelRequested.get() }
+            ) { PrepareJob.log(it) }
         }
         if (started) {
             runningKind = PrepareJob.Kind.INSTALL
@@ -715,6 +743,10 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
             return
         }
         saveConfig()
+        if (calibrate && killGame()) {     // a live game would be brought back without reading the calibrate extra
+            launchWhenGameExited(skipOpening, triesLeft = 25, calibrate = true)
+            return
+        }
         val intent = Intent(this, GameActivity::class.java)
             .putExtra(GameActivity.EXTRA_EDITION, edition)
             .putExtra(GameActivity.EXTRA_TOUCH_MODE, touchMode)
@@ -722,6 +754,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
             .putExtra(GameActivity.EXTRA_TOUCH_HAPTICS, touchHaptics)
             .putExtra(GameActivity.EXTRA_SKIP_OPENING, skipOpening || calibrate)
             .putExtra(GameActivity.EXTRA_CALIBRATE, calibrate)
+        if (calibrate) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         if (noAnim) intent.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
         startActivity(intent)
         if (noAnim) disableTransition(open = false)
@@ -871,7 +904,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
 
     private fun handleBack() {
         if (PrepareJob.busy) {
-            PrepareJob.cancelRequested.set(true)
+            PrepareJob.cancel(this)
             return
         }
         if (showCalibPrompt) {
@@ -913,7 +946,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
     private fun handleKey(ev: KeyEvent): Boolean {
         if (PrepareJob.busy && screen == Screen.LOADING) {
             if (ev.keyCode == KeyEvent.KEYCODE_BACK || ev.keyCode == KeyEvent.KEYCODE_ESCAPE) {
-                PrepareJob.cancelRequested.set(true)
+                PrepareJob.cancel(this)
                 return true
             }
             return false

@@ -61,8 +61,8 @@
       "defaults": { "speed": "\"original\"" }
     },
     {
-      "id": "fever", "label": "Clazziquai Edition: Fever mode", "group": "Gameplay",
-      "help": "Clazziquai Edition: Respect starts Fever by itself and keeps your speed; Original uses the X button, as on the PSP. Club Tour always uses Original; Black Square always uses Original.",
+      "id": "fever", "label": "Fever mode", "group": "Gameplay",
+      "help": "Respect starts Fever by itself and keeps your speed; Original uses the X button, as on the PSP. Club Tour always uses Original. Black Square needs a Fever effector on the song select screen.",
       "choices": [
         { "label": "Original", "set": { "fever": "\"original\"" } },
         { "label": "Respect", "set": { "fever": "\"respect\"" } }
@@ -115,13 +115,14 @@
       "defaults": { "link_charts": "\"on\"" }
     },
     {
-      "id": "son_of_sun_full", "label": "Black Square: full Son of Sun", "group": "Gameplay",
-      "help": "Adds the full-length Son of Sun to the Arcade and Freestyle lists. Experimental.",
+      "id": "judgment", "label": "Judgment windows", "group": "Gameplay",
+      "help": "Portable 3: a wider MAX 100%. Respect: DJMAX Respect V's windows, the same milliseconds in every song. Original: the disc's own timing.",
       "choices": [
-        { "label": "Off", "set": { "son_of_sun_full": "\"off\"" } },
-        { "label": "On", "set": { "son_of_sun_full": "\"on\"" } }
+        { "label": "Original", "set": { "judgment": "\"original\"" } },
+        { "label": "Portable 3", "set": { "judgment": "\"portable3\"" } },
+        { "label": "Respect", "set": { "judgment": "\"respect\"" } }
       ],
-      "defaults": { "son_of_sun_full": "\"off\"" }
+      "defaults": { "judgment": "\"portable3\"" }
     },
     {
       "id": "confirm", "label": "Confirm button", "group": "Controls",
@@ -198,6 +199,12 @@
       "defaults": { "high_fps": "\"auto\"" }
     },
     {
+      "id": "video_offset", "label": "Video offset (ms)", "group": "Video",
+      "help": "Positive draws the notes earlier, to make up for a slow display. The in-game calibration sets this too.",
+      "slider": { "key": "video_offset", "min": -200, "max": 200, "step": 1, "format": "%d" },
+      "defaults": { "video_offset": "0" }
+    },
+    {
       "id": "tex_filter", "label": "Texture filter", "group": "Video",
       "help": "Real-time 4x Lanczos filter for textures that have no file in a texture pack. Needs Vulkan.",
       "choices": [
@@ -213,9 +220,17 @@
         { "label": "Auto", "set": { "audio_buf": "\"auto\"" } },
         { "label": "Low (16 ms)", "set": { "audio_buf": "\"low\"" } },
         { "label": "Normal (32 ms)", "set": { "audio_buf": "\"normal\"" } },
-        { "label": "High (40 ms)", "set": { "audio_buf": "\"high\"" } }
+        { "label": "High (40 ms)", "set": { "audio_buf": "\"high\"" } },
+        { "label": "24 ms", "set": { "audio_buf": "\"24\"" } },
+        { "label": "60 ms", "set": { "audio_buf": "\"60\"" } }
       ],
       "defaults": { "audio_buf": "\"auto\"" }
+    },
+    {
+      "id": "audio_offset", "label": "Audio offset (ms)", "group": "Audio",
+      "help": "Positive when the sound arrives late: notes and judgment wait for it. The in-game calibration sets this too.",
+      "slider": { "key": "audio_offset", "min": -200, "max": 300, "step": 1, "format": "%d" },
+      "defaults": { "audio_offset": "0" }
     },
     {
       "id": "theme", "label": "Launcher theme", "group": "Advanced",

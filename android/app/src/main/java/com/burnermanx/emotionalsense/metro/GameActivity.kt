@@ -133,7 +133,6 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         if (cfg["perf"] == true) setEnv("EMOTIONALSENSE_METRO_PERF", "1")
         if (cfg["trace_audio"] == true) setEnv("EMOTIONALSENSE_METRO_TRACE_AUDIO", "1")
         if (cfg["link_charts"] == "off") setEnv("EMOTIONALSENSE_METRO_LINK_CHARTS", "0")
-        if (cfg["son_of_sun_full"] == "on") setEnv("EMOTIONALSENSE_METRO_SON_OF_SUN_FULL", "1")
         if (intent?.getBooleanExtra(EXTRA_SKIP_OPENING, false) == true) {
             setEnv("EMOTIONALSENSE_METRO_SKIP_OPENING", "1")
         }
@@ -395,7 +394,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         overlay?.resetState()
         safeSetTouchState(0, 128, 128, 0)
         val launch: () -> Unit = {
-            val i = Intent(this, LauncherActivity::class.java).apply {
+            val i = Intent().setClassName(this, LauncherActivity.RELAUNCH_ALIAS).apply {
                 addFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK or
                         Intent.FLAG_ACTIVITY_CLEAR_TOP or
@@ -444,7 +443,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
             overlay?.resetState()
             safeSetTouchState(0, 128, 128, 0)
             // Relay through LauncherActivity (main process) so this :game process exits cleanly before a fresh one starts.
-            val i = Intent(this, LauncherActivity::class.java).apply {
+            val i = Intent().setClassName(this, LauncherActivity.RELAUNCH_ALIAS).apply {
                 addFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK or
                         Intent.FLAG_ACTIVITY_CLEAR_TOP or

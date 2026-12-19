@@ -117,6 +117,9 @@ check_log_health() {
     return 0
 }
 
+# the routes are timed from the song's start: no title card hold
+export EMOTIONALSENSE_METRO_CARD_MS=0
+
 run_route() {
     name="$1"
     script_file="$routes_dir/$name.script"
@@ -159,8 +162,8 @@ run_route() {
 if [ "$#" -gt 0 ]; then
     routes="$*"
 else
-    routes="boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart"
-    [ -n "$bs_data" ] && routes="$routes link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_sos_full_off bs_bga_end"
+    routes="boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 ce_gameover_pace ce_pause_eq_pace tex_upscale exit_dialog options_dialog options_restart"
+    [ -n "$bs_data" ] && routes="$routes link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_bga_end bs_fever bs_link_disc"
 fi
 
 # Keep the SD.BIN produced by boot_title so subsequent routes test save reload
@@ -408,6 +411,30 @@ for r in $routes; do
                 echo "PASS [$r]: hook ok (glyph repaint is checked only with METRO_RENDERER=vulkan)"
             fi
             ;;
+        ce_gameover_pace|ce_pause_eq_pace)
+            # R71: GAME OVER and the pause menu have no movie event flag and no vblank wait of their own: the main loop is paced by the pad read
+            # (METRO_CTRL_READ_BLOCKS), 15..60 reads of the main guest thread per 30 vblanks from 90 vblanks into the song on
+            sc="$tmp/sc_$r"
+            mk_scratch "$sc"
+            # the save of the prepared data, not boot_title's: with a brand-new one the route's menu keys do not reach GAME OVER
+            if [ -d "$abs_data/ms/PSP/SAVEDATA" ]; then
+                cp -a "$abs_data/ms/." "$sc/ms/"
+            elif [ -d "$saved_ms/PSP/SAVEDATA" ]; then
+                cp -a "$saved_ms/." "$sc/ms/"
+            fi
+            export EMOTIONALSENSE_METRO_HLE_THREAD=262144
+            run_route "$r" 2300 "$sc" ""
+            unset EMOTIONALSENSE_METRO_HLE_THREAD
+            log="$tmp/$r.log"
+            svb=$(sed -n 's/^scene: vb=\([0-9]*\) [0-9]* -> 25 .*/\1/p' "$log" | head -n 1)
+            [ -n "$svb" ] || { echo "FAIL [$r]: the song did not start" >&2; exit 1; }
+            if [ "$r" = ce_gameover_pace ]; then
+                grep -q '^scene: vb=[0-9]* 25 -> 12 ' "$log" || { echo "FAIL [$r]: GAME OVER -> MUSIC SELECT did not happen" >&2; grep '^scene:' "$log" >&2; exit 1; }
+            fi
+            bad=$(grep '^hlethread: vb=' "$log" | awk -v v="$svb" '{split($2,a,"="); if (a[2] >= v + 90) { n = 0; for (i = 3; i <= NF; i++) if ($i ~ /^sceCtrlReadBufferPositive@40000=/) { split($i,b,"="); n = b[2] } if (n < 15 || n > 60) print a[2] ":" n } }' | head -n 3)
+            [ -z "$bad" ] || { echo "FAIL [$r]: the main thread is not paced (vblank:reads per 30) $bad" >&2; exit 1; }
+            echo "PASS [$r]: 15..60 pad reads per 30 vblanks"
+            ;;
         hfps_120)
             sc="$tmp/sc_hfps_120"
             mk_scratch "$sc"
@@ -570,7 +597,7 @@ for r in $routes; do
             fi
             abs_data="$ce_abs"; game="$ce_game"
             ;;
-        bs_exit_dialog|bs_options_dialog|bs_audio_offset|bs_supersonic|bs_speed_pause|bs_buttons_xbox|bs_buttons_footer|bs_buttons_cross|bs_analog_intro|bs_key_match|bs_green_notes|bs_opening_hit|bs_sos_full|bs_sos_full_free|bs_sos_full_off|bs_bga_end)
+        bs_exit_dialog|bs_options_dialog|bs_audio_offset|bs_supersonic|bs_speed_pause|bs_buttons_xbox|bs_buttons_footer|bs_buttons_cross|bs_analog_intro|bs_key_match|bs_green_notes|bs_opening_hit|bs_sos_full|bs_sos_full_free|bs_bga_end|bs_fever|bs_link_disc)
             [ -n "$bs_data" ] || { echo "error: route $r needs METRO_CHECK_BS_DATA (a prepared bs_kr directory)" >&2; exit 2; }
             ce_abs="$abs_data"; ce_game="$game"; abs_data="$bs_abs"; game="$bs_game"
             sc="$tmp/sc_$r"
@@ -579,6 +606,26 @@ for r in $routes; do
             elif [ -d "$abs_data/ms/PSP/SAVEDATA" ]; then cp -a "$abs_data/ms/." "$sc/ms/"
             else echo "FAIL [$r]: needs a profile: run bs_boot_title first or prepare ms/ in the bs_kr data" >&2; exit 1; fi
             case "$r" in
+            bs_link_disc)
+                # Link Disc (R75): the data folder laid out as a player's (<ce>/editions/bs_kr) so the game finds the Clazziquai disc.
+                # The game installs ULKS46189LINK from its linkdata/, asks for the Clazziquai UMD (the host swaps disc0:), and a song
+                # of that disc plays. Every installed file must be the disc's own (a truncating open once left zeros).
+                mkdir -p "$sc/link/editions/bs_kr"
+                ln -s "$ce_abs/disc" "$sc/link/disc"; cp "$ce_abs/disc_lba.txt" "$sc/link/disc_lba.txt"
+                ln -s "$abs_data/disc" "$sc/link/editions/bs_kr/disc"; ln -s "$abs_data/module" "$sc/link/editions/bs_kr/module"
+                cp "$abs_data/disc_lba.txt" "$sc/link/editions/bs_kr/disc_lba.txt"
+                opt_args="--ms $sc/ms --confirm original"; run_route bs_link_disc 3400 "$sc/link/editions/bs_kr" ""; opt_args=""
+                log="$tmp/bs_link_disc.log"
+                grep -q '^link disc: disc0: is now the Clazziquai disc$' "$log" || { echo "FAIL [bs_link_disc]: the disc was not swapped" >&2; grep '^scene:' "$log" >&2; exit 1; }
+                grep -q '^scene: vb=[0-9]* [0-9]* -> 25 ' "$log" || { echo "FAIL [bs_link_disc]: no song started in Link Disc mode" >&2; grep '^scene:' "$log" >&2; exit 1; }
+                n=0; bad=0
+                for f in "$sc"/ms/PSP/SAVEDATA/ULKS46189LINK/*; do
+                    num=$(basename "$f" | tr -cd '0-9'); n=$((n+1))
+                    cmp -s "$f" "$sc/link/editions/bs_kr/disc/PSP_GAME/USRDIR/linkdata/linkdata$num.tpk" || bad=$((bad+1))
+                done
+                [ "$n" -eq 61 ] && [ "$bad" -eq 0 ] || { echo "FAIL [bs_link_disc]: $n files installed, $bad differ from the disc" >&2; exit 1; }
+                echo "PASS [bs_link_disc]: 61 link files installed as on the disc, disc swapped, a Clazziquai song played"
+                ;;
             bs_exit_dialog)
                 # the options box and the quit box work on the title scene of the Black Square as in the CE (same routes)
                 run_route bs_exit_dialog 800 "$sc" "" exit_dialog
@@ -586,8 +633,7 @@ for r in $routes; do
                 echo "PASS [bs_exit_dialog]: Black Square title -> quit box -> exit code 0"
                 ;;
             bs_options_dialog)
-                # the Black Square's Game tab has no Fever row (METRO_HAS_FEVER=0): its own route with Score as the second row
-                run_route bs_options_dialog 1100 "$sc" ""
+                run_route bs_options_dialog 1100 "$sc" "" options_dialog
                 for kv in 'speed": "respect' 'score": "respect' 'buttons": "xbox' 'audio_buf": "low'; do
                     grep -q "\"$kv\"" "$sc/launcher.json" || { echo "FAIL [bs_options_dialog]: launcher.json lacks $kv" >&2; exit 1; }
                 done
@@ -662,8 +708,8 @@ for r in $routes; do
                 echo "PASS [bs_opening_hit]: with --green-notes normal the opening note's hit plays the voice (KeyOn $k0 -> $k1)"
                 ;;
             bs_key_match)
-                # R42: the first 14 taps of SuperSonic are pressed with the neighbouring column's button: the original BS-KR counts every one (100% = counts[12]),
-                # strict gives none (BREAK, as in BS-JP). The route is generated from the running chart (gen_bs_wrongkeys.py, nothing stored).
+                # R42: the first 14 taps of SuperSonic are pressed with the neighbouring column's button: the original BS-KR counts every one, in any tier from
+                # 1% to MAX 100% (counts[2..12]; R74: a few vblanks of drift in the song start move the tier), strict gives none (BREAK, as in BS-JP). The route is generated from the running chart (gen_bs_wrongkeys.py, nothing stored).
                 export EMOTIONALSENSE_METRO_MEMDUMP="80036A8:38000:845:$tmp/bs_mg.bin"
                 run_route bs_key_match_dump 850 "$sc" "" bs_supersonic_select
                 unset EMOTIONALSENSE_METRO_MEMDUMP
@@ -671,16 +717,18 @@ for r in $routes; do
                 svb=$(sed -n 's/^scene: vb=\([0-9]*\) [0-9]* -> 25 (app 0x080036A8)$/\1/p' "$tmp/bs_key_match_dump.log" | head -n 1)
                 [ -n "$svb" ] || { echo "FAIL [bs_key_match]: the song did not start" >&2; exit 1; }
                 python3 "$routes_dir/gen_bs_wrongkeys.py" "$tmp/bs_mg.bin" "$svb" "$routes_dir/bs_supersonic_select.script" 14 > "$tmp/bs_wrongkeys.script"
-                export EMOTIONALSENSE_METRO_PEEK='*1403D8+343F8+194'
+                export EMOTIONALSENSE_METRO_PEEK="$(python3 -c "print(','.join('*1403D8+%X' % (0x343F8 + o) for o in range(0x16C, 0x198, 4)))")"
                 run_route bs_key_match_original 1450 "$sc" "" "$tmp/bs_wrongkeys.script"
                 opt_args="--key-match strict"; run_route bs_key_match_strict 1450 "$sc" "" "$tmp/bs_wrongkeys.script"; opt_args=""
                 unset EMOTIONALSENSE_METRO_PEEK
                 for n in original strict; do
-                    eval "hits_$n=\$(grep '^peek: vb=1440 ' \"\$tmp/bs_key_match_$n.log\" | grep -o '343F8+194=[0-9A-F]*' | cut -d= -f2)"
+                    line=$(grep '^peek: vb=1440 ' "$tmp/bs_key_match_$n.log") || { echo "FAIL [bs_key_match]: $n: no judgment counters at vb 1440" >&2; exit 1; }
+                    eval "$(echo "$line" | grep -o '+[0-9A-F]*=[0-9A-F]*' | cut -d= -f2 | python3 -c 'import sys; v = [int(x, 16) for x in sys.stdin.read().split()]; print("hits_'"$n"'=%d max_'"$n"'=%d" % (sum(v), v[-1]) if len(v) == 11 else "false")')" \
+                        || { echo "FAIL [bs_key_match]: $n: expected 11 judgment counters" >&2; exit 1; }
                 done
-                [ "$((0x${hits_original:-0}))" -ge 10 ] || { echo "FAIL [bs_key_match]: original: wrong keys counted $hits_original notes at 100%, expected >= 10" >&2; exit 1; }
-                [ "$((0x${hits_strict:-F}))" -eq 0 ] || { echo "FAIL [bs_key_match]: strict: wrong keys still counted $hits_strict notes" >&2; exit 1; }
-                echo "PASS [bs_key_match]: wrong keys: original counts $((0x$hits_original)) notes, strict counts $((0x$hits_strict)) (BREAK)"
+                [ "$hits_original" -ge 10 ] || { echo "FAIL [bs_key_match]: original: wrong keys counted $hits_original notes, expected >= 10" >&2; exit 1; }
+                [ "$hits_strict" -eq 0 ] || { echo "FAIL [bs_key_match]: strict: wrong keys still counted $hits_strict notes" >&2; exit 1; }
+                echo "PASS [bs_key_match]: wrong keys: original counts $hits_original notes ($max_original at MAX 100%), strict counts $hits_strict (BREAK)"
                 ;;
             bs_supersonic)
                 # a whole SuperSonic (4B): the chart is read from the running game and played (gen_bs_hits.py, nothing stored), with Respect speed and score:
@@ -703,12 +751,42 @@ for r in $routes; do
                 [ -n "$sc_line" ] || { echo "FAIL [bs_supersonic]: no Respect result score" >&2; exit 1; }
                 echo "PASS [bs_supersonic]: whole SuperSonic: tribute fade, held end, text, Result; $sc_line"
                 ;;
+            bs_fever)
+                # R71: SuperSonic played from its own chart, with the Fever effector x5 (0x1ACDF4 = 1; a new save has it OFF: no Fever at all)
+                # and the gauge target shrunk to 4 (test aids, POKE). original + CROSS presses: the Fever starts; respect, no press: it starts
+                # by itself and the lane speed stays; original, no press: it never starts.
+                # The speed check does not tell the hook apart: with this effector the game keeps NO_SPEEDUP = 1 under original Fever too.
+                export EMOTIONALSENSE_METRO_MEMDUMP="80036A8:38000:845:$tmp/bs_fv.bin"
+                run_route bs_fever_dump 850 "$sc" "" bs_supersonic_select
+                unset EMOTIONALSENSE_METRO_MEMDUMP
+                svb=$(sed -n 's/^scene: vb=\([0-9]*\) [0-9]* -> 25 (app 0x080036A8)$/\1/p' "$tmp/bs_fever_dump.log" | head -n 1)
+                [ -n "$svb" ] && [ -s "$tmp/bs_fv.bin" ] || { echo "FAIL [bs_fever]: the song did not start" >&2; exit 1; }
+                python3 "$routes_dir/gen_bs_hits.py" "$tmp/bs_fv.bin" "$svb" "$routes_dir/bs_supersonic_select.script" > "$tmp/bs_fv_hits.script"
+                { cat "$tmp/bs_fv_hits.script"; for v in $(seq 1100 90 2900); do echo "$v:4000:4"; done; } > "$tmp/bs_fv_cross.script"
+                export EMOTIONALSENSE_METRO_TRACE_RESPECT=1 EMOTIONALSENSE_METRO_POKE="1ACDF4:1:560:*;8037F98:4:900:*"
+                opt_args="--fever original"; run_route bs_fever_button 3000 "$sc" "" "$tmp/bs_fv_cross.script"
+                opt_args="--fever respect"; run_route bs_fever_auto 3000 "$sc" "" "$tmp/bs_fv_hits.script"
+                opt_args="--fever original"; run_route bs_fever_none 3000 "$sc" "" "$tmp/bs_fv_hits.script"
+                export EMOTIONALSENSE_METRO_POKE="1ACDF4:3:560:*;8037F98:4:900:*"
+                opt_args="--fever respect"; run_route bs_fever_x7 3000 "$sc" "" "$tmp/bs_fv_hits.script"
+                grep -q ' act=1 lvl=[2-9] ' "$tmp/bs_fever_x7.log" || { echo "FAIL [bs_fever]: the x7 effector did not start and level up under --fever respect" >&2; exit 1; }
+                # the AUTO x5 effector (2) keeps the game's own auto: the level must climb (a hand-fired trigger left it at 0)
+                export EMOTIONALSENSE_METRO_POKE="1ACDF4:2:560:*;8037F98:4:900:*"
+                opt_args="--fever respect"; run_route bs_fever_auto5 3000 "$sc" "" "$tmp/bs_fv_hits.script"
+                opt_args=""; unset EMOTIONALSENSE_METRO_TRACE_RESPECT EMOTIONALSENSE_METRO_POKE
+                grep -q ' act=1 ' "$tmp/bs_fever_button.log" || { echo "FAIL [bs_fever]: CROSS with a full gauge did not start the Fever" >&2; exit 1; }
+                grep -q ' act=1 ' "$tmp/bs_fever_auto.log" || { echo "FAIL [bs_fever]: --fever respect did not start the Fever by itself" >&2; exit 1; }
+                ! grep -q ' act=1 ' "$tmp/bs_fever_none.log" || { echo "FAIL [bs_fever]: the Fever started with --fever original and no press" >&2; exit 1; }
+                n=$(sed -n 's/^respect_trace: .* tgt=\([0-9.]*\) .*/\1/p' "$tmp/bs_fever_auto.log" | grep -vx '1.0000' | sort -u | wc -l)
+                [ "$n" -eq 1 ] || { echo "FAIL [bs_fever]: the lane speed changed under --fever respect ($n values)" >&2; exit 1; }
+                grep -q ' act=1 lvl=[2-9] ' "$tmp/bs_fever_auto5.log" || { echo "FAIL [bs_fever]: the AUTO x5 effector did not level up under --fever respect" >&2; exit 1; }
+                echo "PASS [bs_fever]: CROSS starts the Fever, respect starts it by itself at the same lane speed, original alone does not, AUTO x5 and x7 level up"
+                ;;
             bs_bga_end)
                 # R50: after the background video ends the main loop must stay paced (sceCtrlReadBufferPositive waits for the vblank sample, as on the
                 # firmware): ~1 read per vblank. Before the fix Judge::Update ran ~600x per vblank and the hold ticks exploded the combo. Plays the
                 # SON OF SUN full version (the BGA ends ~108 s into the song, the notes go on to 185 s) with hits generated from the running chart, the
                 # life held at 150 by POKE (test aid, BS-KR MainGame+0x34554/+0x320B4) and looks at the main guest thread's reads per 30 vblanks.
-                export EMOTIONALSENSE_METRO_SON_OF_SUN_FULL=1
                 export EMOTIONALSENSE_METRO_MEMDUMP="80036A8:38000:1550:$tmp/bs_bga.bin"
                 run_route bs_bga_end_dump 1560 "$sc" "" bs_sos_full_free
                 unset EMOTIONALSENSE_METRO_MEMDUMP
@@ -719,7 +797,7 @@ for r in $routes; do
                 export EMOTIONALSENSE_METRO_TRACE_MPEG=1 EMOTIONALSENSE_METRO_HLE_THREAD=262144 EMOTIONALSENSE_METRO_PEEK='*1403D8+3453C'
                 export EMOTIONALSENSE_METRO_POKE="8037BFC:43160000:1600:*;803575C:43160000:1600:*"
                 run_route bs_bga_end 9300 "$sc" "" "$tmp/bs_bga_hits.script"
-                unset EMOTIONALSENSE_METRO_SON_OF_SUN_FULL EMOTIONALSENSE_METRO_TRACE_MPEG EMOTIONALSENSE_METRO_HLE_THREAD EMOTIONALSENSE_METRO_PEEK EMOTIONALSENSE_METRO_POKE
+                unset EMOTIONALSENSE_METRO_TRACE_MPEG EMOTIONALSENSE_METRO_HLE_THREAD EMOTIONALSENSE_METRO_PEEK EMOTIONALSENSE_METRO_POKE
                 log="$tmp/bs_bga_end.log"
                 last=$(grep '^mpegrate\[' "$log" | grep -v 'avcau=0 ' | tail -n 1 | sed 's/^mpegrate\[\([0-9]*\)\].*/\1/')
                 [ -n "$last" ] && [ "$last" -gt 3000 ] || { echo "FAIL [bs_bga_end]: no background video decoded (last avcau at '$last')" >&2; exit 1; }
@@ -730,31 +808,23 @@ for r in $routes; do
                 [ "$mx" -lt 400 ] || { echo "FAIL [bs_bga_end]: combo $mx after the video end (the hold ticks ran away)" >&2; exit 1; }
                 echo "PASS [bs_bga_end]: video ends at vblank $last, the main thread keeps 15..60 pad reads per 30 vblanks and the combo peaks at $mx (< 400)"
                 ;;
-            bs_sos_full|bs_sos_full_free|bs_sos_full_off)
+            bs_sos_full|bs_sos_full_free)
                 # Son of Sun (full version) in the Arcade (R43): 4B FX Stage I, 5 DOWNs reach the original, one more the full version (its own title,
                 # level 13, the original's disc art), CIRCLE plays it. The song byte (0x1A9B89) must read 48 while scene 25 runs. With METRO_SHOT_DIR
-                # set (and METRO_RENDERER=software) the two select screens are captured. _off: the same keys with the default (off)
-                # land on the next song, not on the full version.
-                if [ "$r" = bs_sos_full_off ]; then unset EMOTIONALSENSE_METRO_SON_OF_SUN_FULL; else export EMOTIONALSENSE_METRO_SON_OF_SUN_FULL=1; fi   # off by default
+                # set (and METRO_RENDERER=software) the two select screens are captured.
                 # bs_sos_full_free: the same in FREESTYLE 4B (R43 fix; the game leaves the full out of that list): 23 DOWNs, CIRCLE
                 scr=bs_sos_full; [ "$r" = bs_sos_full_free ] && scr=bs_sos_full_free
                 export EMOTIONALSENSE_METRO_PEEK="1a9b89"
                 if [ -n "${METRO_SHOT_DIR:-}" ]; then export EMOTIONALSENSE_METRO_SHOT="840,980" EMOTIONALSENSE_METRO_SHOT_DIR="$METRO_SHOT_DIR/$r"; mkdir -p "$METRO_SHOT_DIR/$r"; fi
                 run_route "$r" 1600 "$sc" "trace_io" "$scr"
-                unset EMOTIONALSENSE_METRO_SON_OF_SUN_FULL EMOTIONALSENSE_METRO_PEEK EMOTIONALSENSE_METRO_SHOT EMOTIONALSENSE_METRO_SHOT_DIR
+                unset EMOTIONALSENSE_METRO_PEEK EMOTIONALSENSE_METRO_SHOT EMOTIONALSENSE_METRO_SHOT_DIR
                 log="$tmp/$r.log"
                 grep -q "^scene: vb=[0-9]* [0-9]* -> 25 " "$log" || { echo "FAIL [$r]: no song started (scene 25)" >&2; grep "^scene:" "$log" >&2; exit 1; }
                 song=$(grep "^peek: vb=1[2-5][0-9][0-9] " "$log" | tail -n 1 | sed 's/.*1a9b89=\([0-9a-f]*\).*/\1/')
-                if [ "$r" != bs_sos_full_off ]; then
-                    grep -q "^son of sun full: song [0-9]* after [0-9]* in [1-9][0-9]* lists" "$log" || { echo "FAIL [$r]: no 'son of sun full:' line" >&2; grep "son of sun" "$log" >&2; exit 1; }
-                    grep -q -- "-> virtual" "$log" || { echo "FAIL [$r]: data.tpa was not served by the overlay" >&2; exit 1; }
-                    [ "$(printf '%s' "$song" | tail -c 2)" = 30 ] || { echo "FAIL [$r]: the song byte is '$song', expected ..30 (48 = the full version)" >&2; exit 1; }
-                    echo "PASS [$r]: $(grep '^son of sun full:' "$log" | cut -c1-110); the full version (song 48) plays from the $([ "$r" = bs_sos_full_free ] && echo Freestyle || echo Arcade) list"
-                else
-                    grep -q "son of sun full: off (EMOTIONALSENSE_METRO_SON_OF_SUN_FULL is not 1)" "$log" && ! grep -q -- "-> virtual" "$log" || { echo "FAIL [$r]: the switch did not turn it off" >&2; exit 1; }
-                    [ "$(printf '%s' "$song" | tail -c 2)" != 30 ] || { echo "FAIL [$r]: the full version played with the switch off" >&2; exit 1; }
-                    echo "PASS [$r]: the default (off) leaves the disc's lists (song byte '$song', not 48)"
-                fi
+                grep -q "^son of sun full: song [0-9]* after [0-9]* in [1-9][0-9]* lists" "$log" || { echo "FAIL [$r]: no 'son of sun full:' line" >&2; grep "son of sun" "$log" >&2; exit 1; }
+                grep -q -- "-> virtual" "$log" || { echo "FAIL [$r]: data.tpa was not served by the overlay" >&2; exit 1; }
+                [ "$(printf '%s' "$song" | tail -c 2)" = 30 ] || { echo "FAIL [$r]: the song byte is '$song', expected ..30 (48 = the full version)" >&2; exit 1; }
+                echo "PASS [$r]: $(grep '^son of sun full:' "$log" | cut -c1-110); the full version (song 48) plays from the $([ "$r" = bs_sos_full_free ] && echo Freestyle || echo Arcade) list"
                 ;;
             bs_speed_pause)
                 # the pause slider in Respect, as speed_pause (the BS's widget: update 0x71C28, step 0x718A4)
@@ -920,7 +990,7 @@ PY
             esac
             ;;
         *)
-            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 tex_upscale exit_dialog options_dialog options_restart bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_sos_full_off bs_bga_end)" >&2
+            echo "error: unknown route '$r' (known: boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 ce_gameover_pace ce_pause_eq_pace tex_upscale exit_dialog options_dialog options_restart bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_bga_end bs_fever bs_link_disc)" >&2
             exit 2
             ;;
     esac

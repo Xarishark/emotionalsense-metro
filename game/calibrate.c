@@ -1,9 +1,17 @@
 /* calibrate.c -- In-engine Audio, Video and Input Calibration inside native MainGame (CE & BS). */
 #define _POSIX_C_SOURCE 200112L
 #include "calibrate.h"
+#include "calib_song.h"
 
 #include <math.h>
 #include <stdlib.h>
+
+/* Audio stage: the window is one beat wide and lopsided, latency only delays a tap, up to METRO_AUDIO_OFFSET_MAX (300 ms). */
+#define CAL_TAP_EARLY_MS 150
+
+int metro_calib_tap_beat(double ms) {
+    return (int)floor((ms + CAL_TAP_EARLY_MS) / (double)METRO_CALIB_BEAT_MS);
+}
 
 static int cmp_int(const void *a, const void *b) {
     int va = *(const int *)a, vb = *(const int *)b;
@@ -22,7 +30,7 @@ int metro_calib_compute_median_ms(const int *samples, int n, int *out_median_ms,
     int m = 0;
     if (!samples || n <= 0) return 0;
     for (int i = 0; i < n && m < 64; i++) {
-        if (samples[i] >= -260 && samples[i] <= 260) buf[m++] = samples[i];
+        if (samples[i] >= -260 && samples[i] <= 360) buf[m++] = samples[i];
     }
     if (m < 4) return 0;
     qsort(buf, (size_t)m, sizeof(int), cmp_int);
@@ -268,6 +276,7 @@ static void launch_native_stage(int target_stage, int full_flow) {
     g_test_has_err = 0;
     g_video_diag_frames = 0;
     g_video_diag_logged = 0;
+    if (target_stage == CAL_TEST) g_test_hits = g_test_breaks = g_test_max100 = g_test_sum_err = 0;
     metro_calib_keysynth_reset(&g_keysynth);
     build_stage_chart(target_stage);
 
@@ -293,7 +302,10 @@ static void return_to_result(void) {
     g_pending_stage = 0;
     psp_audio_host_override(0);
     uint32_t scene = psp_read32(METRO_SCENE_WORD);
+    psp_log("calibrate: back to result stage=%d phase=%d scene=%u\n", atomic_load(&g_state), atomic_load(&g_phase), scene);
     if (scene == METRO_SCENE_TITLE) {
+        /* still loading: withdraw the MainGame request, or the stage opens under the result menu */
+        if (atomic_load(&g_phase) == PHASE_LOADING) psp_write8(METRO_SCENE_REQUEST_BYTE, 0u);
         restore_session_bytes();
         atomic_store(&g_phase, PHASE_NONE);
         g_row = 4;
@@ -684,7 +696,7 @@ uint32_t metro_calibrate_filter_pad(uint32_t btns, int esc) {
     }
 
     const int ph = atomic_load(&g_phase);
-    const uint32_t rising = btns & ~(uint32_t)g_prev_btns;
+    uint32_t rising = btns & ~(uint32_t)g_prev_btns;
     g_prev_btns = (int)btns;
 
     if (ph == PHASE_LEAVING) {
@@ -718,6 +730,8 @@ uint32_t metro_calibrate_filter_pad(uint32_t btns, int esc) {
                 g_cand_audio_ms = 0;
                 g_cand_video_ms = 0;
                 g_has_audio_res = g_has_video_res = 0;
+                g_row = 4;   /* to the result screen on "Save & apply": zeroing alone writes nothing */
+                atomic_store(&g_state, CAL_RESULT);
             } else if (g_row == 6) {
                 leave_calibration(1);
             }
@@ -748,11 +762,12 @@ uint32_t metro_calibrate_filter_pad(uint32_t btns, int esc) {
             } else if (g_row == 4) {
                 metro_audio_offset_ms = g_cand_audio_ms;
                 metro_video_offset_ms = g_cand_video_ms;
-                if (g_root[0]) {
-                    es_json_set_int(g_root, "audio_offset", metro_audio_offset_ms);
-                    es_json_set_int(g_root, "video_offset", metro_video_offset_ms);
+                int failed = !g_root[0];
+                if (!failed) {
+                    failed |= es_json_set_int(g_root, "audio_offset", metro_audio_offset_ms) != 0;
+                    failed |= es_json_set_int(g_root, "video_offset", metro_video_offset_ms) != 0;
                 }
-                psp_log("calibrate: saved audio_offset=%d video_offset=%d\n",
+                psp_log("calibrate: %s audio_offset=%d video_offset=%d\n", failed ? "SAVE FAILED" : "saved",
                         metro_audio_offset_ms, metro_video_offset_ms);
                 leave_calibration(1);
             } else if (g_row == 5) {
@@ -783,12 +798,19 @@ uint32_t metro_calibrate_filter_pad(uint32_t btns, int esc) {
 
     const uint32_t sp_tick = psp_read32(app + METRO_MG_OFF_SP + METRO_SP_OFF_TICK);
     const double sp_ms = sp_tick_to_ms(sp_tick);
+    /* ending MainGame on its first frames skips the scene request the redirect hooks and lands on the Result scene */
+    if (sp_ms < 500.0) { esc = 0; rising &= ~PAD_START; }
 
     if (st == CAL_AUDIO) {
         pump_audio_stream(0);
-        int beat = (int)floor((sp_ms + 250.0) / 500.0);
-        if (esc || (rising & PAD_START)) {
+        int beat = metro_calib_tap_beat(sp_ms);
+        if (esc) {
             return_to_result();
+            return 0;
+        }
+        if (rising & PAD_START) {   /* "Finish early": keep what was tapped, if it is enough for a median */
+            if (g_sample_n >= 4) finish_audio();
+            else return_to_result();
             return 0;
         }
         if (rising & PAD_ANY_TAP) {
@@ -814,9 +836,14 @@ uint32_t metro_calibrate_filter_pad(uint32_t btns, int esc) {
             psp_log("calibrate: video_diag frames=%d sp_state=%u sp_tick=%u panel_alpha=%u scene_req=%u scene_fade=%u from_launcher=%d\n",
                     g_video_diag_frames, sp_st, sp_tick, pa, sr, sf, g_from_launcher);
         }
-        int beat = (int)floor((sp_ms + 250.0) / 500.0);
-        if (esc || (rising & PAD_START)) {
+        int beat = (int)floor((sp_ms + 250.0) / 500.0);   /* the video range is +-200 ms: the window stays centred */
+        if (esc) {
             return_to_result();
+            return 0;
+        }
+        if (rising & PAD_START) {
+            if (g_sample_n >= 4) finish_video();
+            else return_to_result();
             return 0;
         }
         if (rising & PAD_ANY_TAP) {
@@ -1015,7 +1042,7 @@ int metro_calibrate_draw(uint32_t *px, int w, int h) {
             draw_text_center(px, w, h, last, 0, 10.5f, 240, 164, txt);
         }
         draw_text_center(px, w, h, "No moving visuals here so only your ears guide the beat.", 0, 8.5f, 240, 204, dim);
-        draw_text_center(px, w, h, "Start / Esc: Finish early", 0, 8.5f, 240, 224, dim);
+        draw_text_center(px, w, h, "Start: Finish early   |   Esc: Cancel", 0, 8.5f, 240, 224, dim);
         return 1;
     }
 

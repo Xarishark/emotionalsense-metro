@@ -1,5 +1,6 @@
 package com.burnermanx.emotionalsense.metro
 
+import android.app.Activity
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -8,6 +9,7 @@ import android.content.pm.PackageInstaller
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import androidx.core.content.ContextCompat
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -30,6 +32,9 @@ object PrepareJob {
     private val logLines = ArrayDeque<String>()
     private var listener: Listener? = null
     private var installReceiverRegistered = false
+    private var foreground: Activity? = null          // main thread only, like pendingConfirm
+    private var pendingConfirm: Intent? = null
+    @Volatile private var installSession = -1
 
     @Volatile var kind: Kind? = null
         private set
@@ -50,6 +55,44 @@ object PrepareJob {
 
     fun detach(l: Listener) {
         if (listener === l) listener = null
+    }
+
+    /** The installer's confirmation can only be opened from a resumed activity (Android 10+ blocks it silently). */
+    fun resumed(a: Activity) {
+        foreground = a
+        openConfirm()
+    }
+
+    fun paused(a: Activity) {
+        if (foreground === a) foreground = null
+    }
+
+    private fun openConfirm() {
+        val a = foreground ?: return
+        val i = pendingConfirm ?: return
+        pendingConfirm = null
+        a.startActivity(i)
+    }
+
+    fun session(id: Int) {
+        installSession = id
+    }
+
+    /** A preparation stops at its next step; an installation waiting for the system also gives up its session. */
+    @Synchronized
+    fun cancel(context: Context) {
+        cancelRequested.set(true)
+        val id = installSession
+        if (kind != Kind.INSTALL || id < 0) return
+        installSession = -1
+        pendingConfirm = null
+        try {
+            context.packageManager.packageInstaller.abandonSession(id)
+        } catch (_: Exception) {      // already gone
+        }
+        failure = "cancelled"
+        log(Txt.s("prepare.cancelled"))
+        finish(context.applicationContext)
     }
 
     fun log(line: String) {
@@ -81,6 +124,8 @@ object PrepareJob {
         progressFrac = 0f
         progressLabel = ""
         failure = null
+        installSession = -1
+        pendingConfirm = null
         if (k == Kind.INSTALL) registerInstallReceiver(app)
         PrepareService.start(app)
         Thread {
@@ -113,17 +158,14 @@ object PrepareJob {
     private fun registerInstallReceiver(app: Context) {
         if (installReceiverRegistered) return
         val filter = IntentFilter(GameModulePackager.ACTION_INSTALL_RESULT)
-        if (Build.VERSION.SDK_INT >= 33) {
-            app.registerReceiver(installReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            @Suppress("UnspecifiedRegisterReceiverFlag")
-            app.registerReceiver(installReceiver, filter)
-        }
+        ContextCompat.registerReceiver(app, installReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         installReceiverRegistered = true
     }
 
     private val installReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            val session = installSession
+            if (session < 0 || intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1) != session) return
             val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
             val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: ""
             when (status) {
@@ -135,16 +177,19 @@ object PrepareJob {
                         intent.getParcelableExtra(Intent.EXTRA_INTENT)
                     }
                     if (confirmIntent != null) {
-                        confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        context.startActivity(confirmIntent)
+                        // no NEW_TASK: it would bring back the installer's old task, with an abandoned session's dialog
+                        pendingConfirm = confirmIntent
+                        openConfirm()
                     }
                 }
                 PackageInstaller.STATUS_SUCCESS -> {
+                    installSession = -1
                     GameModulePackager.markModuleInstalled(context)
                     log(Txt.s("android.log.module_installed"))
                     finish(context.applicationContext)
                 }
                 else -> {
+                    installSession = -1
                     failure = msg
                     log(Txt.s("android.log.install_failed", "error" to msg))
                     finish(context.applicationContext)

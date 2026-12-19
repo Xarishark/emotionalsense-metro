@@ -20,6 +20,7 @@
 #define METRO_HAS_HFPS_MOTION      1
 #define METRO_HAS_AUDIO_OFFSET     1
 #define METRO_HAS_DIALOG           1
+#define METRO_CTRL_READ_BLOCKS     1   /* R71: without the movie's event flag (game over, pause, BGA over) the main loop is paced by the pad read, as on the BS (R50) */
 
 /* Where the EBOOT keeps the 16-byte container key (.rodata, read by the container reader at 0x000E0804): read from the
  * player's own module at run time to open the Black Square's linkdata (game/linkcharts.c). */
@@ -89,6 +90,9 @@
  * title proper, 0 in the mode list. */
 #define METRO_TITLE_CLASS              0x00137124u
 #define METRO_TITLE_FLAG_OFF           0x000000B7u
+/* the title carousel's selected entry (3 CLUB TOUR ... 21 in steps of 3): Link Disc opens the Black Square's Link Disc */
+#define METRO_TITLE_ITEM_OFF           0x000000B0u
+#define METRO_TITLE_ITEM_LINK          18u
 
 /* MainGame sub-object offsets from *METRO_APP_PTR (valid only when METRO_SCENE_WORD == METRO_SCENE_MAINGAME) */
 #define METRO_MG_OFF_BPM_BASE          0x0000009Cu  /* f32 song base BPM */
@@ -108,6 +112,7 @@
 
 /* Judge sub-object (*METRO_APP_PTR + METRO_MG_OFF_JUDGE) */
 #define METRO_MG_OFF_JUDGE             0x000343ACu
+#define METRO_JUDGE_OFF_WINDOW_MULT    0x000001B8u  /* f32 difficulty factor the windows are multiplied by */
 #define METRO_JUDGE_OFF_MAX_COMBO      0x0000010Cu  /* u32 max combo (268 -> MG+0x344B8) */
 #define METRO_JUDGE_OFF_COMBO          0x00000110u  /* u32 current combo (272 -> MG+0x344BC) */
 #define METRO_JUDGE_OFF_SCORE          0x0000011Cu  /* u32 current score (284 -> MG+0x344C8) */

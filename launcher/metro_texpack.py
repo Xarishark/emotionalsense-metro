@@ -451,12 +451,11 @@ def _link_dir(src: Path, dst: Path) -> None:
             return
         except OSError:
             pass   # fall back to a junction (no privilege needed)
+        import _winapi      # the system call itself: no cmd.exe to expand %, & or ^ in the player's paths
         try:
-            r = subprocess.run(f'cmd /d /c mklink /J "{dst}" "{src}"', capture_output=True, text=True, timeout=30)
-        except subprocess.TimeoutExpired:
-            raise TexPackError("mklink /J timed out")
-        if r.returncode:
-            raise TexPackError("mklink /J: " + (r.stderr or r.stdout).strip())
+            _winapi.CreateJunction(str(src), str(dst))
+        except OSError as e:
+            raise TexPackError(f"junction {dst}: {e}") from e
     else:
         os.symlink(src, dst)
 

@@ -2,6 +2,8 @@ package com.burnermanx.emotionalsense.metro
 
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 
 /**
  * `launcher.json` and the option tables, a port of launcher/metro_config.py and the parts of launcher/metro_gui.py
@@ -28,11 +30,11 @@ object MetroConfig {
         "speed" to "original",
         "fever" to "respect",
         "score" to "respect",
+        "judgment" to "portable3",
         "unlock_all" to "on",
         "key_match" to "strict",
         "green_notes" to "normal",
         "link_charts" to "on",
-        "son_of_sun_full" to "off",
         "buttons" to "auto",
         "confirm" to "original",
         "high_fps" to "auto",
@@ -52,6 +54,7 @@ object MetroConfig {
     val FULLSCREEN_VALUES = listOf("auto", "1", "0")
     val RESPECT_VALUES = listOf("original", "respect")
     val RESPECT_KEYS = listOf("speed", "fever", "score")
+    val JUDGMENT_VALUES = listOf("original", "portable3", "respect")
     val UNLOCK_VALUES = listOf("on", "off")
     val BS_PLAY: Map<String, List<String>> = linkedMapOf(
         "key_match" to listOf("original", "strict"),
@@ -69,7 +72,7 @@ object MetroConfig {
     val FPS_CHOICES = listOf("0", "30", "60", "75", "90", "120", "144", "165", "240")
     val BOOLEAN_KEYS = setOf("verbose", "perf", "trace_audio", "calib_prompted")
     // Options that only one edition has (metro_edition.EDITION_ONLY).
-    val EDITION_ONLY: Map<String, String> = mapOf("key_match" to "bs_kr", "green_notes" to "bs_kr", "fever" to "ce_kr")
+    val EDITION_ONLY: Map<String, String> = mapOf("key_match" to "bs_kr", "green_notes" to "bs_kr")
 
     val CHOICES: Map<String, List<String>> = linkedMapOf(
         "edition" to Edition.ALL.map { it.key },
@@ -88,11 +91,11 @@ object MetroConfig {
         "speed" to RESPECT_VALUES,
         "fever" to RESPECT_VALUES,
         "score" to RESPECT_VALUES,
+        "judgment" to JUDGMENT_VALUES,
         "unlock_all" to UNLOCK_VALUES,
         "key_match" to BS_PLAY.getValue("key_match"),
         "green_notes" to BS_PLAY.getValue("green_notes"),
         "link_charts" to UNLOCK_VALUES,
-        "son_of_sun_full" to UNLOCK_VALUES,
         "audio_buf" to AUDIO_BUF_VALUES,
         "language" to LANGUAGE_VALUES,
         "theme" to THEME_VALUES,
@@ -107,7 +110,7 @@ object MetroConfig {
         "video" to listOf("renderer", "internal_scale", "fps", "high_fps"),
         "textures" to listOf("tex_filter"),
         "controls" to listOf("buttons", "confirm", "touch_mode", "touch_layout", "touch_haptics"),
-        "rules" to listOf("speed", "fever", "score", "unlock_all", "key_match", "green_notes", "link_charts", "son_of_sun_full"),
+        "rules" to listOf("speed", "fever", "score", "judgment", "unlock_all", "key_match", "green_notes", "link_charts"),
         "audio" to listOf("audio_buf", "audio_offset", "video_offset", "calibrate_av"),
         "general" to listOf("edition", "language", "theme", "verbose", "perf", "trace_audio", "export_logs"),
     )
@@ -197,9 +200,10 @@ object MetroConfig {
         }
         intOf(raw.opt("fps"))?.let { if (it >= 0) cfg["fps"] = it }
         for (k in RESPECT_KEYS) textOf(raw.opt(k))?.let { if (it in RESPECT_VALUES) cfg[k] = it }
+        textOf(raw.opt("judgment"))?.let { if (it in JUDGMENT_VALUES) cfg["judgment"] = it }
         textOf(raw.opt("unlock_all"))?.let { v -> onOff(v)?.let { cfg["unlock_all"] = it } }
         for ((k, vals) in BS_PLAY) textOf(raw.opt(k))?.let { if (it in vals) cfg[k] = it }
-        for (k in listOf("link_charts", "son_of_sun_full")) {
+        for (k in listOf("link_charts")) {
             textOf(raw.opt(k))?.let { v -> onOff(v)?.let { cfg[k] = it } }
         }
         textOf(raw.opt("buttons"))?.let { if (it in BUTTONS_VALUES) cfg["buttons"] = it }
@@ -240,11 +244,17 @@ object MetroConfig {
         for ((k, v) in cfg) raw.put(k, v)
         val norm = validate(raw)
         val haptics = touchHaptics?.let { normalizeTouchHaptics(it) } ?: loadTouchHaptics(root)
+        val file = File(root, "launcher.json")
+        // keys this version does not know are kept
+        val old = try { JSONObject(file.readText(Charsets.UTF_8)) } catch (_: Exception) { JSONObject() }
+        val all = sortedMapOf<String, Any>()
+        for (k in old.keys()) all[k] = old.get(k)
+        all.putAll(norm)
+        if (haptics != null) all["touch_haptics"] = haptics
         val out = JSONObject()
-        for ((k, v) in norm.toSortedMap()) out.put(k, v)
-        if (haptics != null) out.put("touch_haptics", haptics)
+        for ((k, v) in all) out.put(k, v)
         root.mkdirs()
-        File(root, "launcher.json").writeText(out.toString(2) + "\n", Charsets.UTF_8)
+        writeAtomic(file, (out.toString(2) + "\n").toByteArray(Charsets.UTF_8))
     }
 
     /** One step through the option's values (left/right on the PC launcher). */
@@ -270,4 +280,15 @@ object MetroConfig {
 
     fun effectiveLanguage(cfg: Map<String, Any>): String =
         Txt.resolveLanguage(cfg["language"] as? String)
+}
+
+/** A temporary file in the same folder, then a rename: a killed process leaves the old file whole. */
+internal fun writeAtomic(target: File, bytes: ByteArray) {
+    val tmp = File.createTempFile(target.name, ".tmp", target.absoluteFile.parentFile)
+    try {
+        FileOutputStream(tmp).use { it.write(bytes); it.fd.sync() }
+        if (!tmp.renameTo(target)) throw IOException("cannot replace ${target.name}")
+    } finally {
+        tmp.delete()
+    }
 }

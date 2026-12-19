@@ -22,6 +22,7 @@
 - Your own **ISO of DJMAX Portable Clazziquai Edition** (Korea `ULKS-46190`, version 1.04) or **DJMAX Portable
   Black Square** (Korea `ULKS-46189`, version 1.13), or a **CHD** made from it (PC), or a CSO/ZSO image. Other
   discs (including Black Square Japan) are refused for now. Android accepts ISO, CSO and ZSO (not CHD).
+  The image must be identical to the original disc (size and SHA-256 are checked before anything is written).
 - A computer with a Vulkan graphics driver (the software renderer works too, but slowly) or an **Android
   8.0+** phone or tablet (arm64 or x86_64).
 - Nothing else: the compiler travels inside the launcher, so no CMake, git, compiler, `-dev` packages or
@@ -126,13 +127,12 @@ a restart are applied by **Restart the game**.
 | Window scale / mode | window size and whether the game starts in a window or full screen |
 | High frame rate | draws extra frames between the game's own 60 per second on a 75 to 240 Hz screen; timing and score do not change |
 | Speed system | **Original**: the PSP speeds. **Respect**: Auto Velocity, steps of 0.1 from 1.0 to 7.0, the same look at any BPM |
-| Fever mode | **Original**: the X button. **Respect**: the Fever starts by itself and the lane keeps your speed (Clazziquai Edition only; hidden on Black Square) |
+| Fever mode | **Original**: the X button. **Respect**: the Fever starts by itself and the lane keeps your speed (on Black Square, pick a Fever effector with Triangle on song select: with OFF there is no Fever) |
 | Scoring system | **Original**: the PSP score. **Respect**: your judgment percentage out of 1,000,000 |
 | Unlock all songs / items | all songs, modes and items; what the game saves while it is on stays unlocked |
 | Black Square: wrong-key judgement | **Original** counts the note; **Strict** makes a wrong key a BREAK, as in Black Square Japan |
 | Black Square: green notes | **Original** mutes the music when missed; **Normal** makes them ordinary notes |
 | Link Disc charts | Clazziquai Edition uses the Link Disc charts from the Black Square disc (needs the Black Square disc prepared) |
-| Black Square: full Son of Sun | adds the full-length Son of Sun to the Arcade and Freestyle lists (experimental) |
 | Button symbols | **Auto** follows the controller used last, or choose PlayStation, Xbox, Steam Deck, Nintendo or Keyboard |
 | Confirm button | circle (Original) or cross in menus, outside a song |
 | Audio buffer / score delay | tune the audio prefill and the delay of notes against the music, by ear |
@@ -140,6 +140,10 @@ a restart are applied by **Restart the game**.
 | Touch controls & haptics (Android) | choose adaptive curved-fan controls, classic pad, or hidden, and set button vibration intensity (auto-hides when a gamepad is connected) |
 | Texture filter / texture pack | real-time Lanczos filter and the optional AI texture pack (see below) |
 | Renderer | Automatic (Vulkan with software fallback), Vulkan or software |
+
+**Link Disc.** With both games prepared, the Black Square's Link Disc mode (the Clazziquai songs on the Black Square
+engine) works: pick it in the Black Square title menu or, on Linux and Steam Deck, in either game's title menu.
+There is no disc to swap.
 
 ### AI texture pack
 

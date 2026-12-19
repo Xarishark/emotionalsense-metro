@@ -15,6 +15,9 @@
 #include "edition.h"
 #include "at3_dec.h"
 #include "dialog.h"
+#include "linkdisc.h"
+#include "cardhold.h"
+#include "calibrate.h"
 #include "avc_dec.h"
 #include "mfont.h"
 
@@ -109,7 +112,8 @@ static void hle_UmdCheckMedium(void) {
 }
 
 static void hle_UmdGetDriveStat(void) {
-    psp_ret(PSP_UMD_PRESENT | PSP_UMD_READABLE | PSP_UMD_READY);
+    const uint32_t link = metro_linkdisc_drive_stat(psp_cpu.r[31]);
+    psp_ret(link ? link : PSP_UMD_PRESENT | PSP_UMD_READABLE | PSP_UMD_READY);
 }
 
 static void hle_UmdRegisterUMDCallBack(void) {
@@ -302,6 +306,12 @@ static void hle_SavedataInitStart(void) {
                 uint32_t len = psp_read32(params + SD_DATASIZE);
                 void *p = len ? psp_mem_ptr(buf, len) : NULL;
                 if (p) savedata_write(path, p, len);
+                else if (!len) {   /* an empty save only makes the folder (the Link Disc install); never truncate a file */
+                    char dir[512];
+                    snprintf(dir, sizeof dir, "%s", path);
+                    char *slash = strrchr(dir, '/');
+                    if (slash) { *slash = '\0'; savedata_mkdirs(dir); }
+                }
             } else if (mode == 0 || mode == 4) {   /* LOAD / AUTOLOAD */
                 uint32_t buf = psp_read32(params + SD_BUF);
                 uint32_t cap = psp_read32(params + SD_BUFSIZE);
@@ -1360,7 +1370,38 @@ static void hle_MpegRingbufferPut(void) {
     psp_ret((uint32_t)total);
 }
 
+/* The song's title card is on screen while the chart and the video load; on the PSP the UMD took a while, here it is one
+ * frame. The load is held at the video's creation until the card has been up for CARD_MS of real time (the vblank count
+ * stands still during the load, and a guest delay returns early). */
+#define CARD_MS 2000
+static _Atomic uint64_t g_card_from;   /* last time the host saw the game outside MainGame: the card goes up right after */
+
+static uint64_t card_now_us(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (uint64_t)t.tv_sec * 1000000u + (uint64_t)t.tv_nsec / 1000u;
+}
+
+void metro_card_tick(void) {
+    if (psp_read32(METRO_SCENE_WORD) != METRO_SCENE_MAINGAME) g_card_from = card_now_us();
+}
+
+static void card_hold(void) {
+    static int ms = -1;
+    if (ms < 0) {
+        const char *e = getenv("EMOTIONALSENSE_METRO_CARD_MS");   /* 0 for the scripted routes, timed from the song's start */
+        ms = e ? atoi(e) : CARD_MS;
+        if (ms < 0) ms = 0;
+    }
+    if (psp_read32(METRO_SCENE_WORD) != METRO_SCENE_MAINGAME || metro_calibrate_active()) return;
+    const uint64_t up = card_now_us() - g_card_from, want = (uint64_t)ms * 1000u;
+    if (up >= want) return;
+    psp_log("title card: held %llu ms more\n", (unsigned long long)((want - up) / 1000u));
+    psp_threadman_sleep_real(want - up);
+}
+
 static void hle_MpegCreate(void) {
+    card_hold();
     uint32_t mpeg = psp_arg(0);
     uint32_t data = psp_arg(1);
     if (mpeg) psp_write32(mpeg, data ? data : mpeg);

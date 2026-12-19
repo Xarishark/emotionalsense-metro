@@ -65,12 +65,12 @@ os `installed*`; `ReadinessState` é o mesmo do P3.
 
 O único armazenamento é `filesDir/launcher.json` (mais `metro_prefs` só para `touch_mode`). O host lê o JSON; o
 `GameActivity` passa por CLI `--renderer`/`--internal-scale`/`--fps` (quando diferentes do padrão) e por env
-`EMOTIONALSENSE_METRO_LOG/PERF/TRACE_AUDIO/LINK_CHARTS/SON_OF_SUN_FULL`, além de `--data`, `--config`, `--edition`
+`EMOTIONALSENSE_METRO_LOG/PERF/TRACE_AUDIO/LINK_CHARTS`, além de `--data`, `--config`, `--edition`
 e `--ms`. O jogo escreve o mesmo `launcher.json` pelo diálogo de opções; o launcher relê ao voltar.
 
 A UI expõe: `renderer`, `internal_scale` (1..8; host limita a 4 no Android), `fps`, `high_fps`, `tex_filter`,
 `buttons`, `confirm`, `touch_mode` (Android), `speed`, `fever` (só em ce_kr; no BS fica oculto e sempre `original`),
-`score`, `unlock_all`, `key_match`, `green_notes` (só em bs_kr), `link_charts`, `son_of_sun_full`, `audio_buf`,
+`score`, `judgment`, `unlock_all`, `key_match`, `green_notes` (só em bs_kr), `link_charts`, `audio_buf`,
 `audio_offset`, `edition` (com duas edições preparadas), `language`, `theme`, `verbose`, `perf`, `trace_audio` e
 "Exportar logs". Fora: `scale`, `fullscreen`, pacote de texturas IA (`tex_pack`/`tex_model`/`texpack_auto` e ações),
 e a ação "abrir pasta de dados". Os padrões são os mesmos do PC (`MetroConfig.kt` espelha `metro_config.py`; desde a

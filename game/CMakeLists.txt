@@ -57,6 +57,8 @@ set(_game_srcs
     host.c
     linkcharts.c
     sosfull.c
+    linkdisc.c
+    linkdisc_dir.c
     linktpk.c
     crash.c
     opt_json.c

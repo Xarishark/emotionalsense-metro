@@ -3,12 +3,14 @@
  * run time, nothing stored) lacked it. See docs/son-of-sun-full.md. */
 #pragma once
 
-/* After psp_io_set_root. On only with EMOTIONALSENSE_METRO_SON_OF_SUN_FULL=1 (off by default until its play is fixed); off in an edition without METRO_SOS_KEY_ADDR, or when anything
- * does not check out (one log line says why). */
+/* After psp_io_set_root. Always on where the edition has it (METRO_HAS_SOS_FULL); off with a logged reason if the disc lacks a file. */
 void metro_sos_full_init(void);
 
 /* Library mode: free the virtual data.tpa buffers/files before the module is unloaded. Safe to call repeatedly. */
 void metro_sos_full_shutdown(void);
+
+/* The disc is about to change (Link Disc): stop serving and editing Black Square lists. */
+void metro_sos_full_suspend(void);
 
 /* Every vblank: Freestyle list (see sosfull.c). */
 void metro_sos_full_tick(void);

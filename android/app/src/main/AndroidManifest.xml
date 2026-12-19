@@ -43,6 +43,12 @@
             </intent-filter>
         </activity>
 
+        <!-- "Switch game" / "Restart the game" from the game: the exported activity ignores those extras -->
+        <activity-alias
+            android:name=".Relaunch"
+            android:exported="false"
+            android:targetActivity=".LauncherActivity" />
+
         <service
             android:name=".PrepareService"
             android:exported="false"

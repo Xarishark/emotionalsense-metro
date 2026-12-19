@@ -13,6 +13,7 @@ import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.channels.FileChannel
+import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.zip.Inflater
 
@@ -310,6 +311,10 @@ object IsoExtractor {
                     if (!isSpecial) {
                         val rawName = String(data, pos + 33, nlen, Charsets.US_ASCII)
                         val cleanName = rawName.substringBefore(';')
+                        // a name that would leave disc/ (or break disc_lba.txt): the whole image is refused
+                        if (cleanName.trimEnd('.', ' ').isEmpty() || cleanName.any { it < ' ' || it in "/\\:" }) {
+                            throw IOException("unsafe file name in the disc image: $cleanName")
+                        }
                         val fullPath = "$prefix$cleanName"
                         val isDir = (flags and 2) != 0
                         out.add(IsoEntry(fullPath, eLba, eSize, isDir))
@@ -322,6 +327,35 @@ object IsoExtractor {
 
         rec(rootLba, rootSize, "")
         return out
+    }
+
+    /**
+     * SHA-256 of the image's 2048-byte sector stream (ISO and CSO/ZSO alike). Writes nothing; refuses an image that
+     * differs from the edition's retail reference, when it has one.
+     */
+    private fun hashImage(src: RandomAccessSource, ed: Edition.Ed, progress: (Float) -> Unit, cancelled: () -> Boolean): String {
+        fun refused() = IOException(Txt.s("disc.mismatch"))
+        if (ed.isoSize > 0 && src.size != ed.isoSize) throw refused()
+        val md = MessageDigest.getInstance("SHA-256")
+        val buf = ByteArray(1 shl 20)
+        var off = 0L
+        while (off < src.size) {
+            if (cancelled()) throw IOException("Cancelled")
+            val got = src.readAt(off, buf, 0, minOf(buf.size.toLong(), src.size - off).toInt())
+            if (got <= 0) throw refused()
+            md.update(buf, 0, got)
+            off += got
+            progress(off.toFloat() / src.size)
+        }
+        val digest = md.digest().joinToString("") { "%02x".format(it) }
+        if (ed.isoSha256.isNotEmpty() && digest != ed.isoSha256) throw refused()
+        return digest
+    }
+
+    /** Deletes `f` without ever following a link out of it (File.deleteRecursively follows linked folders). */
+    private fun removeTree(f: File) {
+        if (!Files.isSymbolicLink(f.toPath()) && f.isDirectory) f.listFiles()?.forEach { removeTree(it) }
+        Files.deleteIfExists(f.toPath())
     }
 
     /** null when discDir (the folder that holds PSP_GAME) is an extracted disc of a supported edition (`key`, if given). */
@@ -380,6 +414,7 @@ object IsoExtractor {
         spec: IsoSourceSpec,
         root: File,
         force: Boolean = false,
+        want: String? = null,
         log: (String) -> Unit,
         progress: (Float, String) -> Unit,
         cancelled: () -> Boolean
@@ -400,30 +435,27 @@ object IsoExtractor {
             }
             // The edition comes from the SFO, never skipped by `force`: the host is built per edition.
             val edition = Edition.identify(sfo) ?: throw IOException("Edition not supported: ${Edition.describe(sfo)}")
+            if (want != null && edition.key != want) throw IOException("This disc is the edition ${edition.key}, not $want.")
+            // Read from end to end and checked before anything is written; `force` does not skip it.
+            val digest = hashImage(src, edition, { progress(0.4f * it, "prepare.step.verify") }, cancelled)
             val dataDir = Edition.dir(root, edition.key)
             val discDir = File(dataDir, "disc")
             val marker = File(dataDir, ".extracted.json")
             File(root, "ms").mkdirs()
 
-            val ebootBytes = readFully(src, ebootEntry.lba * SECTOR, ebootEntry.size.toInt())
-            val md = MessageDigest.getInstance("SHA-256")
-            md.update(sfoBytes)
-            md.update(ebootBytes)
-            md.update(src.size.toString().toByteArray())
-            val quickDigest = md.digest().joinToString("") { "%02x".format(it) }
-
             if (!force && marker.isFile && checkDiscTree(discDir, edition.key) == null) {
-                try {
-                    val prev = JSONObject(marker.readText())
-                    if (prev.optString("sha256") == quickDigest && prev.optLong("size") == src.size) {
-                        log("Disc already extracted in ${discDir.absolutePath}")
-                        writeDiscLba(dataDir, entries)
-                        progress(1f, "prepare.step.extract")
-                        return ExtractResult(edition.key, discId, title, src.size, quickDigest)
-                    }
-                } catch (_: Exception) {
+                val prev = try { JSONObject(marker.readText()).optString("iso_sha256") } catch (_: Exception) { "" }
+                if (prev == digest) {
+                    log("Disc already extracted in ${discDir.absolutePath}")
+                    writeDiscLba(dataDir, entries)
+                    progress(1f, "prepare.step.extract")
+                    return ExtractResult(edition.key, discId, title, src.size, digest)
                 }
             }
+            // no marker while the tree is incomplete, and nothing from another image stays in it
+            Files.deleteIfExists(marker.toPath())
+            removeTree(discDir)
+            val discRoot = discDir.apply { mkdirs() }.canonicalPath + File.separator
 
             val filesToExtract = entries.filter { !it.isDir }
             val totalBytes = filesToExtract.sumOf { it.size }.coerceAtLeast(1L)
@@ -433,11 +465,7 @@ object IsoExtractor {
             for (entry in filesToExtract) {
                 if (cancelled()) throw IOException("Cancelled")
                 val dest = File(discDir, entry.path)
-                if (dest.isFile && dest.length() == entry.size) {
-                    doneBytes += entry.size
-                    progress(doneBytes.toFloat() / totalBytes, "prepare.step.extract")
-                    continue
-                }
+                if (!dest.canonicalPath.startsWith(discRoot)) throw IOException("unsafe path in the disc image: ${entry.path}")
                 dest.parentFile?.mkdirs()
                 val tmp = File(dest.parentFile, dest.name + ".part")
                 FileOutputStream(tmp).use { fos ->
@@ -452,7 +480,7 @@ object IsoExtractor {
                         off += got
                         left -= got
                         doneBytes += got
-                        progress(doneBytes.toFloat() / totalBytes, "prepare.step.extract")
+                        progress(0.4f + 0.6f * doneBytes / totalBytes, "prepare.step.extract")
                     }
                 }
                 if (dest.exists()) dest.delete()
@@ -463,11 +491,9 @@ object IsoExtractor {
             val treeErr = checkDiscTree(discDir, edition.key)
             if (treeErr != null) throw IOException("Extracted disc incomplete: $treeErr")
 
-            marker.writeText(
-                JSONObject().put("sha256", quickDigest).put("size", src.size).put("disc_id", discId).toString()
-            )
+            writeAtomic(marker, JSONObject().put("iso_sha256", digest).put("disc_id", discId).toString().toByteArray())
             progress(1f, "prepare.step.extract")
-            return ExtractResult(edition.key, discId, title, src.size, quickDigest)
+            return ExtractResult(edition.key, discId, title, src.size, digest)
         }
     }
 }

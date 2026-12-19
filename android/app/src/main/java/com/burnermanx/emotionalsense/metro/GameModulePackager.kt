@@ -190,13 +190,16 @@ object GameModulePackager {
         return signedApk
     }
 
-    fun installModuleApk(context: Context, signedApk: File, log: (String) -> Unit) {
+    fun installModuleApk(
+        context: Context, signedApk: File, onSession: (Int) -> Unit, cancelled: () -> Boolean, log: (String) -> Unit
+    ) {
         val installer = context.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(MODULE_PACKAGE)
             setSize(signedApk.length())
         }
         val sessionId = installer.createSession(params)
+        onSession(sessionId)      // before commit: the result broadcast is matched against it
         val session = installer.openSession(sessionId)
         try {
             session.openWrite("gamemodule.apk", 0, signedApk.length()).use { out ->
@@ -205,6 +208,7 @@ object GameModulePackager {
                 }
                 session.fsync(out)
             }
+            if (cancelled()) throw IOException("Cancelled")
             val intent = Intent(ACTION_INSTALL_RESULT).setPackage(context.packageName)
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
             val pending = PendingIntent.getBroadcast(context, sessionId, intent, flags)
@@ -236,8 +240,8 @@ object GameModulePackager {
         val cf = CertificateFactory.getInstance("X.509")
         val cert = cf.generateCertificate(ByteArrayInputStream(certDer)) as X509Certificate
 
-        keyFile.writeBytes(kp.private.encoded)
-        certFile.writeBytes(certDer)
+        writeAtomic(keyFile, kp.private.encoded)
+        writeAtomic(certFile, certDer)
         return kp.private to cert
     }
 

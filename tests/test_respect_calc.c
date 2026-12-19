@@ -7,7 +7,27 @@
 #include <math.h>
 #include <stdio.h>
 
+static void judge_windows(void) {
+    assert(metro_judge_p3_max100(15, 26) == 23);      /* 2B/4B/5B */
+    assert(metro_judge_p3_max100(15, 24) == 21);      /* 6B and FX: stays below MAX 90% */
+    assert(metro_judge_p3_max100(23, 26) == 23);      /* running it again changes nothing */
+    assert(metro_judge_p3_max100(25, 26) == 25);      /* never narrows */
+    assert(metro_judge_p3_max100(0, 0) == 0);         /* Judge not loaded yet */
+    assert(metro_judge_p3_max100(15, 65535) == 15);
+
+    int32_t w[METRO_JUDGE_WINDOWS];
+    assert(metro_judge_respect_windows(150.0f, 1.0f, w));
+    assert(w[10] == 20 && w[9] == 28 && w[0] == 81);  /* 42, 59 and 170 ms at 150 BPM */
+    assert(metro_judge_respect_windows(150.0f, 0.9f, w));
+    assert((int)(w[10] * 0.9f) == 20 && (int)((w[10] - 1) * 0.9f) < 20);   /* what the game computes from it */
+    assert(metro_judge_respect_windows(60.0f, 1.4f, w));
+    assert(w[10] == 12);                              /* the unfactored 12-tick question still answers MAX 100% */
+    for (int i = 0; i + 1 < METRO_JUDGE_WINDOWS; i++) assert(w[i] >= w[i + 1]);
+    assert(!metro_judge_respect_windows(0.0f, 0.9f, w) && !metro_judge_respect_windows(150.0f, 0.0f, w));
+}
+
 int main(void) {
+    judge_windows();
     uint64_t sum; uint32_t total;
     uint32_t c[14] = {0};
 
