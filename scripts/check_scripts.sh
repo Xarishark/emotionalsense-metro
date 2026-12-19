@@ -741,13 +741,17 @@ for r in $routes; do
                 opt_args="--fever original"; run_route bs_fever_button 3000 "$sc" "" "$tmp/bs_fv_cross.script"
                 opt_args="--fever respect"; run_route bs_fever_auto 3000 "$sc" "" "$tmp/bs_fv_hits.script"
                 opt_args="--fever original"; run_route bs_fever_none 3000 "$sc" "" "$tmp/bs_fv_hits.script"
+                # the AUTO x5 effector (2) keeps the game's own auto: the level must climb (a hand-fired trigger left it at 0)
+                export EMOTIONALSENSE_METRO_POKE="1ACDF4:2:560:*;8037F98:4:900:*"
+                opt_args="--fever respect"; run_route bs_fever_auto5 3000 "$sc" "" "$tmp/bs_fv_hits.script"
                 opt_args=""; unset EMOTIONALSENSE_METRO_TRACE_RESPECT EMOTIONALSENSE_METRO_POKE
                 grep -q ' act=1 ' "$tmp/bs_fever_button.log" || { echo "FAIL [bs_fever]: CROSS with a full gauge did not start the Fever" >&2; exit 1; }
                 grep -q ' act=1 ' "$tmp/bs_fever_auto.log" || { echo "FAIL [bs_fever]: --fever respect did not start the Fever by itself" >&2; exit 1; }
                 ! grep -q ' act=1 ' "$tmp/bs_fever_none.log" || { echo "FAIL [bs_fever]: the Fever started with --fever original and no press" >&2; exit 1; }
                 n=$(sed -n 's/^respect_trace: .* tgt=\([0-9.]*\) .*/\1/p' "$tmp/bs_fever_auto.log" | grep -vx '1.0000' | sort -u | wc -l)
                 [ "$n" -eq 1 ] || { echo "FAIL [bs_fever]: the lane speed changed under --fever respect ($n values)" >&2; exit 1; }
-                echo "PASS [bs_fever]: CROSS starts the Fever, respect starts it by itself at the same lane speed, original alone does not"
+                grep -q ' act=1 lvl=[2-9] ' "$tmp/bs_fever_auto5.log" || { echo "FAIL [bs_fever]: the AUTO x5 effector did not level up under --fever respect" >&2; exit 1; }
+                echo "PASS [bs_fever]: CROSS starts the Fever, respect starts it by itself at the same lane speed, original alone does not, AUTO x5 levels up"
                 ;;
             bs_bga_end)
                 # R50: after the background video ends the main loop must stay paced (sceCtrlReadBufferPositive waits for the vblank sample, as on the
