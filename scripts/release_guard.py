@@ -48,7 +48,7 @@ FORBIDDEN_DIRS = [
 
 PRODUCT_PREFIX = "EmotionalSense-Metro-"
 PACKAGE_NAME = re.compile(
-    r"^EmotionalSense-Metro-\d+\.\d+\.\d+-("
+    r"^EmotionalSense-Metro-\d+\.\d+\.\d+(?:-rc\d+)?-("
     r"(windows|linux)-(x86_64|arm64|aarch64)\.(AppImage|zip|tar\.gz)"
     r"|android-(arm64|x86_64)\.apk"
     r")$"

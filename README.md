@@ -59,7 +59,8 @@ Both **RecompLauncher** and **Quiver Launcher** read the `recomplauncher.json` i
 the package: they install the release, ask for your disc, prepare it with the
 launcher and start the game. The AppImage also carries its update information and
 its `.zsync` file is published beside it, so AppImageUpdate and similar tools can
-install the next release.
+install the next release. A release candidate carries its `-rcN` in the version and
+also updates to newer candidates.
 
 ## First use
 

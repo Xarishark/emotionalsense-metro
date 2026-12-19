@@ -17,6 +17,10 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Rehearse the names and update channel of a tag, e.g. v0.1.0-rc4 (empty: CMakeLists.txt)"
+        required: false
 
 permissions:
   contents: write
@@ -24,6 +28,8 @@ permissions:
 env:
   # the tag on a release; a fixed name on a dry run (the branch name may hold a "/")
   REL_TAG: ${{ github.event_name == 'push' && github.ref_name || 'v0.0.0-dryrun' }}
+  # names and stamps the packages, -rcN kept; empty on a dry run without the input (CMakeLists.txt)
+  METRO_VERSION: ${{ github.event_name == 'push' && github.ref_name || inputs.version || '' }}
   ZIG_VERSION: "0.17.1"
   ZIG_SHA256: 3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a
   LLVM_MINGW: "20261104"
@@ -109,7 +115,8 @@ jobs:
               sys.exit(f"no changelog section for {version}")
           if version != tag:
               print(f"**Release candidate for {version}, for testing.** It is not the latest release: "
-                    "the AppImages and the launcher keep following the last final release.\n")
+                    "An AppImage of a candidate updates to newer candidates and to the final release; "
+                    "a final one only to final releases.\n")
           body = m.group(1).strip()
           # the release page shows only the lines for players above the first "###"; the technical list stays in CHANGELOG.md
           intro = re.split(r"^### ", body, maxsplit=1, flags=re.M)[0].strip()
@@ -244,7 +251,8 @@ jobs:
 
       - name: Guard
         run: |
-          version=$(sed -n 's/^project(emotionalsense_metro VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          version=${METRO_VERSION#v}
+          version=${version:-$(sed -n 's/^project(emotionalsense_metro VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)}
           python scripts/release_guard.py dist/EmotionalSense-Metro \
             "dist/EmotionalSense-Metro-$version-linux-x86_64.AppImage" \
             "dist/EmotionalSense-Metro-$version-linux-x86_64.tar.gz"
@@ -357,7 +365,8 @@ jobs:
 
       - name: Guard
         run: |
-          version=$(sed -n 's/^project(emotionalsense_metro VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          version=${METRO_VERSION#v}
+          version=${version:-$(sed -n 's/^project(emotionalsense_metro VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)}
           python scripts/release_guard.py dist/EmotionalSense-Metro
           mkdir -p out
           cp "dist/EmotionalSense-Metro-$version-windows-x86_64.zip" out/
@@ -431,12 +440,13 @@ jobs:
             -alias "$ANDROID_KEY_ALIAS" > "${RUNNER_TEMP}/key.der"
           sha256sum "${RUNNER_TEMP}/key.der" | cut -d' ' -f1 > "${RUNNER_TEMP}/key.sha256"
           test -s "${RUNNER_TEMP}/key.der"
-          ./android/gradlew -p android assembleRelease -PandroidAbis=${{ matrix.abi }} -PandroidCompileSdk=36 --no-daemon
+          ./android/gradlew -p android assembleRelease ${METRO_VERSION:+-PappVersionName=${METRO_VERSION#v}} -PandroidAbis=${{ matrix.abi }} -PandroidCompileSdk=36 --no-daemon
 
       - name: Guard
         run: |
           set -eu
-          version=$(sed -n 's/^project(emotionalsense_metro VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          version=${METRO_VERSION#v}
+          version=${version:-$(sed -n 's/^project(emotionalsense_metro VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)}
           apk=$(find android/app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -n 1)
           test -n "$apk"
           mkdir -p out

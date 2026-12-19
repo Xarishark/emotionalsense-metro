@@ -87,7 +87,8 @@ numbers): they become the release notes on GitHub. The technical list under
 
 ### Added
 
-- Linux x86-64 launcher as an AppImage (with `gh-releases-zsync` update information and the `.zsync` file)
+- Linux x86-64 launcher as an AppImage (with `gh-releases-zsync` update information and the `.zsync` file; release candidates keep `-rcN` in the version and also follow newer
+  candidates)
   and as a `.tar.gz`; Windows x86-64 launcher as a `.zip`; Android arm64 and x86_64 APKs.
 - Build kit per PC target (zig on Linux, llvm-mingw on Windows): the compiler, SDL2, LGPL FFmpeg, libchdr,
   `pspdecrypt` (GPL-3.0, separate process), `allegrexrecomp`, the runtime and game sources, and the
