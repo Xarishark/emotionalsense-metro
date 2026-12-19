@@ -432,10 +432,13 @@ def _game_options(norm: Mapping, edata: Optional[Path], all_editions: bool = Fal
     return cmd
 
 
-def build_run_env(cfg: Mapping, base: Optional[Mapping[str, str]] = None, calibrate: bool = False) -> dict[str, str]:
+def build_run_env(cfg: Mapping, base: Optional[Mapping[str, str]] = None, calibrate: bool = False,
+                  restarted: bool = False) -> dict[str, str]:
     norm = validate_config(cfg)
     env = metro_env.game_env(base)
     env["EMOTIONALSENSE_LAUNCHER_BACK"] = "1"      # the in-game options then offer "Restart the game" and "Open the launcher"
+    if restarted:
+        env["EMOTIONALSENSE_UPDATE_SHOWN"] = "1"   # not a new opening: the update dialog does not come up again
     for rkey in RESPECT_KEYS + ("judgment",):
         if norm[rkey] != "original" and norm["edition"] == metro_edition.EDITION_ONLY.get(rkey, norm["edition"]):
             env[f"EMOTIONALSENSE_METRO_{rkey.upper()}"] = norm[rkey]

@@ -13,6 +13,9 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import metro_appupdate as au
+import metro_config
+import metro_launcher
+import metro_pipeline
 
 
 def rel(tag, **kw):
@@ -41,6 +44,32 @@ class Versions(unittest.TestCase):
         self.assertFalse(au.allowed({"app_update_check": "off"}, url))
         for var in ("RECOMPLAUNCHER", "RECOMPLAUNCHER_DATA"):
             self.assertFalse(au.allowed(cfg, {**url, var: "1"}))
+
+
+class Launcher(unittest.TestCase):
+    def test_exit_77_from_the_game_updates_and_starts_the_new_program(self):
+        codes = iter([metro_config.GAME_EXIT_RESTART, metro_config.GAME_EXIT_UPDATE])
+        shown = []
+
+        def call(cmd, env=None):
+            shown.append("EMOTIONALSENSE_UPDATE_SHOWN" in env)
+            return next(codes)
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(au, "start"), \
+                mock.patch.object(au, "apply", return_value=["new"]), mock.patch.object(au, "restart") as restart, \
+                mock.patch.object(sys, "argv", ["old", "--play"]), mock.patch("builtins.print"):
+            rc = metro_launcher.run_game(Path(d), dict(metro_config.CONFIG_DEFAULTS), [], call=call)
+        self.assertEqual((rc, shown), (0, [False, True]))      # "Restart the game" is not a new opening
+        restart.assert_called_once_with(["new", "--play"])
+
+    def test_a_rebuild_without_the_image_keeps_what_is_known_about_it(self):
+        with tempfile.TemporaryDirectory() as d:
+            opts = metro_pipeline.PipelineOptions(iso=Path("."), data_dir=Path(d), edition="ce_kr")
+            p = metro_pipeline.Pipeline(opts)
+            p.prepared_file.parent.mkdir(parents=True, exist_ok=True)
+            p.prepared_file.write_text(json.dumps({"version": "0.0.9", "iso_name": "a.iso", "iso_size": 5}))
+            p._write_prepared()
+            meta = json.loads(p.prepared_file.read_text())
+        self.assertEqual((meta["version"], meta["iso_name"], meta["iso_size"]), (metro_pipeline.VERSION, "a.iso", 5))
 
 
 class Check(unittest.TestCase):

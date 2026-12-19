@@ -68,7 +68,7 @@ there is a newer version and offers it in a dialog on the title screen (*Update*
 downloads it, checks it against the release's `SHA256SUMS` (an AppImage is updated by
 AppImage's own updater, fetched at that moment; on Android the system asks you to
 confirm) and the game is recompiled for the new version from the disc data already
-extracted. The request carries no data about you. Turn the daily check off in the
+extracted (on Android, press *Prepare* and *Install* once after updating). The request carries no data about you. Turn the daily check off in the
 launcher's options. Under RecompLauncher or Quiver it never runs: they update the game.
 
 ## First use

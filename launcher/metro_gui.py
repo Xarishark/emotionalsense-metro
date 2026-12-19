@@ -870,7 +870,7 @@ class App:
                 self.q.put(("au_fail", t("appupdate.failed", error=str(e))))
         threading.Thread(target=work, daemon=True).start()
 
-    def launch(self, calibrate: bool = False):
+    def launch(self, calibrate: bool = False, restarted: bool = False):
         ui = self.ui
         if not ui.game_ready():
             ui.message = t("main.game_missing")
@@ -886,7 +886,7 @@ class App:
         self.game_started = time.time()
         ui.auto = metro_texpack.start_auto(self.edata, ui.game_exe(), ui.cfg)
         metro_appupdate.start(ui.data, ui.cfg, metro_pipeline.VERSION)
-        ui.running = subprocess.Popen(cmd, env=metro_config.build_run_env(ui.cfg, calibrate=calibrate))
+        ui.running = subprocess.Popen(cmd, env=metro_config.build_run_env(ui.cfg, calibrate=calibrate, restarted=restarted))
         ui.message = ""
         try:
             self.root.withdraw()               # out of the way while the game runs; tick() brings it back
@@ -951,7 +951,7 @@ class App:
             ui.cfg = metro_config.load_config(ui.data)
             ui.theme = ui._resolve_theme()
             if code == metro_config.GAME_EXIT_RESTART:     # "Restart the game": again, with the options just saved
-                self.launch()
+                self.launch(restarted=True)
                 if ui.running:
                     self.root.after(60, self.tick)
                     return

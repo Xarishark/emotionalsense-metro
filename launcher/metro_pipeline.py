@@ -685,13 +685,19 @@ class Pipeline:
         self.log(f"{'library' if shell else 'executable'}: {self.game_exe} ({self.game_exe.stat().st_size >> 20} MiB) built in {time.monotonic() - t0:.0f} s")
 
     def _write_prepared(self) -> None:
-        st = self.o.iso.stat() if self.o.iso.exists() else None
+        st = self.o.iso.stat() if self.o.iso.is_file() else None
+        old = {}
+        if not st:          # rebuilt without the image (after an update): keep what is known about it
+            try:
+                old = json.loads(self.prepared_file.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                pass
         raw_sha = hashlib.sha256(self.raw_elf.read_bytes()).hexdigest() if self.raw_elf.is_file() else ""
         meta = {
             "version": VERSION,
             "edition": self.o.edition,
-            "iso_name": self.o.iso.name if st else "",
-            "iso_size": st.st_size if st else 0,
+            "iso_name": self.o.iso.name if st else old.get("iso_name", ""),
+            "iso_size": st.st_size if st else old.get("iso_size", 0),
             "eboot_sha256": raw_sha,
             "binary": str(self.game_exe),
         }

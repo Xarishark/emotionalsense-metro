@@ -19,7 +19,7 @@ numbers): they become the release notes on GitHub. The technical list under
   On Windows and Android it is reached from the Black Square menu; the Clazziquai entry says so.
 - **The game tells you about new versions** (copies downloaded from GitHub). A dialog on the title screen offers the
   update, and **Check for updates** in the in-game options asks right away. The launcher downloads it, checks it and
-  recompiles the game; no need to choose your disc again. The daily check can be turned off in the launcher; under
+  recompiles the game; no need to choose your disc again (on Android, press Prepare and Install once after updating). The daily check can be turned off in the launcher; under
   RecompLauncher or Quiver it never runs.
 - **The song's title card stays for 2 seconds** before the gameplay, however fast the song loads.
 - **Clazziquai Edition: menus no longer race after a failed song or on the pause screen.** Black Square gets Auto Fever

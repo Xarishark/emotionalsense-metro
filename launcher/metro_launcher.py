@@ -220,7 +220,14 @@ def rebuild(data_dir: Path, edition: str, jobs: int, log, progress, cancelled=la
 
 def update_and_restart(data_dir: Path) -> int:
     try:
-        cmd = metro_appupdate.apply(data_dir, metro_pipeline.VERSION)
+        shown = [-1]
+
+        def progress(f: float) -> None:
+            if int(f * 10) != shown[0]:
+                shown[0] = int(f * 10)
+                print(f"Updating: {shown[0] * 10}%", flush=True)
+        print("Downloading the update", flush=True)
+        cmd = metro_appupdate.apply(data_dir, metro_pipeline.VERSION, progress)
     except (metro_appupdate.UpdateError, metro_texdl.TexPackError, OSError, ValueError) as e:
         print(f"error: the update failed, nothing was changed: {e}", file=sys.stderr)
         return 1
@@ -241,6 +248,7 @@ def run_game(data_dir: Path, cfg: dict, extra_args: list, call=subprocess.call, 
         except metro_pipeline.PipelineError as e:
             print(f"error: {e}", file=sys.stderr)
             return 1
+    restarted = False
     while True:
         metro_appupdate.start(data_dir, cfg, metro_pipeline.VERSION, log=lambda s: print(s, file=sys.stderr))
         # the background upscaler lives exactly as long as this game process (every restart, exception and Ctrl+C included)
@@ -248,7 +256,7 @@ def run_game(data_dir: Path, cfg: dict, extra_args: list, call=subprocess.call, 
                                         cfg, log=lambda s: print(s, file=sys.stderr, flush=True))
         try:
             rc = call(metro_config.build_launch_cmd(data_dir, cfg, cmd_extra),
-                      env=metro_config.build_run_env(cfg, calibrate=calibrate))
+                      env=metro_config.build_run_env(cfg, calibrate=calibrate, restarted=restarted))
         finally:
             if auto:
                 auto.stop()
@@ -256,6 +264,7 @@ def run_game(data_dir: Path, cfg: dict, extra_args: list, call=subprocess.call, 
             return update_and_restart(data_dir)
         if rc != metro_config.GAME_EXIT_RESTART:
             return 0 if rc == metro_config.GAME_EXIT_OPEN_LAUNCHER else rc
+        restarted = True
         cfg = metro_config.load_config(data_dir)
         cmd_extra = []
 
