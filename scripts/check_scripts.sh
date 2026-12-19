@@ -413,10 +413,11 @@ for r in $routes; do
             # (METRO_CTRL_READ_BLOCKS), 15..60 reads of the main guest thread per 30 vblanks from 90 vblanks into the song on
             sc="$tmp/sc_$r"
             mk_scratch "$sc"
-            if [ -d "$saved_ms/PSP/SAVEDATA" ]; then
-                cp -a "$saved_ms/." "$sc/ms/"
-            elif [ -d "$abs_data/ms/PSP/SAVEDATA" ]; then
+            # the save of the prepared data, not boot_title's: with a brand-new one the route's menu keys do not reach GAME OVER
+            if [ -d "$abs_data/ms/PSP/SAVEDATA" ]; then
                 cp -a "$abs_data/ms/." "$sc/ms/"
+            elif [ -d "$saved_ms/PSP/SAVEDATA" ]; then
+                cp -a "$saved_ms/." "$sc/ms/"
             fi
             export EMOTIONALSENSE_METRO_HLE_THREAD=262144
             run_route "$r" 2300 "$sc" ""
