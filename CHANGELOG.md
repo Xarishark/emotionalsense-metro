@@ -20,7 +20,8 @@ numbers): they become the release notes on GitHub. The technical list under
 ### Changed
 
 - Black Square: Auto Fever (`Respect`) is back: the Fever fires by itself when the gauge is full and the lane keeps your speed. The Fever
-  itself comes from the effector picked on song select (Triangle): with OFF there is no Fever, x7 is still charged by hand.
+  itself comes from the effector picked on song select (Triangle): with OFF there is no Fever, x7 is still charged by hand. With the AUTO x5
+  effector, Respect lets the game's own auto fire and gives it the button's gauge sizes (the game's auto asks for more).
 - Black Square: the full-length Son of Sun is on by default (the video-end pacing fix of R50 resolved its broken combo and score). A saved
   `son_of_sun_full: off` is kept.
 
