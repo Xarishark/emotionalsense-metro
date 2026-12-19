@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Installing the on-device built game module (mini-APK signed by this app) -->
+    <!-- Only the program's own update check and download (AppUpdate.kt); the game and the preparing use no network -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Installing the on-device built game module (mini-APK signed by this app) and the program's update -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Preparing (minutes of recompiling and compiling) runs in a foreground service with a wake lock,
          so it outlives the launcher activity and the screen going off. -->
@@ -53,6 +55,14 @@
             android:name=".PrepareService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+
+        <receiver
+            android:name=".AppUpdateReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.burnermanx.emotionalsense.metro.ACTION_APP_UPDATE" />
+            </intent-filter>
+        </receiver>
 
         <provider
             android:name=".LogShareProvider"

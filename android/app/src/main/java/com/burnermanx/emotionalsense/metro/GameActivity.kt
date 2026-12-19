@@ -85,6 +85,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
     private val contextHandler = Handler(Looper.getMainLooper())
     private val contextPoll = object : Runnable {
         override fun run() {
+            AppUpdate.answerRequest(this@GameActivity)   // the game's "Check for updates"
             val ctx = safeGetTouchContext()
             val ov = overlay
             if (ov != null && ov.visibility == View.VISIBLE) {
@@ -135,6 +136,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         if (cfg["link_charts"] == "off") setEnv("EMOTIONALSENSE_METRO_LINK_CHARTS", "0")
         if (intent?.getBooleanExtra(EXTRA_SKIP_OPENING, false) == true) {
             setEnv("EMOTIONALSENSE_METRO_SKIP_OPENING", "1")
+            setEnv("EMOTIONALSENSE_UPDATE_SHOWN", "1")   // a switch or restart, not a new opening of the game
         }
         if (intent?.getBooleanExtra(EXTRA_CALIBRATE, false) == true) {
             setEnv("EMOTIONALSENSE_METRO_CALIBRATE", "1")
@@ -433,6 +435,19 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
     fun openLauncherFromGame() {
         runOnUiThread {
             openLauncherSettings()
+        }
+    }
+
+    /** Called from the game (JNI): the update dialog's "Update". The launcher downloads and installs it. */
+    @Suppress("unused")
+    fun updateFromGame() {
+        runOnUiThread {
+            overlay?.resetState()
+            safeSetTouchState(0, 128, 128, 0)
+            startActivity(Intent().setClassName(this, LauncherActivity.RELAUNCH_ALIAS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                putExtra(LauncherActivity.EXTRA_APP_UPDATE, true)
+            })
         }
     }
 

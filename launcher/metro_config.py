@@ -20,6 +20,7 @@ import metro_texpack
 # exit codes of the game (game/dialog.h): "Open the launcher" and "Restart the game" in the in-game options
 GAME_EXIT_OPEN_LAUNCHER = 75
 GAME_EXIT_RESTART = 76
+GAME_EXIT_UPDATE = 77      # "Update to x.y.z" (metro_appupdate)
 
 GAME_BIN = "EmotionalSense-Metro-game.exe" if sys.platform.startswith("win") else "EmotionalSense-Metro-game"
 
@@ -116,6 +117,7 @@ CONFIG_DEFAULTS: dict = {
     "audio_buf": "auto",      # auto (32 ms desktop / 40 ms Android) | low | normal | high | 5..100 ms
     "theme": "system",        # launcher look: system (the OS's light/dark) | light (Clazziquai) | dark (Black Square)
     "language": "auto",       # launcher language: auto (the system's) | en | pt-BR | es | ja | ko
+    "app_update_check": "on",   # on | off: look for a newer release once a day and tell the player on the title screen
     "calib_prompted": False,
 }
 
@@ -183,7 +185,7 @@ def validate_config(raw: Mapping) -> dict:
     for bkey, bvals in BS_PLAY.items():
         if bkey in raw and str(raw[bkey]) in bvals:
             cfg[bkey] = str(raw[bkey])
-    for okey in ("link_charts",):
+    for okey in ("link_charts", "app_update_check"):
         if okey in raw:
             v = str(raw[okey]).lower()
             if v in ("on", "1", "true"):

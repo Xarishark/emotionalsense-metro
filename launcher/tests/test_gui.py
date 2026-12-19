@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import queue
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -12,6 +14,7 @@ from unittest import mock
 LAUNCHER_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(LAUNCHER_DIR))
 
+import metro_appupdate  # noqa: E402
 import metro_config  # noqa: E402
 import metro_edition  # noqa: E402
 import metro_gui  # noqa: E402
@@ -397,6 +400,44 @@ class TestScreens(unittest.TestCase):
             self.assertEqual(ui.screen, "play")
             self.assertTrue(metro_config.load_config(Path(td))["calib_prompted"])
             self.assertEqual(host.calls[-1], ("launch", True))
+
+
+class AppUpdateFlow(unittest.TestCase):
+    """The window after the game asks to update (exit code 77), without a display."""
+
+    def app(self, data):
+        app = metro_gui.App.__new__(metro_gui.App)
+        app.ui = metro_gui.Ui(Path(data))
+        app.q, app.root, app.pad, app._anim = queue.Queue(), mock.Mock(), mock.Mock(), True
+        app.edatas, app.crashes_before, app.game_started = [], {}, 0.0
+        app.bring_back = app.redraw = lambda: None
+        return app
+
+    def settle(self, app):
+        for _ in range(200):
+            if not app.q.empty():
+                break
+            time.sleep(0.01)
+        app.tick()
+
+    def test_exit_77_updates_then_starts_the_new_program(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(metro_appupdate, "apply", return_value=["new"]), \
+                mock.patch.object(metro_appupdate, "restart") as restart:
+            app = self.app(d)
+            app.ui.running = mock.Mock(returncode=metro_config.GAME_EXIT_UPDATE, poll=lambda: metro_config.GAME_EXIT_UPDATE, auto=None)
+            app.tick()
+            self.assertEqual((app.ui.screen, app.ui.loading_note, app.ui.message), ("loading", "appupdate.running", ""))
+            self.settle(app)
+            restart.assert_called_once_with(["new"])
+            app.root.destroy.assert_called_once()
+
+    def test_a_failed_update_goes_back_and_says_so(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(metro_appupdate, "apply", side_effect=OSError("disk full")):
+            app = self.app(d)
+            app.start_app_update()
+            self.settle(app)
+            self.assertEqual(app.ui.screen, "play")
+            self.assertIn("disk full", app.ui.message)
 
 
 if __name__ == "__main__":

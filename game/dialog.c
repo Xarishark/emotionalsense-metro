@@ -49,6 +49,7 @@ int metro_switch_request(void) { return g_switch_req; }
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "host_compat.h"
 
 #define PAD_SELECT 0x0001u
 #define PAD_UP     0x0010u
@@ -76,6 +77,7 @@ static const opt_def k_opt[] = {
     { "unlock_all", "Unlock everything", 0, LIVE_NO, 2, { "on", "off" }, { "On", "Off" } },
     { "key_match", "Wrong key on a note", 0, LIVE_YES, 2, { "original", "strict" }, { "Counts (original)", "Strict (BREAK)" }, 1 },
     { "green_notes", "Green notes", 0, LIVE_YES, 2, { "original", "normal" }, { "Original", "Normal" }, 1 },
+    { "check_update", "Check for updates", 0, LIVE_YES, 1, { "open" }, { "Check >" } },
     { "buttons", "Button symbols", 1, LIVE_NO, 6, { "auto", "playstation", "xbox", "steamdeck", "nintendo", "keyboard" },
       { "Auto", "PlayStation", "Xbox", "Steam Deck", "Nintendo", "Keyboard" } },
     { "confirm", "Confirm button", 1, LIVE_NO, 2, { "original", "cross" }, { "Circle (original)", "Cross" } },
@@ -146,9 +148,77 @@ void metro_dialog_seed(const char *key, const char *val) {
     for (int o = 0; o < NOPT; o++) if (!strcmp(k_opt[o].key, key)) g_seed[o] = (val && *val) ? val : NULL;
 }
 
+/* under RecompLauncher or Quiver they update the program: nothing is offered */
+static int managed_install(void) { return getenv("RECOMPLAUNCHER") || getenv("RECOMPLAUNCHER_DATA"); }
+
 static void select_tab(int t) {
     g_tab = t; g_row = 0; g_top = 0; g_nvis = 0;
-    for (int o = 0; o < NOPT; o++) if (k_opt[o].tab == t && (!k_opt[o].bs || METRO_HAS_BSPLAY) && (!k_opt[o].ce || METRO_HAS_FEVER)) g_vis[g_nvis++] = o;
+    for (int o = 0; o < NOPT; o++) if (k_opt[o].tab == t && (!k_opt[o].bs || METRO_HAS_BSPLAY) && (!k_opt[o].ce || METRO_HAS_FEVER)
+                                    && !(!strcmp(k_opt[o].key, "check_update") && (managed_install() || !g_launcher_row))) g_vis[g_nvis++] = o;
+}
+
+/* The update dialog. The network and the download are the launcher's (metro_appupdate.py, AppUpdate.kt): it writes
+ * <data>/new_version.txt after its daily check, and answers <data>/update_check.req with <data>/update_check.ans. */
+enum { UPD_NONE, UPD_CHECKING, UPD_AVAILABLE, UPD_LATEST, UPD_FAILED };
+static atomic_int g_upd;
+static char g_new[24];              /* the newer version */
+static uint64_t g_upd_vb;           /* when the check was asked for, then when its answer came up */
+#define UPD_ARM_VB 60               /* a press meant for the opening or the title does not answer the dialog */
+#define UPD_SHOWN "EMOTIONALSENSE_UPDATE_SHOWN"   /* in the environment: the shell reloads this library on every switch */
+
+static void data_path(char *out, size_t n, const char *name) { snprintf(out, n, "%s/%s", g_root, name); }
+
+/* the first line of <data>/name */
+static int read_line(const char *name, char *out, size_t n) {
+    char path[1100];
+    data_path(path, sizeof path, name);
+    FILE *f = g_root[0] ? fopen(path, "rb") : NULL;
+    if (!f) return 0;
+    const int ok = fgets(out, (int)n, f) != NULL;
+    fclose(f);
+    if (ok) out[strcspn(out, "\r\n")] = 0;
+    return ok;
+}
+
+/* what the file says if it is a version number, else "" */
+static void take_version(const char *s) {
+    char v[sizeof g_new];
+    snprintf(v, sizeof v, "%s", s);
+    if (v[0] < '0' || v[0] > '9') v[0] = 0;
+    v[strspn(v, "0123456789.-rc")] = 0;
+    memcpy(g_new, v, sizeof g_new);
+}
+
+static void update_open(int state) {
+    atomic_store(&g_sel, state == UPD_AVAILABLE ? 1 : 0);   /* default: Later */
+    atomic_store(&g_upd, state);
+    if (state != UPD_CHECKING) g_upd_vb = psp_display_vblanks();
+    if (state == UPD_AVAILABLE) host_setenv_if_unset(UPD_SHOWN, "1");
+    psp_log("update: dialog %d\n", state);
+}
+
+static void update_ask(void) {
+    char path[1100];
+    data_path(path, sizeof path, "update_check.ans");
+    remove(path);
+    data_path(path, sizeof path, "update_check.req");
+    FILE *f = fopen(path, "wb");
+    if (f) fclose(f);
+    g_upd_vb = psp_display_vblanks();
+    update_open(f ? UPD_CHECKING : UPD_FAILED);
+}
+
+static void update_poll(void) {
+    char s[sizeof g_new];
+    if (read_line("update_check.ans", s, sizeof s)) {
+        char path[1100];
+        data_path(path, sizeof path, "update_check.ans");
+        remove(path);
+        take_version(s);
+        update_open(g_new[0] ? UPD_AVAILABLE : !strcmp(s, "none") ? UPD_LATEST : UPD_FAILED);
+    } else if (psp_display_vblanks() - g_upd_vb > 30 * 60) {
+        update_open(UPD_FAILED);
+    }
 }
 
 static int rows_total(void) { return g_nvis + 2 * g_launcher_row; }
@@ -200,7 +270,7 @@ static void restart_undo(void) {
 static void opt_change(int row, int dir) {
     if (row >= g_nvis) return;
     const int o = g_vis[row], n = k_opt[o].n;
-    if (!strcmp(k_opt[o].key, "calibrate_av")) return;
+    if (!strcmp(k_opt[o].key, "calibrate_av") || !strcmp(k_opt[o].key, "check_update")) return;
     opt_set(o, (g_val[o] + dir + n) % n);
 }
 
@@ -289,6 +359,26 @@ static uint32_t dialog_filter(uint32_t btns) {
     const int dir = (int)(btns & (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT)), nd = dir & ~prev_dir;
     const int sel = (btns & PAD_SELECT) != 0, cf = (btns & PAD_CONFIRM) != 0 && !prev_confirm;
 
+    if (atomic_load(&g_upd)) {            /* the update dialog: the game sees nothing */
+        if (atomic_load(&g_upd) == UPD_CHECKING) update_poll();
+        const int st = atomic_load(&g_upd), cancel_edge = (cancel && !prev_cancel) || esc;
+        if (st == UPD_AVAILABLE && (nd & (PAD_LEFT | PAD_UP))) atomic_store(&g_sel, 0);
+        if (st == UPD_AVAILABLE && (nd & (PAD_RIGHT | PAD_DOWN))) atomic_store(&g_sel, 1);
+        if ((cf || cancel_edge) && (st == UPD_CHECKING || psp_display_vblanks() - g_upd_vb >= UPD_ARM_VB)) {
+            const int update = cf && st == UPD_AVAILABLE && atomic_load(&g_sel) == 0;
+            atomic_store(&g_upd, UPD_NONE);
+            title_reads = 0;
+            hold_mask = (int)btns;
+            if (update) {
+                psp_log("update: yes, closing the game (exit code %d)\n", METRO_EXIT_UPDATE);
+                g_exit_code = METRO_EXIT_UPDATE;
+                psp_window_request_close();
+            }
+        }
+        prev_dir = dir; prev_select = sel; prev_cancel = cancel != 0; prev_confirm = (btns & PAD_CONFIRM) != 0;
+        return 0;
+    }
+
     if (atomic_load(&g_opt_open)) {       /* the options: the game sees nothing */
         const int lr = (int)(btns & (PAD_LT | PAD_RT)), nlr = lr & ~prev_lr;
         prev_lr = lr;
@@ -308,7 +398,10 @@ static uint32_t dialog_filter(uint32_t btns) {
             prev_dir = dir; prev_select = sel; prev_cancel = cancel != 0; prev_confirm = (btns & PAD_CONFIRM) != 0;
             return 0;
         }
-        if (cf && g_launcher_row && g_row == g_nvis) {            /* "Restart the game": the yes/no box first */
+        if (cf && g_row < g_nvis && !strcmp(k_opt[g_vis[g_row]].key, "check_update")) {
+            atomic_store(&g_opt_open, 0);
+            update_ask();
+        } else if (cf && g_launcher_row && g_row == g_nvis) {            /* "Restart the game": the yes/no box first */
             atomic_store(&g_opt_open, 0);
             open_dialog(1);
         } else if (cf && g_launcher_row && g_row == g_nvis + 1) {   /* "Open the launcher": a clean exit with its own code */
@@ -354,6 +447,13 @@ static uint32_t dialog_filter(uint32_t btns) {
         if (title != atomic_load(&g_on_title)) psp_log("title: %s at vblank %llu\n", title ? "shown" : "left", (unsigned long long)psp_display_vblanks());
         atomic_store(&g_on_title, title);
         title_reads = title ? title_reads + 1 : 0;
+        if (title_reads >= ARM_FRAMES && g_launcher_row && !g_fade_out_vb && !getenv(UPD_SHOWN) && !managed_install()) {
+            char s[sizeof g_new];          /* once a run; the launcher may still be asking, so look once a second */
+            if (title_reads % 60 == ARM_FRAMES % 60 && read_line("new_version.txt", s, sizeof s)) {
+                take_version(s);
+                if (g_new[0]) { update_open(UPD_AVAILABLE); prev_cancel = cancel != 0; prev_dir = dir; return 0; }
+            }
+        }
         prev_confirm = (btns & PAD_CONFIRM) != 0;
 #ifdef METRO_TITLE_ITEM_LINK
         if (!metro_switch_enabled && title && (btns & (PAD_START | PAD_CONFIRM)) && metro_linkdisc_blocked() &&
@@ -558,6 +658,27 @@ static void draw_yesno(uint32_t *px, int w, int h) {
     }
 }
 
+static void draw_update(uint32_t *px, int w, int h) {
+    const float S = scale_of(w), cx = (float)w * 0.5f, cy = (float)h * 0.5f, top = cy - 70.5f * S;
+    const int st = atomic_load(&g_upd), sel = atomic_load(&g_sel), two = st == UPD_AVAILABLE;
+    char title[64];
+    snprintf(title, sizeof title, "Version %s is available", g_new);
+    const char *line = st == UPD_CHECKING ? "Checking for updates..." : st == UPD_LATEST ? "You have the latest version."
+                     : st == UPD_FAILED ? "Could not check for updates." : title;
+    const char *note = st == UPD_AVAILABLE ? "Downloads it, then recompiles the game (a few minutes)."
+                     : st == UPD_FAILED ? "Check the internet connection." : NULL;
+    draw_panel(px, w, h, cx, cy, 224.5f * S, 70.5f * S, S);
+    text_c(px, w, h, line, METRO_DIALOG_BS, 12.0f, S, cx, top + (note ? 38.0f : 48.0f) * S, DLG_INK, 1.0f);
+    if (note) text_c(px, w, h, note, 0, 9.0f, S, cx, top + 62.0f * S, DLG_INK, 1.0f);
+    for (int k = 0; k < (two ? 2 : 1); k++) {
+        const float bx = cx + (two ? (k == 0 ? -49.0f : 49.0f) : 0.0f) * S, by = top + 111.5f * S;
+        const int on = !two || sel == k;
+        if (on) draw_bar(px, w, h, bx, by, 97.0f * S, 25.0f * S, S, 23.0f);
+        text_c(px, w, h, two ? (k == 0 ? "UPDATE" : "LATER") : st == UPD_CHECKING ? "CANCEL" : "OK", 1, 14.0f, S, bx, by,
+               on ? DLG_ON : (METRO_DIALOG_BS ? DLG_INK : 0x101010u), 1.0f);
+    }
+}
+
 static void draw_options(uint32_t *px, int w, int h) {
     const float S = scale_of(w), cx = (float)w * 0.5f, cy = (float)h * 0.5f, pw = 452.0f * S, ph = 160.0f * S;
     const float top = cy - ph * 0.5f, left = cx - pw * 0.5f;
@@ -593,7 +714,7 @@ static void draw_options(uint32_t *px, int w, int h) {
             text_c(px, w, h, avs, 0, 10.0f, S, colv + 55.0f * S, ry, col, 1.0f);
         } else {
             text_c(px, w, h, d->str[g_val[g_vis[vi]]], 0, 11.0f, S, colv + 55.0f * S, ry, col, 1.0f);
-            if (on) {
+            if (on && d->n > 1) {   /* an action row has no arrows */
                 draw_tri(px, w, h, colv - 4.0f * S, ry, 5.0f * S, -1, DLG_ON);
                 draw_tri(px, w, h, colv + 114.0f * S, ry, 5.0f * S, 1, DLG_ON);
             }
@@ -746,6 +867,7 @@ static int dialog_draw(uint32_t *px, int w, int h) {
         }
         return 1;
     }
+    if (atomic_load(&g_upd)) { draw_update(px, w, h); return 1; }
     if (atomic_load(&g_opt_open)) { draw_options(px, w, h); return 1; }
     if (atomic_load(&g_open)) { draw_yesno(px, w, h); return 1; }
     if (atomic_load(&g_note)) { draw_note(px, w, h); return 1; }
@@ -782,6 +904,7 @@ static uint64_t dialog_gen_base(void) {
     if (metro_linkdisc_driving()) return 0x11FC11FCull;
     if (atomic_load(&g_note)) return 0x107E0000ull | (uint64_t)atomic_load(&g_note);
     if (atomic_load(&g_on_link)) return mix(0x11FCull, (uint64_t)(unsigned)metro_buttons_effective_style() << 1 | (uint64_t)metro_buttons_swap_now()) | 1u;
+    if (atomic_load(&g_upd)) return 0x0DA7E000ull | (uint64_t)atomic_load(&g_upd) << 4 | (uint64_t)atomic_load(&g_sel) << 1 | 1u;
     const int opt = atomic_load(&g_opt_open), open = atomic_load(&g_open), title = atomic_load(&g_on_title);
     if (!opt && !open && !title) return 0;
     uint64_t h = mix(14695981039346656037ull, (uint64_t)opt | (uint64_t)open << 1 | (uint64_t)title << 2);
@@ -802,6 +925,7 @@ void metro_dialog_init(const char *root) {
     g_launcher_row = 0;
     memset(g_val, 0, sizeof g_val); memset(g_run, 0, sizeof g_run); memset(g_seed, 0, sizeof g_seed);
     g_val_init = 0; g_exit_code = 0;
+    g_new[0] = 0; atomic_store(&g_upd, UPD_NONE);
     title_reads = 0; prev_cancel = 0; prev_dir = 0; prev_confirm = 0; prev_select = 0; prev_lr = 0; hold_mask = 0; prev_sw = 0;
     snprintf(g_root, sizeof g_root, "%s", root ? root : "");
 #ifdef __ANDROID__

@@ -49,5 +49,6 @@
   "android.install.partial.body": "両方のゲームがこの端末にありますが、{name} の準備がまだ完了していません。1つのモジュールに両方が含まれるため、今インストールすると {name} の準備後にもう一度インストールが必要になります。",
   "android.install.partial.prepare_and_install": "{name} を準備してインストール",
   "android.install.partial.continue": "このままインストール",
-  "android.hint.export_logs": "ゲームの perf.log と renderer.log を他のアプリと共有します。"
+  "android.hint.export_logs": "ゲームの perf.log と renderer.log を他のアプリと共有します。",
+ "android.appupdate.signature": "ダウンロードしたアプリは別の鍵で署名されているため、置き換えできません。データは変更されていません。"
 }

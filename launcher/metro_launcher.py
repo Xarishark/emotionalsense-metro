@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import metro_appupdate  # noqa: E402
 import metro_config  # noqa: E402
 import metro_chd  # noqa: E402
 import metro_edition  # noqa: E402
@@ -195,13 +196,53 @@ def report_dialogs(edata: Path, code: int, before: set, started: float, dialog=N
     return len(shown)
 
 
+REBUILD_STEPS = ("check", "decrypt", "toolkit", "recomp", "compile")   # from the disc already extracted: no image
+
+
+def stale_editions(data_dir: Path) -> list:
+    """Built editions whose build is another version's (the program was updated): rebuilt before they run."""
+    out = []
+    for k in metro_config.ready_editions(data_dir):
+        opts = metro_pipeline.PipelineOptions(iso=Path("."), data_dir=data_dir, edition=k)
+        try:
+            meta = json.loads(metro_pipeline.Pipeline(opts).prepared_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if meta.get("version") != metro_pipeline.VERSION:
+            out.append(k)
+    return out
+
+
+def rebuild(data_dir: Path, edition: str, jobs: int, log, progress, cancelled=lambda: False) -> None:
+    opts = metro_pipeline.PipelineOptions(iso=Path("."), data_dir=data_dir, edition=edition, jobs=jobs)
+    metro_pipeline.Pipeline(opts, log=log, progress=progress, cancelled=cancelled).run(only=list(REBUILD_STEPS))
+
+
+def update_and_restart(data_dir: Path) -> int:
+    try:
+        cmd = metro_appupdate.apply(data_dir, metro_pipeline.VERSION)
+    except (metro_appupdate.UpdateError, metro_texdl.TexPackError, OSError, ValueError) as e:
+        print(f"error: the update failed, nothing was changed: {e}", file=sys.stderr)
+        return 1
+    metro_appupdate.restart(cmd + sys.argv[1:])
+    return 0
+
+
 def run_game(data_dir: Path, cfg: dict, extra_args: list, call=subprocess.call, calibrate: bool = False) -> int:
     """Runs the game. Its in-game "Restart the game" (exit code 76) starts it again with launcher.json read afresh, so the options
     changed in the game apply; "Open the launcher" (75) ends here, which is the CLI's way of opening it."""
     cmd_extra = list(extra_args)
     if calibrate and "--calibrate" not in cmd_extra:
         cmd_extra.append("--calibrate")
+    for k in stale_editions(data_dir):
+        print(f"The program was updated: recompiling {metro_edition.short_name(k)} (a few minutes)", flush=True)
+        try:
+            rebuild(data_dir, k, os.cpu_count() or 4, print, lambda f, s: None)
+        except metro_pipeline.PipelineError as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 1
     while True:
+        metro_appupdate.start(data_dir, cfg, metro_pipeline.VERSION, log=lambda s: print(s, file=sys.stderr))
         # the background upscaler lives exactly as long as this game process (every restart, exception and Ctrl+C included)
         auto = metro_texpack.start_auto(metro_edition.edition_dir(data_dir, cfg["edition"]), metro_config.game_binary(data_dir, cfg["edition"]),
                                         cfg, log=lambda s: print(s, file=sys.stderr, flush=True))
@@ -211,6 +252,8 @@ def run_game(data_dir: Path, cfg: dict, extra_args: list, call=subprocess.call, 
         finally:
             if auto:
                 auto.stop()
+        if rc == metro_config.GAME_EXIT_UPDATE:
+            return update_and_restart(data_dir)
         if rc != metro_config.GAME_EXIT_RESTART:
             return 0 if rc == metro_config.GAME_EXIT_OPEN_LAUNCHER else rc
         cfg = metro_config.load_config(data_dir)
@@ -268,6 +311,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="Black Square: green notes become ordinary notes and never mute the music (default: normal)")
     p.add_argument("--link-charts", choices=metro_config.UNLOCK_VALUES, default=None,
                    help="Clazziquai Edition: use the Link Disc charts of the Black Square disc (default: on)")
+    p.add_argument("--app-update-check", choices=metro_config.UNLOCK_VALUES, default=None,
+                   help="Look for a newer release once a day and say so on the title screen (default: on; never under RecompLauncher or Quiver)")
     p.add_argument("--buttons", choices=metro_config.BUTTONS_VALUES, default=None,
                    help="Button glyph style in menus (default: auto = the controller used last; Vulkan renderer only)")
     p.add_argument("--confirm", choices=metro_config.CONFIRM_VALUES, default=None,
@@ -316,7 +361,7 @@ def _apply_cli_overrides(cfg: dict, args: argparse.Namespace) -> dict:
         merged["edition"] = args.edition
     for key in ("renderer", "scale", "internal_scale", "fullscreen", "fps", "verbose", "perf", "trace_audio",
                 *metro_config.RESPECT_KEYS, "unlock_all", *metro_config.BS_PLAY, "link_charts", "buttons", "confirm", "high_fps",
-                "tex_pack", "tex_filter", "tex_model", "texpack_auto", "audio_buf", "audio_offset", "video_offset", "theme", "language"):
+                "tex_pack", "tex_filter", "tex_model", "texpack_auto", "audio_buf", "audio_offset", "video_offset", "theme", "language", "app_update_check"):
         val = getattr(args, key)
         if val is not None:
             merged[key] = val

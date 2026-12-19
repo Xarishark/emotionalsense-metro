@@ -49,5 +49,6 @@
   "android.install.partial.body": "Os dois jogos estão neste aparelho, mas {name} ainda precisa ser preparado. Um único módulo inclui os dois jogos — se instalar agora, precisará instalar novamente depois de preparar {name}.",
   "android.install.partial.prepare_and_install": "Preparar {name} e instalar",
   "android.install.partial.continue": "Instalar assim mesmo",
-  "android.hint.export_logs": "Compartilha o perf.log e o renderer.log do jogo com outro aplicativo."
+  "android.hint.export_logs": "Compartilha o perf.log e o renderer.log do jogo com outro aplicativo.",
+ "android.appupdate.signature": "O app baixado foi assinado com outra chave e não pode substituir este. Seus dados não foram alterados."
 }

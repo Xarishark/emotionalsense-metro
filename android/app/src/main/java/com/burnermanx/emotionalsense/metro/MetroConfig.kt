@@ -47,6 +47,7 @@ object MetroConfig {
         "audio_buf" to "auto",
         "theme" to "system",
         "language" to "auto",
+        "app_update_check" to "on",
         "calib_prompted" to false,
     )
 
@@ -96,6 +97,7 @@ object MetroConfig {
         "key_match" to BS_PLAY.getValue("key_match"),
         "green_notes" to BS_PLAY.getValue("green_notes"),
         "link_charts" to UNLOCK_VALUES,
+        "app_update_check" to UNLOCK_VALUES,
         "audio_buf" to AUDIO_BUF_VALUES,
         "language" to LANGUAGE_VALUES,
         "theme" to THEME_VALUES,
@@ -112,7 +114,7 @@ object MetroConfig {
         "controls" to listOf("buttons", "confirm", "touch_mode", "touch_layout", "touch_haptics"),
         "rules" to listOf("speed", "fever", "score", "judgment", "unlock_all", "key_match", "green_notes", "link_charts"),
         "audio" to listOf("audio_buf", "audio_offset", "video_offset", "calibrate_av"),
-        "general" to listOf("edition", "language", "theme", "verbose", "perf", "trace_audio", "export_logs"),
+        "general" to listOf("edition", "language", "theme", "app_update_check", "verbose", "perf", "trace_audio", "export_logs"),
     )
     val TOUCH_MODE_VALUES = listOf("auto", "on", "off")
     val TOUCH_LAYOUT_VALUES = listOf("adaptive", "classic")
@@ -203,7 +205,7 @@ object MetroConfig {
         textOf(raw.opt("judgment"))?.let { if (it in JUDGMENT_VALUES) cfg["judgment"] = it }
         textOf(raw.opt("unlock_all"))?.let { v -> onOff(v)?.let { cfg["unlock_all"] = it } }
         for ((k, vals) in BS_PLAY) textOf(raw.opt(k))?.let { if (it in vals) cfg[k] = it }
-        for (k in listOf("link_charts")) {
+        for (k in listOf("link_charts", "app_update_check")) {
             textOf(raw.opt(k))?.let { v -> onOff(v)?.let { cfg[k] = it } }
         }
         textOf(raw.opt("buttons"))?.let { if (it in BUTTONS_VALUES) cfg["buttons"] = it }

@@ -34,5 +34,6 @@ extern unsigned long long metro_mpeg_frames;
 
 #define METRO_EXIT_OPEN_LAUNCHER 75     /* = launcher/metro_config.py GAME_EXIT_OPEN_LAUNCHER */
 #define METRO_EXIT_RESTART       76     /* = launcher/metro_config.py GAME_EXIT_RESTART */
+#define METRO_EXIT_UPDATE        77     /* = launcher/metro_config.py GAME_EXIT_UPDATE */
 
 #endif
