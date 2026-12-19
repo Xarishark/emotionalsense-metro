@@ -25,8 +25,11 @@ class Edition:
     sha256: str             # sha256 of decrypted eboot.raw.elf
     title: str
     supported: bool = True
+    iso_size: int = 0       # retail disc image (2048-byte sectors): size and sha256; empty = no reference, nothing refused
+    iso_sha256: str = ""
 
 
+# Disc image references: Redump (ULKS-46189 v1.13) and PPSSPP's assets/redump.csv (ID 14054, ULKS-46190 v1.04).
 EDITIONS: dict[str, Edition] = {
     e.key: e for e in (
         Edition(
@@ -37,6 +40,8 @@ EDITIONS: dict[str, Edition] = {
             sha256="383d2dee703271e3815fcdbee003a850f2722919b81cf71b35414c93b3a31c9e",
             title="DJMAX Portable Clazziquai Edition (Korea)",
             supported=True,
+            iso_size=1729855488,
+            iso_sha256="dc20993958d12b8ac9f6c518e7b5c4cfa6aecb81859f950918ec9c0db530ffd2",
         ),
         Edition(
             key="bs_kr",
@@ -46,6 +51,8 @@ EDITIONS: dict[str, Edition] = {
             sha256="718df390bb93b4a240c8a74634bfcd6e670207103d80b25df65d0fb4f00ef130",
             title="DJMAX Portable Black Square (Korea)",
             supported=True,
+            iso_size=1710424064,
+            iso_sha256="f478106f4f9d1600ff4b28b1725fa7a0c4e320b9f1ef54ff31a2789fe65d7456",
         ),
     )
 }

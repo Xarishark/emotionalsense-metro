@@ -269,9 +269,20 @@ def prepared_editions(data_dir: Path) -> list:
 def save_config(data_dir: Path, cfg: Mapping) -> Path:
     norm = validate_config(cfg)
     path = Path(data_dir) / "launcher.json"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(norm, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    write_atomic(path, json.dumps(norm, indent=2, sort_keys=True) + "\n")
     return path
+
+
+def write_atomic(path: Path, text: str) -> None:
+    """A temporary file in the same folder, then a rename: a killed process leaves the old file whole."""
+    path = Path(os.path.realpath(path))            # a linked launcher.json stays a link
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    try:
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def ready_editions(data_dir: Path) -> list[str]:

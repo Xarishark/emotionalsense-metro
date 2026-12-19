@@ -14,6 +14,7 @@
  "welcome.unreadable": "파일을 읽을 수 없습니다: {error}",
  "welcome.have_game": "이 컴퓨터에 준비됨: {names}. 뒤로를 골라 플레이하세요.",
  "welcome.data": "데이터 폴더: {path}",
+ "disc.mismatch": "이 디스크 이미지는 원본 디스크와 일치하지 않습니다(크기 또는 SHA-256이 다릅니다). 디스크를 다시 덤프한 뒤 새 이미지를 선택하세요. 아무것도 변경되지 않았습니다.",
  "prepare.first_run": "처음 한 번만 일어납니다. 몇 분이 걸릴 수 있습니다.",
  "prepare.step.check": "빌드 도구 확인 중",
  "prepare.step.verify": "디스크 확인 중",

@@ -31,6 +31,7 @@ import metro_chd
 import metro_config
 import metro_edition
 import metro_env
+import metro_i18n
 import metro_kit
 import metro_prxreloc
 
@@ -72,6 +73,44 @@ def refuse_forbidden_data(path: Path) -> None:
     parts = [c.lower() for c in p.parts]
     if "psp-files" in parts:
         raise PipelineError(f"Refusing to write data inside read-only psp-files directory: {p}")
+
+
+def hash_image(path: Path, edition: metro_edition.Edition, progress: Callable[[float], None] = lambda f: None,
+               cancelled: Callable[[], bool] = lambda: False) -> str:
+    """SHA-256 of the image's 2048-byte sector stream (ISO, CSO/ZSO and CHD alike). Writes nothing; refuses an
+    image that differs from the edition's retail reference, when it has one."""
+    refused = PipelineError(metro_i18n.t("disc.mismatch"))
+    with metro_chd.open_image(path) as f:
+        size = metro_chd.image_size(f)
+        if edition.iso_size and size != edition.iso_size:
+            raise refused
+        md = hashlib.sha256()
+        f.seek(0)
+        done = 0
+        while done < size:
+            if cancelled():
+                raise PipelineError("cancelled")
+            chunk = f.read(min(1 << 20, size - done))
+            if not chunk:
+                raise refused
+            md.update(chunk)
+            done += len(chunk)
+            progress(done / size)
+    if edition.iso_sha256 and md.hexdigest() != edition.iso_sha256:
+        raise refused
+    return md.hexdigest()
+
+
+def remove_tree(path: Path) -> None:
+    """Delete `path` without ever following a link out of it."""
+    if path.is_symlink():
+        path.unlink()
+    elif getattr(os.path, "isjunction", lambda _p: False)(path):
+        os.rmdir(path)
+    elif path.is_dir():
+        shutil.rmtree(path)
+    else:
+        path.unlink(missing_ok=True)
 
 
 def _copy_library(src: Path, dst_dir: Path) -> None:
@@ -149,6 +188,9 @@ class Iso9660:
                 if name in (b"\x00", b"\x01"):
                     continue
                 name_s = name.decode("ascii", "replace").split(";")[0]
+                # a name that would leave disc/ (or break disc_lba.txt): the whole image is refused
+                if not name_s.rstrip(". ") or any(c < " " or c in "/\\:" for c in name_s):
+                    raise PipelineError(f"unsafe file name in the disc image: {name_s!r}")
                 path = f"{prefix}{name_s}"
                 is_dir = bool(flags & 2)
                 out.append(IsoEntry(path, e_lba, e_size, is_dir))
@@ -255,6 +297,7 @@ class Pipeline:
         self.kit: Optional[metro_kit.Kit] = None
         self.kit_dir = opts.kit_dir
         self._step_i = 0
+        self.iso_sha256 = ""        # set by step_verify, which every write of disc data depends on
 
     def _kit(self) -> Optional[metro_kit.Kit]:
         """The build kit when it is present; a source checkout without it keeps
@@ -392,22 +435,34 @@ class Pipeline:
             if not self.o.force:
                 raise PipelineError(str(e)) from e
             self.log(f"WARNING: {e}")
+        # never skipped, not even by --force
+        ref = metro_edition.EDITIONS[self.o.edition]
+        self.iso_sha256 = hash_image(Path(self.o.iso), ref, lambda f: self._frac(f, "Checking disc image"),
+                                     self.cancelled)
+        self.log(f"disc image SHA-256: {self.iso_sha256}")
 
     def step_extract(self) -> None:
+        if not self.iso_sha256:
+            self.step_verify()
         disc = self.edata / "disc"
         marker = self.edata / ".extracted.json"
         lba_file = self.edata / "disc_lba.txt"
-        st = self.o.iso.stat()
-        stamp = {"iso_size": st.st_size, "iso_name": self.o.iso.name}
-        if marker.exists() and lba_file.exists() and not self.o.force:
+        stamp = {"iso_sha256": self.iso_sha256}
+        if marker.exists() and lba_file.exists() and (disc / "PSP_GAME/SYSDIR/EBOOT.BIN").is_file() and not self.o.force:
             try:
                 if json.loads(marker.read_text(encoding="utf-8")) == stamp:
                     self.log(f"disc already extracted in {disc}")
                     return
-            except Exception:
+            except (OSError, ValueError):
                 pass
         with Iso9660(self.o.iso) as iso:
-            entries = [e for e in iso.walk() if not e.is_dir]
+            entries = [e for e in iso.walk() if not e.is_dir]      # refuses unsafe names before anything is deleted
+            if disc.resolve() in Path(self.o.iso).resolve().parents:
+                raise PipelineError(f"the disc image is inside {disc}; move it elsewhere first")
+            # no marker while the tree is incomplete, and nothing from another image stays in it
+            marker.unlink(missing_ok=True)
+            remove_tree(disc)
+            disc.mkdir(parents=True)
             metro_edition.write_disc_lba(self.edata, entries)
             total = sum(e.size for e in entries) or 1
             done = 0
@@ -419,16 +474,16 @@ class Pipeline:
                 if self.cancelled():
                     raise PipelineError("cancelled")
 
+            root = disc.resolve()
             for e in entries:
                 dest = disc / e.path
-                if dest.exists() and dest.stat().st_size == e.size:
-                    prog(e.size)
-                    continue
+                if root not in dest.resolve().parents:
+                    raise PipelineError(f"unsafe path in the disc image: {e.path!r}")
                 self.log(f"  {e.path} ({e.size:,} bytes)")
                 iso.extract(e, dest, prog)
         metro_edition.shared_ms(self.o.data_dir).mkdir(parents=True, exist_ok=True)
         metro_edition.migrate_ms(self.o.data_dir, self.o.edition, log=self.log)
-        marker.write_text(json.dumps(stamp), encoding="utf-8")
+        metro_config.write_atomic(marker, json.dumps(stamp))
         self.log(f"extracted to {disc} and wrote {lba_file}")
 
     def _find_pspdecrypt(self) -> Path:
@@ -462,14 +517,13 @@ class Pipeline:
         eboot = self.edata / "disc" / "PSP_GAME" / "SYSDIR" / "EBOOT.BIN"
         if not eboot.is_file():
             raise PipelineError(f"Missing extracted EBOOT.BIN at {eboot}")
-        if self.elf.exists() and self.raw_elf.exists() and not self.o.force:
-            metro_edition.check_executable(self.o.edition, self.raw_elf.read_bytes())
-            self.log(f"module already decrypted and relocated: {self.elf}")
-            return
-        tool = self._find_pspdecrypt()
         self.elf.parent.mkdir(parents=True, exist_ok=True)
-        self.run_cmd([tool, eboot, "-o", self.raw_elf])
-        data = self.raw_elf.read_bytes() if self.raw_elf.exists() else b""
+        data = self.raw_elf.read_bytes() if self.raw_elf.is_file() and not self.o.force else b""
+        want = metro_edition.check_key(self.o.edition).sha256
+        if hashlib.sha256(data).hexdigest() != want:       # absent, truncated or another build: decrypt again
+            self.raw_elf.unlink(missing_ok=True)
+            self.run_cmd([self._find_pspdecrypt(), eboot, "-o", self.raw_elf])
+            data = self.raw_elf.read_bytes() if self.raw_elf.exists() else b""
         if data[:4] != b"\x7fELF":
             raise PipelineError("pspdecrypt did not produce a valid ELF")
         try:
@@ -480,7 +534,10 @@ class Pipeline:
             out, st = metro_prxreloc.relocate(data)
         except metro_prxreloc.RelocError as e:
             raise PipelineError(f"PRX relocation failed: {e}") from e
-        self.elf.write_bytes(out)
+        # relocated on every run (cheap), so a truncated eboot.elf never survives
+        part = self.elf.with_name(self.elf.name + ".part")
+        part.write_bytes(out)
+        os.replace(part, self.elf)
         self.log(f"relocations: {st['total']} ({st['applied']} applied, {st['noop']} no-op)")
         self.log(f"ELF: {self.elf} ({self.elf.stat().st_size:,} bytes)")
 
@@ -650,10 +707,6 @@ class Pipeline:
         return meta.get("edition") == self.o.edition and meta.get("version") == VERSION
 
     def run(self, only: Optional[list[str]] = None) -> Path:
-        if not only and self.prepared_file.exists():
-            self.prepared_file.unlink()
-        if not only:
-            metro_config.mark_prepared(self.o.data_dir, self.o.edition, done=False)
         for i, (name, title) in enumerate(self.STEPS):
             if only and name not in only:
                 continue
@@ -663,6 +716,9 @@ class Pipeline:
             self._frac(0.0, title)
             self.log(f"\n=== [{i + 1}/{len(self.STEPS)}] {title} ===")
             getattr(self, f"step_{name}")()
+            if name == "verify" and not only:       # only now: a refused disc leaves the previous preparation as it was
+                self.prepared_file.unlink(missing_ok=True)
+                metro_config.mark_prepared(self.o.data_dir, self.o.edition, done=False)
         if not only:
             metro_config.mark_prepared(self.o.data_dir, self.o.edition, done=True)
         self.progress(1.0, "Done")

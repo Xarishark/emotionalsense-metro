@@ -14,6 +14,7 @@
  "welcome.unreadable": "The file could not be read: {error}",
  "welcome.have_game": "Ready on this computer: {names}. Choose Back to play.",
  "welcome.data": "Data folder: {path}",
+ "disc.mismatch": "This disc image is not identical to the original disc (size or SHA-256 differs). Dump your disc again and choose the new image. Nothing was changed.",
  "prepare.first_run": "This only happens the first time. It can take several minutes.",
  "prepare.step.check": "Checking the build tools",
  "prepare.step.verify": "Checking the disc",

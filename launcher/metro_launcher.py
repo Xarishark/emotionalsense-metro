@@ -409,6 +409,8 @@ def main(argv: Optional[list[str]] = None) -> int:
             return 1
 
     if args.prepare:
+        import metro_i18n
+        metro_i18n.set_language(args.language or metro_config.load_config(data_dir)["language"])
         lines = ProgressLines() if args.progress_lines else None
         log = (lambda s: print(s, file=sys.stderr)) if lines else print
         prog = lines.progress if lines else (lambda f, s: None)
