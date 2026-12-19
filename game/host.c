@@ -36,6 +36,7 @@
 #include "speed.h"
 #include "overlay.h"
 #include "tribute.h"
+#include "cardhold.h"
 #include "texqueue.h"
 #include "mfont.h"
 #include "dialog.h"
@@ -1035,6 +1036,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
             metro_sos_full_tick();
             metro_buttons_tick();
             metro_tribute_tick();
+            metro_card_tick();
             metro_texqueue_tick();
             trace_respect_tick(vb_now);
             trace_scene_tick(vb_now);

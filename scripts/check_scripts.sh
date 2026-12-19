@@ -117,6 +117,9 @@ check_log_health() {
     return 0
 }
 
+# the routes are timed from the song's start: no title card hold
+export EMOTIONALSENSE_METRO_CARD_MS=0
+
 run_route() {
     name="$1"
     script_file="$routes_dir/$name.script"
