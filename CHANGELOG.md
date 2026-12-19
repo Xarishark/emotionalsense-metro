@@ -51,8 +51,8 @@ numbers): they become the release notes on GitHub. The technical list under
   back and plays the full Son of Sun by default.
 - **Safer preparation, on PC and Android.** The launcher first checks that your disc image is identical to the
   original disc, and only then writes anything. A bad dump is refused and your install stays as it was.
-- **New option: judgment windows**, in the launcher and in the in-game options. *Portable 3* (default) makes MAX 100% easier
-  to hit; *Respect* uses DJMAX Respect V's windows (fan-measured), the same milliseconds in every song; *Original* is the
+- **New option: judgment windows**, in the launcher and in the in-game options. *Respect* (default) uses DJMAX Respect V's windows
+  (fan-measured), the same milliseconds in every song; *Portable 3* makes MAX 100% easier to hit; *Original* is the
   disc's own timing. Club Tour always uses the original.
 
 ### Added
