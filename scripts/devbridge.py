@@ -43,9 +43,20 @@ eval "set -- $(cat "$d/next-run.args" 2>/dev/null)"
 rm -f "$d/run.exit" "$d/run.end" "$d/data/logs/perf.log"
 date +%s > "$d/run.start"
 echo $$ > "$d/run.pid"
-lib=$(ls "$d"/bin/libmetro_game_*.so | head -1)
-ed=${lib##*libmetro_game_}; ed=${ed%.so}
-"$d/bin/emotionalsense-metro-shell" --start g --game "g=$lib$(printf '\037')$d/data" --game-arg "g=--edition" --game-arg "g=$ed" --fullscreen auto -- "$@" > "$d/game.out" 2>&1 &
+s=$(printf '\037'); ce="$d/bin/libmetro_game_ce_kr.so"; bs="$d/bin/libmetro_game_bs_kr.so"
+cd "$d/data" || exit 1
+if [ -f "$ce" ] && [ -f "$bs" ] && [ -d editions/bs_kr ]; then   # both games: the title shortcut switches between them
+  ms="$d/data/ms"; sv="$ms/PSP/SAVEDATA"
+  set -- --start bs --switch --config "$d/data" --fullscreen auto \
+    --game "ce=$ce$s$d/data$s$ms" --save "ce=$sv/ULKS46190/SD.BIN" --game-arg ce=--edition --game-arg ce=ce_kr \
+    --game "bs=$bs$s$d/data/editions/bs_kr$s$ms" --save "bs=$sv/ULKS46189/SD.BIN" --game-arg bs=--edition --game-arg bs=bs_kr \
+    -- "$@"
+else
+  lib=$(ls "$d"/bin/libmetro_game_*.so | head -1)
+  ed=${lib##*libmetro_game_}; ed=${ed%.so}
+  set -- --start g --game "g=$lib$s$d/data" --game-arg "g=--edition" --game-arg "g=$ed" --fullscreen auto -- "$@"
+fi
+"$d/bin/emotionalsense-metro-shell" "$@" > "$d/game.out" 2>&1 &
 c=$!
 trap 'kill $c 2>/dev/null' TERM INT
 wait $c
@@ -272,24 +283,34 @@ def cmd_push(a):
         game = bd / "game" / f"libmetro_game_{edition}.so"
     if not game.is_file():
         raise SystemExit(f"game binary not found: {game}")
-    need, have = required_glibc(game), parse_glibc(prof.get("glibc") or "")
-    if need and have and need > have:
-        raise SystemExit(f"the binary needs glibc {need[0]}.{need[1]} but the device has {have[0]}.{have[1]}.\n"
-                         "Build against the Steam Runtime instead: push --build sniper (needs podman or docker).")
+    libs, subs = [game], [""]
+    other = data / "editions" / "bs_kr" / "game" / "libmetro_game_bs_kr.so"
+    if edition == "ce_kr" and other.is_file():   # Black Square rides along, the runner starts both
+        libs.append(other)
+        subs.append("editions/bs_kr/")
+    have = parse_glibc(prof.get("glibc") or "")
+    for lib in libs:
+        need = required_glibc(lib)
+        if need and have and need > have:
+            raise SystemExit(f"the binary needs glibc {need[0]}.{need[1]} but the device has {have[0]}.{have[1]}.\n"
+                             "Build against the Steam Runtime instead: push --build sniper (needs podman or docker).")
     install_runner(b)
     shell = game.parent.parent / "shell" / BIN
     if not shell.is_file():
         raise SystemExit(f"shell not found: {shell}")
     b.sh(f"rm -f {b.q('bin')}/libmetro_game_*.so")
-    b.rs([game], f"{b.remote}/bin/{game.name}", True)
+    for lib in libs:
+        b.rs([lib], f"{b.remote}/bin/{lib.name}", True)
     b.rs([shell], f"{b.remote}/bin/{BIN}", True)
-    disc = (data / "disc").resolve()
-    for d in DATA_DIRS:
-        src = data / d
-        if src.exists() and src.resolve() == disc and d != "disc":  # `module` is a link to `disc`: do not duplicate it
-            b.sh(f"cd {b.q('data')} && rm -rf {d} && ln -s disc {d}")
-        elif src.is_dir():
-            b.rs([f"{src.resolve()}/"], f"{b.remote}/data/{d}/", True)
+    for sub in subs:
+        disc = (data / sub / "disc").resolve()
+        for d in DATA_DIRS:
+            src = data / sub / d
+            if src.exists() and src.resolve() == disc and d != "disc":  # `module` is a link to `disc`: do not duplicate it
+                b.sh(f"cd {b.q('data')}/{sub} && rm -rf {d} && ln -s disc {d}")
+            elif src.is_dir():
+                b.sh(f"mkdir -p {b.q('data')}/{sub}{d}")
+                b.rs([f"{src.resolve()}/"], f"{b.remote}/data/{sub}{d}/", True)
     if a.pack:
         b.rs([Path(a.pack).expanduser()], f"{b.remote}/data/", True)
     b.sh(f"echo {shlex.quote(build_commit())} > {b.q('BUILD')}")
