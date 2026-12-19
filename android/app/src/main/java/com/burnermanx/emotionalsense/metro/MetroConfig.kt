@@ -30,7 +30,7 @@ object MetroConfig {
         "speed" to "original",
         "fever" to "respect",
         "score" to "respect",
-        "judgment" to "portable3",
+        "judgment" to "respect",
         "unlock_all" to "on",
         "key_match" to "strict",
         "green_notes" to "normal",

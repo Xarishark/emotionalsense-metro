@@ -14,58 +14,7 @@ numbers): they become the release notes on GitHub. The technical list under
 
 ## [Unreleased]
 
-- **Link Disc mode works.** With both games prepared, the Black Square plays the Clazziquai songs as on the PSP, with no
-  disc to swap. On Linux and Steam Deck, the Link Disc entry of either title menu goes straight to it.
-  On Windows and Android it is reached from the Black Square menu; the Clazziquai entry says so.
-- **The game tells you about new versions** (copies downloaded from GitHub). A dialog on the title screen offers the
-  update, and **Check for updates** in the in-game options asks right away. The launcher downloads it, checks it and
-  recompiles the game; no need to choose your disc again (on Android, press Prepare and Install once after updating). The daily check can be turned off in the launcher; under
-  RecompLauncher or Quiver it never runs.
-- **The song's title card stays for 2 seconds** before the gameplay, however fast the song loads.
-- **Clazziquai Edition: menus no longer race after a failed song or on the pause screen.** Black Square gets Auto Fever
-  back and plays the full Son of Sun by default.
-- **Safer preparation, on PC and Android.** The launcher first checks that your disc image is identical to the
-  original disc, and only then writes anything. A bad dump is refused and your install stays as it was.
-- **New option: judgment windows**, in the launcher and in the in-game options. *Portable 3* (default) makes MAX 100% easier
-  to hit; *Respect* uses DJMAX Respect V's windows (fan-measured), the same milliseconds in every song; *Original* is the
-  disc's own timing. Club Tour always uses the original.
-
-### Security
-
-- The disc image (ISO, CSO/ZSO, CHD) is checked by size and SHA-256 before anything is written, on PC and Android.
-  Installs made before this check keep working; they are checked the next time an image is read.
-- Disc images with unsafe file names are refused.
-- The program now connects to GitHub to look for new versions (once a day, can be turned off; Android gains the
-  Internet permission for it). Downloads are checked against the release's `SHA256SUMS`.
-- Extracting another image replaces the whole `disc/` folder (saves in `ms/` are not touched); the module and the
-  settings file are written atomically.
-- Android: the launcher's internal requests (install result, game restart) no longer accept other apps.
-
-### Changed
-
-- Android: the header button cycles the theme through Auto, Light and Dark (PR #18).
-
-- Black Square: Auto Fever (`Respect`) is back: the Fever fires by itself when the gauge is full and the lane keeps your speed. The Fever
-  itself comes from the effector picked on song select (Triangle): with OFF there is no Fever, x7 is still charged by hand. With the AUTO x5
-  effector, Respect lets the game's own auto fire and gives it the button's gauge sizes (the game's auto asks for more).
-- Black Square: the full-length Son of Sun is always in the Arcade and Freestyle lists (the video-end pacing fix of R50 resolved
-  its broken combo and score); it is no longer an option.
-- Black Square: Respect Fever now also starts by itself with the x7 effector.
-- RecompLauncher manifest: judgment, audio and video offset and the 24/60 ms audio buffers.
-
-### Fixed
-
-- Calibration: with a texture pack on, its screens were not drawn (the overlay registry held 4 clients, the calibration was the 5th).
-- Calibration: a tap later than 250 ms changed sign (280 ms read as -220 ms); the tap window now covers the whole audio offset range.
-- Calibration: cancelling while a stage was still loading opened it anyway; the 4B test average no longer adds up earlier runs;
-  "Finish early" keeps the taps already made; "Reset offsets" goes to the result screen to be saved; a failed save is logged.
-- CE: GAME OVER and the pause menu (where the SOUND EQUALIZER setting jumped by several values per press) are paced again: the pad read
-  waits for the vblank sample, as on the PSP (`METRO_CTRL_READ_BLOCKS`, as the Black Square since R50).
-- Android: the install confirmation shows up when you return to the launcher, and Cancel ends a pending install;
-  "Calibrate" works with the game still open in the background; "Prepare" after a preparation is about the edition on
-  screen, not the last image picked.
-
-## [0.1.0] - 2026-12-18
+## [0.1.0] - 2026-12-19
 
 - **A new way to play two DJMAX Portable classics on PC and Android.** Clazziquai Edition and Black Square
   (Korea) are recompiled from your own disc into a native game. Nothing from the game is downloaded: you
@@ -90,6 +39,21 @@ numbers): they become the release notes on GitHub. The technical list under
   physical gamepad (which automatically hides the on-screen overlay).
 - **Updates for the AppImage.** The AppImage carries its update information; tools such as AppImageUpdate
   can install the next release without downloading it by hand.
+- **Link Disc mode works.** With both games prepared, the Black Square plays the Clazziquai songs as on the PSP, with no
+  disc to swap. On Linux and Steam Deck, the Link Disc entry of either title menu goes straight to it.
+  On Windows and Android it is reached from the Black Square menu; the Clazziquai entry says so.
+- **The game tells you about new versions** (copies downloaded from GitHub). A dialog on the title screen offers the
+  update, and **Check for updates** in the in-game options asks right away. The launcher downloads it, checks it and
+  recompiles the game; no need to choose your disc again (on Android, press Prepare and Install once after updating). The daily check can be turned off in the launcher; under
+  RecompLauncher or Quiver it never runs.
+- **The song's title card stays for 2 seconds** before the gameplay, however fast the song loads.
+- **Clazziquai Edition: menus no longer race after a failed song or on the pause screen.** Black Square gets Auto Fever
+  back and plays the full Son of Sun by default.
+- **Safer preparation, on PC and Android.** The launcher first checks that your disc image is identical to the
+  original disc, and only then writes anything. A bad dump is refused and your install stays as it was.
+- **New option: judgment windows**, in the launcher and in the in-game options. *Respect* (default) uses DJMAX Respect V's windows
+  (fan-measured), the same milliseconds in every song; *Portable 3* makes MAX 100% easier to hit; *Original* is the
+  disc's own timing. Club Tour always uses the original.
 
 ### Added
 
@@ -126,6 +90,17 @@ numbers): they become the release notes on GitHub. The technical list under
   multi-tier fallback, and automatic hiding when a physical or built-in gamepad is detected.
 - Android partial-install alert when tapping **Install module** with only one of two discs prepared.
 
+### Security
+
+- The disc image (ISO, CSO/ZSO, CHD) is checked by size and SHA-256 before anything is written, on PC and Android.
+  Installs made before this check keep working; they are checked the next time an image is read.
+- Disc images with unsafe file names are refused.
+- The program now connects to GitHub to look for new versions (once a day, can be turned off; Android gains the
+  Internet permission for it). Downloads are checked against the release's `SHA256SUMS`.
+- Extracting another image replaces the whole `disc/` folder (saves in `ms/` are not touched); the module and the
+  settings file are written atomically.
+- Android: the launcher's internal requests (install result, game restart) no longer accept other apps.
+
 ### Changed
 
 - The launcher builds with the kit compiler instead of requiring CMake, a C compiler and `-dev` packages on
@@ -145,6 +120,15 @@ numbers): they become the release notes on GitHub. The technical list under
   and dark (Black Square) themes across portrait and landscape layouts, a 1-tap **Clazziquai | Black Square**
   switcher (main screen and Options), and top-center title-screen buttons for in-game options and seamless
   fade-to-black disc swapping.
+- Android: the header button cycles the theme through Auto, Light and Dark (PR #18).
+
+- Black Square: Auto Fever (`Respect`) is back: the Fever fires by itself when the gauge is full and the lane keeps your speed. The Fever
+  itself comes from the effector picked on song select (Triangle): with OFF there is no Fever, x7 is still charged by hand. With the AUTO x5
+  effector, Respect lets the game's own auto fire and gives it the button's gauge sizes (the game's auto asks for more).
+- Black Square: the full-length Son of Sun is always in the Arcade and Freestyle lists (the video-end pacing fix of R50 resolved
+  its broken combo and score); it is no longer an option.
+- Black Square: Respect Fever now also starts by itself with the x7 effector.
+- RecompLauncher manifest: judgment, audio and video offset and the 24/60 ms audio buffers.
 
 ### Fixed
 
@@ -158,3 +142,12 @@ numbers): they become the release notes on GitHub. The technical list under
 - Android: choosing "Restart the game" from the in-game options dialog no longer aborts with
   `reset requires all guest threads to have ended` (restarts are relayed via `LauncherActivity` after the
   `:game` process exits).
+- Calibration: with a texture pack on, its screens were not drawn (the overlay registry held 4 clients, the calibration was the 5th).
+- Calibration: a tap later than 250 ms changed sign (280 ms read as -220 ms); the tap window now covers the whole audio offset range.
+- Calibration: cancelling while a stage was still loading opened it anyway; the 4B test average no longer adds up earlier runs;
+  "Finish early" keeps the taps already made; "Reset offsets" goes to the result screen to be saved; a failed save is logged.
+- CE: GAME OVER and the pause menu (where the SOUND EQUALIZER setting jumped by several values per press) are paced again: the pad read
+  waits for the vblank sample, as on the PSP (`METRO_CTRL_READ_BLOCKS`, as the Black Square since R50).
+- Android: the install confirmation shows up when you return to the launcher, and Cancel ends a pending install;
+  "Calibrate" works with the game still open in the background; "Prepare" after a preparation is about the edition on
+  screen, not the last image picked.

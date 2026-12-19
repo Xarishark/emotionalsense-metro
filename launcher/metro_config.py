@@ -100,7 +100,7 @@ CONFIG_DEFAULTS: dict = {
     "speed": "original",      # original | respect (Auto Velocity; Club Tour always original)
     "fever": "respect",      # original | respect (Auto Fever, no lane speed-up)
     "score": "respect",      # original | respect (1,000,000-point score)
-    "judgment": "portable3",  # original | portable3 (wider MAX 100%) | respect (DJMAX Respect V windows); Club Tour always original
+    "judgment": "respect",    # original | portable3 (wider MAX 100%) | respect (DJMAX Respect V windows); Club Tour always original
     "unlock_all": "on",       # on | off (unlock all songs/modes/items; preserves SD.BIN records)
     "key_match": "strict",     # original (a wrong key counts the note) | strict (BREAK, as in BS-JP) (Black Square)
     "green_notes": "normal",   # original | normal (green notes are ordinary and never mute the music) (Black Square)

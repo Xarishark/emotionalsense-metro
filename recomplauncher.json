@@ -122,7 +122,7 @@
         { "label": "Portable 3", "set": { "judgment": "\"portable3\"" } },
         { "label": "Respect", "set": { "judgment": "\"respect\"" } }
       ],
-      "defaults": { "judgment": "\"portable3\"" }
+      "defaults": { "judgment": "\"respect\"" }
     },
     {
       "id": "confirm", "label": "Confirm button", "group": "Controls",
