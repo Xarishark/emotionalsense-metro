@@ -42,7 +42,7 @@ void METRO_WRAP(METRO_FN_FEVER_TICK)(void) {
     uint32_t fever = psp_cpu.r[PSP_REG_A0];
     if (fever_active() && psp_mem_ptr(fever + METRO_FEVER_OFF_TYPE2_HOLD, 1) &&
         !psp_read8(fever + METRO_FEVER_OFF_DISABLED) && !psp_read8(fever + METRO_FEVER_OFF_TYPE2_HOLD) &&
-        psp_read8(fever + METRO_FEVER_OFF_READY)) {
+        !psp_read8(fever + METRO_FEVER_OFF_AUTO) && psp_read8(fever + METRO_FEVER_OFF_READY)) {
         uint32_t r[PSP_NUM_GPR];   /* Tick's own arguments (fever, dt) must survive the extra call */
         float f[32];
         memcpy(r, psp_cpu.r, sizeof r);
@@ -108,7 +108,14 @@ void metro_fever_tick(void) {
     uint8_t disabled = psp_read8(fever + METRO_FEVER_OFF_DISABLED);
     if (!disabled) {
 #ifdef METRO_AUTO_BY_TRIGGER
+#ifdef METRO_FEVER_KEEP_NATIVE_AUTO
+        /* the game's own auto fires; give it the button's gauge sizes so it is not discounted */
+        if (psp_read8(fever + METRO_FEVER_OFF_AUTO) != 0) {
+            for (uint32_t row = fever + METRO_FEVER_OFF_ROWS, i = 0; i < 5; i++, row += 22u) psp_write16(row + 6u, psp_read16(row + 4u));
+        }
+#else
         if (psp_read8(fever + METRO_FEVER_OFF_AUTO) != 0) psp_write8(fever + METRO_FEVER_OFF_AUTO, 0);
+#endif
 #else
         if (psp_read8(fever + METRO_FEVER_OFF_AUTO) == 0) {
             psp_write8(fever + METRO_FEVER_OFF_AUTO, 1);

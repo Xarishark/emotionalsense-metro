@@ -183,6 +183,8 @@
 /* Linker --wrap targets */
 #define METRO_FN_FEVER_TICK            00064D98     /* Fever::Tick(fever, dt), called from Panel::Render (CE 0004C774) */
 #define METRO_CALL_FEVER_TRIGGER       00063704     /* Fever trigger entry (CE 0004BAA8) */
+#define METRO_FEVER_KEEP_NATIVE_AUTO   1            /* the trigger does not level up under the AUTO x5 effector: keep the game's own auto */
+#define METRO_FEVER_OFF_ROWS           0x0000004Cu  /* 5 level rows of 22 bytes; u16 gauge max at +4 (button) and +6 (auto, dearer) */
 #define METRO_FN_SPEED_DOWN            0006ECFC     /* CE 00051FE8 */
 #define METRO_FN_SPEED_UP              0006ABC8     /* CE 00052074 */
 #define METRO_FN_PANEL_SET_SPD_IDX     000688E8     /* CE 00052108 */

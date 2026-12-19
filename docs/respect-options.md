@@ -6,8 +6,13 @@ desde a Rodada 66 o launcher (PC e Android) parte de `respect` para Fever e Pont
 
 **Black Square (R71).** O Fever do BS é um **effector** da tela de seleção (triângulo), global em `0x1ACDF4`: 0 = OFF (sem Fever
 nenhum: o medidor interno até sobe, mas `Fever+0x195` = 1 e nem o botão dispara), 1 = x5 (manual), 2 = AUTO x5 (o do jogo), 3 = x7
-(carregado segurando). Um save novo vem em OFF. Com `--fever respect` o x5 e o AUTO x5 disparam sozinhos pelo gatilho do botão
-(`Fever::Tick` `0x64D98` → `0x63704`, sem o desconto); OFF continua sem Fever e x7 continua manual, como no CE. O botão é sempre ×.
+(carregado segurando). Um save novo vem em OFF. Com `--fever respect`:
+- **x5:** o host aperta o botão pelo jogador (`Fever::Tick` `0x64D98` → `0x63704`), como no CE.
+- **AUTO x5:** vale o auto do próprio jogo. O gatilho não serve aqui: nesse modo o jogo não marca o nível pendente (`Fever+0x48`) e o
+  Fever ficava em x1 (medido). O auto do jogo pede um medidor maior por nível (`+0x52`: 50/120/180/240/300) que o botão (`+0x50`:
+  50/70/130/200/240), nas linhas de 22 bytes a partir de `Fever+0x4C`; o host copia a coluna do botão sobre a do auto.
+- **OFF** continua sem Fever e **x7** continua manual, como no CE. O botão é sempre ×.
+
 Rota de regressão: `bs_fever`.
 
 | Opção | Valores | CLI do host | Variável de ambiente | Chave em `launcher.json` |
