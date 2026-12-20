@@ -40,6 +40,8 @@ from PIL import Image, ImageDraw  # noqa: E402
 
 W, H = th.W, th.H
 PAD_POLL_MS = 8
+DISC_EXTS = (".iso", ".chd", ".cso", ".zso")
+BROWSE_PAGE = 7            # rows the file browser shows, and jumps with left/right
 STEP_KEYS = [k for k, _ in metro_pipeline.Pipeline.STEPS]
 FPS_CHOICES = (0, 30, 60, 75, 90, 120, 144, 165, 240)
 AUDIO_OFFSET_STEP = 5
@@ -65,6 +67,62 @@ CHOICES = {   # launcher.json key -> the values the left/right keys go through
     "audio_buf": metro_config.AUDIO_BUF_VALUES, "language": metro_config.LANGUAGE_VALUES,
     "theme": metro_config.THEME_VALUES, "verbose": (False, True), "perf": (False, True), "trace_audio": (False, True),
 }
+
+
+def handheld(env=os.environ) -> bool:
+    """A Steam Deck (either mode) or Steam's controller interface: no mouse to drive the system's file dialog with."""
+    if any(env.get(k) for k in ("SteamDeck", "SteamGamepadUI", "GAMESCOPE_WAYLAND_DISPLAY")):
+        return True
+    try:
+        return Path("/sys/class/dmi/id/product_name").read_text().strip() in ("Jupiter", "Galileo")   # Deck LCD, OLED
+    except OSError:
+        return False
+
+
+def _folder(d: Path) -> tuple:
+    """(folders, disc images) in `d`, hidden names out, each by name. Raises OSError."""
+    dirs, discs = [], []
+    with os.scandir(d) as it:
+        for e in it:
+            if e.name.startswith("."):
+                continue
+            try:
+                if e.is_dir():
+                    dirs.append(Path(e.path))
+                elif e.name.lower().endswith(DISC_EXTS):
+                    discs.append(Path(e.path))
+            except OSError:
+                pass
+    by_name = lambda p: p.name.lower()  # noqa: E731
+    return sorted(dirs, key=by_name), sorted(discs, key=by_name)
+
+
+def places() -> list:
+    """(label, folder) where a disc image is likely to be: home, downloads, beside the program, cards and drives."""
+    home = Path.home()
+    out = [(t("browse.home"), home), (t("browse.downloads"), home / "Downloads"), (t("browse.program"), metro_config.app_dir())]
+    if sys.platform.startswith("win"):
+        out += [(f"{c}:", Path(f"{c}:\\")) for c in "CDEFGHIJKLMNOPQRSTUVWXYZ"]
+    else:
+        for base in (Path("/run/media"), Path("/media")):
+            try:        # a card is either right here or under the user's name
+                for d in _folder(base)[0]:
+                    out += [(s.name, s) for s in ([d] if os.path.ismount(d) else _folder(d)[0])]
+            except OSError:
+                pass
+        out.append(("/", Path("/")))
+    return [(n, p) for n, p in out if os.path.isdir(p)]
+
+
+def clip_name(s: str, size: int, width: int) -> str:
+    """A file name that fits: the middle goes, so the region and the extension at the end stay."""
+    f = th.font_for(metro_i18n.language(), size)
+    if f.getlength(s) <= width:
+        return s
+    head, tail = s[:-18], s[-18:]
+    while head and f.getlength(head + "..." + tail) > width:
+        head = head[:-1]
+    return head + "..." + tail
 
 
 def short_path(p: Path, width_px: int, ui: "Optional[Ui]" = None, size: int = 19) -> str:
@@ -112,12 +170,15 @@ class Ui:
         self.theme = self._resolve_theme()
         self.screen = "play" if self.game_ready() else "setup"
         self.loading_note = "prepare.first_run"
-        self.sel = {"setup": 0, "play": 0, "options": 0, "loading": 0, "texpack": 0, "calib_prompt": 0}
+        self.sel = {"setup": 0, "play": 0, "options": 0, "loading": 0, "texpack": 0, "calib_prompt": 0, "browse": 0}
         self.tab = 0
         self.iso: Optional[Path] = None
         self.iso_edition = metro_edition.DEFAULT    # the edition of the chosen disc (set_iso)
         self.iso_status = ("", "")                  # (kind ok|err|"", text)
         self.setup_back = False                     # the setup screen was opened from PLAY: back returns there
+        self.browse_dir: Optional[Path] = None      # the file browser's folder (None: the places), kept for the next disc
+        self.browse_rows: list = []                 # (label, path)
+        self.browse_stack: list = []                # the folders "back" returns through
         self.message = ""
         self.progress = 0.0
         self.step = ""
@@ -250,7 +311,7 @@ class Ui:
         vis = max(1, min(n, (H - 94 - y0) // step + 1))
         return min(max(sel - vis + 1, 0), n - vis), vis
 
-    def _items(self, img, items, sel, y0=268, step=58, x=56):
+    def _items(self, img, items, sel, y0=268, step=58, x=56, size=30):
         a = self.assets()
         first, vis = self.item_window(len(items), sel, y0, step)
         for j, (label, enabled) in enumerate(items[first:first + vis]):
@@ -260,7 +321,7 @@ class Ui:
                 col = self.theme.on_band if enabled else (200, 210, 220)
             else:
                 col = self.theme.text if enabled else self.theme.dim
-            img.alpha_composite(self.text(label, 30, col), (x + 8, y - 2))
+            img.alpha_composite(self.text(label, size, col), (x + 8, y - 2))
 
     def compose(self) -> Image.Image:
         img = self.assets()["bg"].copy()
@@ -307,6 +368,66 @@ class Ui:
             img.alpha_composite(self.text(self.notice(), 17, th_.err), (56, H - 78))
         self._footer(img, back=self.setup_back)
 
+    def draw_browse(self, img):
+        th_ = self.theme
+        self._title(img, "SETUP", "GAME ", "DISC")
+        where = short_path(self.browse_dir, 800, self) if self.browse_dir else t("browse.places")
+        self._panel(img, 56, 168, 848, 52, [(where, th_.dim)])
+        if not self.browse_rows:
+            img.alpha_composite(self.text(t("browse.empty"), 22, th_.dim), (64, 246))
+        self._items(img, [(clip_name(n, 22, 820), True) for n, _ in self.browse_rows], self.sel["browse"], y0=246, step=38, size=22)
+        if self.message:
+            img.alpha_composite(self.text(self.message, 17, th_.err), (56, H - 78))
+        self._footer(img)
+
+    def browse(self, d: Optional[Path], select: Optional[Path] = None) -> bool:
+        """Show folder `d` (None: the places) in the built-in browser. False: it cannot be read (said on screen)."""
+        if d is None:
+            rows = places()
+        else:
+            try:
+                dirs, discs = _folder(d)
+            except OSError as e:
+                self.message = t("welcome.unreadable", error=e.strerror or str(e))
+                return False
+            rows = [(p.name + os.sep, p) for p in dirs] + [(p.name, p) for p in discs]
+        self.browse_dir, self.browse_rows, self.message = d, rows, ""
+        self.sel["browse"] = next((i for i, (_, p) in enumerate(rows) if p == select), 0)
+        return True
+
+    def open_browser(self) -> None:
+        self.goto("browse")
+        if not (self.browse_dir and self.browse(self.browse_dir)):   # where the last disc was, when it is still there
+            self.browse_stack = []
+            self.browse(None)
+
+    def browse_key(self, k: str) -> None:
+        rows, i = self.browse_rows, self.sel["browse"]
+        if k == "back":
+            while self.browse_stack:        # a folder that went away (a card pulled out) is skipped
+                d = self.browse_stack.pop()
+                if self.browse(d, self.browse_dir):
+                    return
+            if self.browse_dir is None:
+                self.goto("setup")
+            else:
+                self.browse(None)
+        elif not rows:
+            return
+        elif k in ("up", "down"):
+            self.sel["browse"] = (i + (1 if k == "down" else -1)) % len(rows)
+        elif k in ("left", "right", "tab_prev", "tab_next"):
+            step = BROWSE_PAGE if k in ("right", "tab_next") else -BROWSE_PAGE
+            self.sel["browse"] = min(max(i + step, 0), len(rows) - 1)
+        elif k == "ok":
+            p, here = rows[i][1], self.browse_dir
+            if p.is_dir():
+                if self.browse(p):
+                    self.browse_stack.append(here)
+            else:
+                self.goto("setup")
+                self.set_iso(p)
+
     def draw_loading(self, img):
         th_ = self.theme
         self._title(img, "LOADING", "BUILD ", "%d%%" % int(self.progress * 100))
@@ -326,10 +447,13 @@ class Ui:
         self._footer(img, ok=False, move=False)
 
     def play_items(self) -> list:
-        """(id, label) of the PLAY rows."""
+        """(id, label) of the PLAY rows. No "another disc" once every supported game is here."""
         two = len(self.ready_editions()) > 1   # one row: OK plays, left/right picks the game
         rows = [("play", t("main.play_pick", name=metro_edition.short_name(self.cfg["edition"])) if two else t("main.play"))] if self.game_ready() else []
-        return rows + [("options", t("main.options")), ("open_data", t("main.open_data")), ("other_disc", t("main.other_disc")), ("quit", t("main.quit"))]
+        ready = self.ready_editions()
+        more = any(e.supported and k not in ready for k, e in metro_edition.EDITIONS.items())
+        other = [("other_disc", t("main.other_disc"))] if more else []
+        return rows + [("options", t("main.options")), ("open_data", t("main.open_data"))] + other + [("quit", t("main.quit"))]
 
     def theme_label(self, choice: str) -> str:
         return t("val." + choice) if choice != "system" else t("val.system") + " (" + t("val." + self.theme.name) + ")"
@@ -539,11 +663,16 @@ class Ui:
             elif k == "ok":
                 self.message = ""
                 if self.sel[s] == 0:
-                    p = host.ask_iso()
-                    if p:
-                        self.set_iso(Path(p))
+                    if host.use_browser():
+                        self.open_browser()
+                    else:
+                        p = host.ask_iso()
+                        if p:
+                            self.set_iso(Path(p))
                 elif self.iso_status[0] == "ok":
                     host.start_prepare(self.iso)
+        elif s == "browse":
+            self.browse_key(k)
         elif s == "loading":
             if k == "back":
                 self.cancel_flag = True
@@ -746,15 +875,18 @@ class App:
             self.root.bind(f"<{ks}>", lambda e, nm=nm: self.press(nm))
         self.root.protocol("WM_DELETE_WINDOW", self.quit)
         import metro_pad
-        self.pad = metro_pad.Pad(None)
+        import metro_kit
+        self.pad = metro_pad.Pad(metro_kit.default_kit_dir())     # on Windows the kit's SDL2.dll is the only one there is
+        self.from_pad = False
         self.pad.confirm_cross = ui.confirm_cross()
         self.tick()
         if self.pad.available:
             self.pad_tick()
 
-    def press(self, k: str):
+    def press(self, k: str, from_pad: bool = False):
         if not k:
             return
+        self.from_pad = from_pad
         if k in ("ok", "back") and self.pad.confirm_cross != self.ui.confirm_cross():
             self.pad.confirm_cross = self.ui.confirm_cross()
         self.ui.key(k, self)
@@ -782,7 +914,7 @@ class App:
         keys = self.pad.poll()
         if not self.ui.running and not self.modal:
             for k in keys:
-                self.press(k)
+                self.press(k, True)
         self.root.after(PAD_POLL_MS, self.pad_tick)
 
     def bring_back(self):
@@ -804,10 +936,14 @@ class App:
             self.modal -= 1
             self.pad.rearm()
 
+    def use_browser(self) -> bool:
+        """The built-in file browser instead of the system's dialog: on a handheld, or when a controller asked."""
+        return self.from_pad or handheld()
+
     def ask_iso(self):
         return self._modal(lambda: self.fd.askopenfilename(
             title=t("welcome.browse"),
-            filetypes=[("ISO / CHD / CSO / ZSO", "*.iso *.ISO *.chd *.CHD *.cso *.CSO *.zso *.ZSO"), ("*", "*")]))
+            filetypes=[("ISO / CHD / CSO / ZSO", " ".join(f"*{x} *{x.upper()}" for x in DISC_EXTS)), ("*", "*")]))
 
     def quit(self):
         if self.ui.running and self.ui.running.poll() is None:
@@ -1045,7 +1181,10 @@ def shots(out: Path, data: Path, langs=None, themes=("light", "dark")) -> list:
             ui.sel["setup"] = 1
             ui.progress, ui.step, ui.last_log = 0.42, "recomp", "=== [6/7] Recompiling game code to C ==="
             ui.tp_text = t("texpack.done", made=1234, total=2345)
-            screens = [("setup", None), ("loading", None), ("play", None), ("texpack", "confirm"), ("texpack", "working"), ("texpack", "done")]
+            ui.browse_rows = [(n, Path(n)) for n in ("PSP/", "ROMs/", "DJ Max Portable - Black Square (Korea) (En,Ja,Ko).iso",
+                                                     "DJ Max Portable - Clazziquai Edition (Korea) (En,Ja,Ko).chd")]
+            ui.browse_dir, ui.sel["browse"] = Path("/home/deck/Downloads"), 2
+            screens = [("setup", None), ("browse", None), ("loading", None), ("play", None), ("texpack", "confirm"), ("texpack", "working"), ("texpack", "done")]
             screens += [("options", i) for i in range(len(OPTION_TABS))]
             for name, sub in screens:
                 ui.screen, ui.prev_img = name, None

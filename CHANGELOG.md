@@ -19,6 +19,9 @@ numbers): they become the release notes on GitHub. The technical list under
   stops RecompLauncher installs from asking for the game twice.
 - **HD textures turn on by themselves** when there is a pack, including one you made, and the launcher offers to
   build it right after preparing the game.
+- **The launcher works with a controller alone.** On a Steam Deck or another handheld it has its own file browser
+  for choosing the disc, and a DualSense (or any pad) now works in it on Windows. "Add another disc" goes away
+  once both games are there.
 - **A VRR option** (G-Sync / FreeSync) in the launcher, the in-game menu and RecompLauncher. On Windows, turn it
   on by hand.
 
