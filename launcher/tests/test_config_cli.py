@@ -174,6 +174,18 @@ class TestConfigAndCli(unittest.TestCase):
         self.assertNotIn("--analog-intro", metro_config.build_run_cmd(Path("/tmp/m"), hid))
         self.assertNotIn("EMOTIONALSENSE_METRO_ANALOG_INTRO", metro_config.build_run_env(hid, {}))
 
+    def test_internal_scale_auto(self):
+        self.assertEqual(metro_config.validate_config({})["internal_scale"], 0)
+        with tempfile.TemporaryDirectory() as td:
+            (Path(td) / "launcher.json").write_text('{"internal_scale": 1}')     # the old default, not a choice
+            cfg = metro_config.load_config(Path(td))
+            self.assertEqual(cfg["internal_scale"], 0)
+            cfg["internal_scale"] = 1                                           # chosen now: it stays
+            metro_config.save_config(Path(td), cfg)
+            self.assertEqual(metro_config.load_config(Path(td))["internal_scale"], 1)
+        cmd = metro_config.build_run_cmd(Path("/tmp/m"), {"internal_scale": 1})
+        self.assertEqual(cmd[cmd.index("--internal-scale") + 1], "1")           # without the flag the game could not tell 1x from unset
+
     def test_buttons_and_confirm_options(self):
         d = metro_config.validate_config({})
         self.assertEqual((d["buttons"], d["confirm"]), ("auto", "auto"))

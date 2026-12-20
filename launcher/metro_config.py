@@ -92,7 +92,7 @@ CONFIG_DEFAULTS: dict = {
     "edition": metro_edition.DEFAULT,
     "renderer": "auto",       # auto (vulkan with software fallback), vulkan, software, null
     "scale": 0,               # window scale: 0 = auto, 1..8
-    "internal_scale": 1,      # internal render scale: 1..8
+    "internal_scale": 0,      # internal render scale: 0 = by the screen's resolution, 1..8
     "fullscreen": "auto",     # auto (remembered by game), 1 (fullscreen), 0 (window)
     "fps": 0,                 # 0 = default (60), >0 = custom limit
     "verbose": False,         # --verbose / EMOTIONALSENSE_METRO_LOG=1
@@ -111,6 +111,7 @@ CONFIG_DEFAULTS: dict = {
     "high_fps": "auto",       # auto | off | on | 75 | 90 | 120 | 144 | ...
     "vrr": "auto",            # variable refresh (G-Sync, FreeSync): auto (detected where the system says) | on | off
     "tex_pack": "auto",       # auto (on when there is a pack) | on | off | <custom path>
+    "internal_scale_migrated": True,   # absent in a launcher.json from before `auto`: its 1 was only the old default
     "tex_pack_migrated": True,  # absent in a launcher.json from before `auto`: its "off" was only the old default
     "tex_filter": "off",      # off | lanczos (real-time 4x filter)
     "tex_model": "avideo4",   # avideo4 | dat2 (AI pack upscaler model)
@@ -185,7 +186,7 @@ def validate_config(raw: Mapping) -> dict:
     if "internal_scale" in raw:
         try:
             v = int(raw["internal_scale"])
-            if 1 <= v <= 8:
+            if 0 <= v <= 8:
                 cfg["internal_scale"] = v
         except (TypeError, ValueError):
             pass
@@ -257,7 +258,7 @@ def validate_config(raw: Mapping) -> dict:
         cfg["theme"] = str(raw["theme"])
     if "language" in raw and str(raw["language"]) in LANGUAGE_VALUES:
         cfg["language"] = str(raw["language"])
-    for bkey in ("verbose", "perf", "trace_audio", "calib_prompted", "tex_pack_migrated"):
+    for bkey in ("verbose", "perf", "trace_audio", "calib_prompted", "tex_pack_migrated", "internal_scale_migrated"):
         if bkey in raw:
             cfg[bkey] = bool(raw[bkey])
     return cfg
@@ -265,7 +266,8 @@ def validate_config(raw: Mapping) -> dict:
 
 def _any_pack_built(data_dir: Path) -> bool:
     """With a built pack, an old "off" was the player's own choice."""
-    return any(metro_texpack.pack_built(metro_edition.edition_dir(data_dir, k)) for k in metro_edition.EDITIONS)
+    return any(metro_texpack.pack_built(metro_edition.edition_dir(data_dir, k), m)
+               for k in metro_edition.EDITIONS for m in TEX_MODEL_VALUES)
 
 
 def load_config(data_dir: Path) -> dict:
@@ -273,8 +275,13 @@ def load_config(data_dir: Path) -> dict:
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
         if isinstance(raw, dict):
+            old = {}        # values that were only the old default
             if raw.get("tex_pack") == "off" and "tex_pack_migrated" not in raw and not _any_pack_built(Path(data_dir)):
-                raw = {**raw, "tex_pack": "auto", "tex_pack_migrated": True}
+                old.update(tex_pack="auto", tex_pack_migrated=True)
+            if raw.get("internal_scale") == 1 and "internal_scale_migrated" not in raw:
+                old.update(internal_scale=0, internal_scale_migrated=True)
+            if old:
+                raw = {**raw, **old}
                 try:        # written back once: the in-game menu reads this file
                     write_atomic(path, json.dumps(raw, indent=2, sort_keys=True) + "\n")
                 except OSError:
@@ -451,8 +458,7 @@ def _game_options(norm: Mapping, edata: Optional[Path], all_editions: bool = Fal
         cmd += ["--renderer", norm["renderer"]]
     if norm["scale"] > 0:
         cmd += ["--scale", str(norm["scale"])]
-    if norm["internal_scale"] > 1:
-        cmd += ["--internal-scale", str(norm["internal_scale"])]
+    cmd += ["--internal-scale", str(norm["internal_scale"])]   # always: without it the game draws at 1x
     if norm["fullscreen"] != "auto":
         cmd += ["--fullscreen", norm["fullscreen"]]
     if norm["fps"] > 0:

@@ -162,8 +162,9 @@
     },
     {
       "id": "internal_scale", "label": "Internal resolution", "group": "Video",
-      "help": "What the game draws at. 1x is the PSP's 480x272.",
+      "help": "What the game draws at. 1x is the PSP's 480x272; Automatic follows the screen's resolution.",
       "choices": [
+        { "label": "Automatic", "set": { "internal_scale": "0" } },
         { "label": "1x", "set": { "internal_scale": "1" } },
         { "label": "2x", "set": { "internal_scale": "2" } },
         { "label": "3x", "set": { "internal_scale": "3" } },
@@ -173,7 +174,7 @@
         { "label": "7x", "set": { "internal_scale": "7" } },
         { "label": "8x", "set": { "internal_scale": "8" } }
       ],
-      "defaults": { "internal_scale": "1" }
+      "defaults": { "internal_scale": "0" }
     },
     {
       "id": "scale", "label": "Window scale", "group": "Video",
@@ -198,11 +199,11 @@
       "defaults": { "fullscreen": "\"auto\"" }
     },
     {
-      "id": "high_fps", "label": "High frame rate", "group": "Video",
+      "id": "high_fps", "label": "Frame rate limit", "group": "Video",
       "help": "Draws extra frames between the game's own 60 per second so notes and menus move smoothly on a 75 to 240 Hz screen. Timing and score do not change.",
       "choices": [
         { "label": "Automatic", "set": { "high_fps": "\"auto\"" } },
-        { "label": "Off", "set": { "high_fps": "\"off\"" } },
+        { "label": "60 (original)", "set": { "high_fps": "\"off\"" } },
         { "label": "On", "set": { "high_fps": "\"on\"" } },
         { "label": "75 Hz", "set": { "high_fps": "\"75\"" } },
         { "label": "90 Hz", "set": { "high_fps": "\"90\"" } },

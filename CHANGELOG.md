@@ -22,6 +22,10 @@ numbers): they become the release notes on GitHub. The technical list under
 - **The launcher works with a controller alone.** On a Steam Deck or another handheld it has its own file browser
   for choosing the disc, and a DualSense (or any pad) now works in it on Windows. "Add another disc" goes away
   once both games are there.
+- **Each AI texture model keeps its own pack**, so you can switch between avideo4 and DAT2 and compare them.
+- **Internal resolution is automatic by default** (it follows the screen; at most 2x on Android). If you had 1x
+  saved from before, it becomes automatic once.
+- **One "Frame rate limit" option**, automatic by the screen's refresh rate. The old "FPS limit" did nothing and is gone.
 - **HD textures can be built on the Steam Deck** (and from the AppImage in general): the upscaler crashed there.
 - **The loading screen no longer freezes** while the game is rebuilt after an update.
 - **A VRR option** (G-Sync / FreeSync) in the launcher, the in-game menu and RecompLauncher. On Windows, turn it

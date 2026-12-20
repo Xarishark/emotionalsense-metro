@@ -81,7 +81,7 @@ class Auto(unittest.TestCase):
         self.assertEqual(list((self.data / "texqueue").glob("*.png")), [])
         self.assertGreaterEqual(int((self.data / "texpack" / T.ADDED_MARKER).read_text()), 2)   # two batches: 2 + 1
         self.assertFalse((self.data / T.STAGE_DIR).exists() or (self.data / T.BATCH_DIR).exists())
-        self.assertTrue(T.pack_built(self.data) and T.pack_rules(self.data) == T.RULES_VERSION)   # the marker survived, rules kept
+        self.assertTrue(T.pack_built(self.data, "avideo4") and T.pack_rules(self.data, "avideo4") == T.RULES_VERSION)   # the marker survived, rules kept
 
     def test_stop_leaves_the_rest_queued_and_never_runs_after_stop(self):
         u = T.AutoUpscaler(self.data, None, self.cfg, period=30)

@@ -68,7 +68,10 @@ if(NOT CMAKE_CROSSCOMPILING)
     target_link_libraries(test_respect_calc PRIVATE m)
     add_test(NAME respect_calc COMMAND test_respect_calc)
 
-    add_executable(test_linkdisc_dir tests/test_linkdisc_dir.c game/linkdisc_dir.c)
+    add_executable(test_autoscale tests/test_autoscale.c)
+target_include_directories(test_autoscale PRIVATE game)
+add_test(NAME autoscale COMMAND test_autoscale)
+add_executable(test_linkdisc_dir tests/test_linkdisc_dir.c game/linkdisc_dir.c)
     target_include_directories(test_linkdisc_dir PRIVATE game)
     add_test(NAME linkdisc_dir COMMAND test_linkdisc_dir)
 

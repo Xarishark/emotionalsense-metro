@@ -291,8 +291,22 @@ class Dat2:
 
 # -- the pack ----------------------------------------------------------------------------------------
 
-def pack_dir(edata: Path) -> Path:
-    return Path(edata) / PACK_DIR
+def pack_dir(edata: Path, model: str) -> Path:
+    """One pack per model: texpack-<model>/ if there is one, else texpack/ (the first pack, or the player's own files)
+    unless another model made it. game/host.c metro_pack_dir is the same rule."""
+    first, mine = Path(edata) / PACK_DIR, Path(edata) / f"{PACK_DIR}-{model}"
+    if mine.is_dir():
+        return mine
+    other = None
+    try:
+        meta = json.loads((first / COMPLETE_MARKER).read_text())
+        other = None if meta.get("own") else meta.get("model", DEFAULT_MODEL)
+    except (OSError, ValueError, AttributeError):
+        try:
+            other = (first / BUILDING_MARKER).read_text().strip() or None
+        except OSError:
+            pass
+    return mine if other not in (None, model) else first
 
 
 def queue_dir(edata: Path) -> Path:
@@ -304,61 +318,61 @@ def queue_count(edata: Path) -> int:
     return sum(1 for _ in q.glob("*.png")) if q.is_dir() else 0
 
 
-def pack_textures(edata: Path) -> int:
+def pack_textures(edata: Path, model: str) -> int:
     """Distinct textures in the pack (a key with a .png and an .estx counts once)."""
-    d = pack_dir(edata)
+    d = pack_dir(edata, model)
     return len({f.stem for f in d.iterdir() if f.suffix in (".png", ".estx")}) if d.is_dir() else 0
 
 
-def pack_built(edata: Path) -> bool:
-    return (pack_dir(edata) / COMPLETE_MARKER).exists()
+def pack_built(edata: Path, model: str) -> bool:
+    return (pack_dir(edata, model) / COMPLETE_MARKER).exists()
 
 
-def pack_model(edata: Path) -> str:
+def pack_model(edata: Path, model: str) -> str:
     try:
-        return json.loads((pack_dir(edata) / COMPLETE_MARKER).read_text()).get("model", DEFAULT_MODEL)
+        return json.loads((pack_dir(edata, model) / COMPLETE_MARKER).read_text()).get("model", DEFAULT_MODEL)
     except (OSError, ValueError, AttributeError):
         return DEFAULT_MODEL
 
 
-def pack_rules(edata: Path) -> int:
+def pack_rules(edata: Path, model: str) -> int:
     try:
-        return int(json.loads((pack_dir(edata) / COMPLETE_MARKER).read_text()).get("rules", 0))
+        return int(json.loads((pack_dir(edata, model) / COMPLETE_MARKER).read_text()).get("rules", 0))
     except (OSError, ValueError, AttributeError, TypeError):
         return 0
 
 
 def needs_rebuild(edata: Path, model: str) -> bool:
-    """A finished pack made with another model, or with older sprite/text rules, than now: it is replaced, never mixed."""
-    return pack_built(edata) and not _pack_own(edata) and (pack_model(edata) != model or pack_rules(edata) != RULES_VERSION)
+    """This model's pack was made with older sprite/text rules than now: it is replaced, never mixed."""
+    return pack_built(edata, model) and not _pack_own(edata, model) and pack_rules(edata, model) != RULES_VERSION
 
 
-def _pack_own(edata: Path) -> bool:
+def _pack_own(edata: Path, model: str) -> bool:
     """The pack holds files the player put there before any build: it is never deleted to be rebuilt."""
     try:
-        return bool(json.loads((pack_dir(edata) / COMPLETE_MARKER).read_text()).get("own"))
+        return bool(json.loads((pack_dir(edata, model) / COMPLETE_MARKER).read_text()).get("own"))
     except (OSError, ValueError, AttributeError):
         return False
 
 
-def pack_building(edata: Path) -> bool:
-    return (pack_dir(edata) / BUILDING_MARKER).exists()
+def pack_building(edata: Path, model: str) -> bool:
+    return (pack_dir(edata, model) / BUILDING_MARKER).exists()
 
 
 def pack_ready(edata: Path, model: str) -> bool:
     """A pack the game can use now: it has textures (built here or put there by the player) and no build is half way."""
-    return pack_textures(edata) > 0 and not pack_building(edata) and not needs_rebuild(edata, model)
+    return pack_textures(edata, model) > 0 and not pack_building(edata, model) and not needs_rebuild(edata, model)
 
 
 def pack_arg(edata: Path, tex_pack: str, model: str) -> str:
     """The `--tex-pack` value. `auto` is on when there is a pack to use. A pack the builder left half way, or made with
-    another model, is not loaded (a folder that does not exist instead: the game then loads nothing; the texqueue is
+    older rules, is not loaded (a folder that does not exist instead: the game then loads nothing; the texqueue is
     still collected)."""
     if tex_pack == "auto":
-        if not pack_textures(edata):
+        if not pack_textures(edata, model):
             return "off"
         tex_pack = "on"
-    if tex_pack == "on" and (pack_building(edata) or needs_rebuild(edata, model)):
+    if tex_pack == "on" and (pack_building(edata, model) or needs_rebuild(edata, model)):
         return str(Path(edata) / DISABLED_DIR)
     return tex_pack
 
@@ -410,7 +424,7 @@ def compress_pack(edata: Path, game_exe: Path, log: Callable[[str], None] = lamb
     """Turn the PNG files of the pack into BC7 .estx with the game's own converter (`--compress-textures`, which leaves
     the button-rule textures as PNG); -> how many were converted. x86-64 only (the GPUs there have BC7)."""
     import platform
-    d = folder or pack_dir(edata)
+    d = folder or pack_dir(edata, DEFAULT_MODEL)
     if platform.machine().lower() not in ("x86_64", "amd64") or not d.is_dir():
         return 0
     env = metro_env.child_env()
@@ -672,23 +686,24 @@ class Job:
         return Dat2(ort, weights, cancelled=self.cancelled)
 
     def _build(self, src: Path, backend: Callable) -> int:
-        p = pack_dir(self.edata)
+        m = self.model
+        p = pack_dir(self.edata, m)
         # textures already there with no marker of ours were put there by the player
-        own = _pack_own(self.edata) or (not pack_built(self.edata) and not pack_building(self.edata) and pack_textures(self.edata) > 0)
+        own = _pack_own(self.edata, m) or (not pack_built(self.edata, m) and not pack_building(self.edata, m) and pack_textures(self.edata, m) > 0)
         p.mkdir(parents=True, exist_ok=True)
-        (p / BUILDING_MARKER).write_text("")
+        (p / BUILDING_MARKER).write_text(m)
         (p / COMPLETE_MARKER).unlink(missing_ok=True)
         n = build_pack(src, p, backend, self.cancelled, lambda i, t: self._frac("build", i / max(t, 1) * 0.9), log=self.log)
-        compress_pack(self.edata, self.game_exe, self.log)
-        (p / COMPLETE_MARKER).write_text(json.dumps({"textures": pack_textures(self.edata), "model": self.model, "rules": RULES_VERSION, "own": own}) + "\n")
+        compress_pack(self.edata, self.game_exe, self.log, folder=p)
+        (p / COMPLETE_MARKER).write_text(json.dumps({"textures": pack_textures(self.edata, m), "model": self.model, "rules": RULES_VERSION, "own": own}) + "\n")
         (p / BUILDING_MARKER).unlink(missing_ok=True)
         return n
 
     def run(self) -> int:
         """The whole pack from the disc: -> number of textures collected."""
-        if needs_rebuild(self.edata, self.model):          # another model made the pack: start it over
-            self.log(f"the pack was made with {pack_model(self.edata)}: rebuilding with {self.model}")
-            shutil.rmtree(pack_dir(self.edata), ignore_errors=True)
+        if needs_rebuild(self.edata, self.model):          # older rules made this model's pack: start it over
+            self.log(f"the {self.model} pack was made with older rules: rebuilding it")
+            shutil.rmtree(pack_dir(self.edata, self.model), ignore_errors=True)
         self.step("tools")
         backend = self._backend()
         self.step("dump")
@@ -704,20 +719,17 @@ class Job:
         return n
 
     def run_queue(self) -> int:
-        """Upscale the textures the game queued (<data>/texqueue) into the pack, with the model that made it (or the
-        chosen one for a new pack), then empty the queue."""
+        """Upscale the textures the game queued (<data>/texqueue) into the chosen model's pack, then empty the queue."""
         q = queue_dir(self.edata)
         if not queue_count(self.edata):
             return 0
-        if pack_built(self.edata):
-            self.model = pack_model(self.edata)
         self.WEIGHT = {"tools": 0.05, "dump": 0.0, "build": 0.95}
         self.step("tools")
         backend = self._backend()
         self.step("build")
         n = self._build(q, backend)
         for f in q.glob("*.png"):                      # everything in the queue is in the pack now
-            if _in_pack(pack_dir(self.edata), f.name):
+            if _in_pack(pack_dir(self.edata, self.model), f.name):
                 f.unlink()
         self.progress(1.0)
         return n
@@ -738,11 +750,10 @@ SCENE_FILE, STATUS_FILE = ".scene", ".status"       # inside texqueue/: the game
 
 
 def auto_wanted(edata: Path, cfg: dict) -> bool:
-    """Only with the pack on (the stock folder, never a hand-chosen one) and built, the option on, and the pack's own model the
-    small one: nothing is downloaded in the middle of a game, and dat2 is too heavy to run beside it."""
+    """Only with the pack on (a stock folder, never a hand-chosen one) and built, the option on, and the small model chosen: nothing is downloaded in the middle of a game, and dat2 is too heavy to run beside it."""
     v = os.environ.get(AUTO_ENV) or str(cfg.get("texpack_auto", "on"))
-    return ("texpack_auto" not in metro_edition.unavailable(cfg.get("edition", metro_edition.DEFAULT)) and v == "on" and cfg.get("tex_pack", "auto") in ("on", "auto") and pack_built(edata)
-            and not needs_rebuild(edata, cfg.get("tex_model", DEFAULT_MODEL)) and pack_model(edata) == "avideo4")
+    return ("texpack_auto" not in metro_edition.unavailable(cfg.get("edition", metro_edition.DEFAULT)) and v == "on" and cfg.get("tex_pack", "auto") in ("on", "auto")
+            and cfg.get("tex_model", DEFAULT_MODEL) == "avideo4" and pack_built(edata, "avideo4") and not needs_rebuild(edata, "avideo4"))
 
 
 def tools_ready(edata: Path) -> bool:
@@ -758,7 +769,7 @@ def ensure_tools_present(edata: Path) -> Dict[str, Path]:
 
 def bump_added(edata: Path) -> None:
     """Tell a running game that files were added: the marker's content changes (a counter), written beside it and renamed."""
-    m = pack_dir(edata) / ADDED_MARKER
+    m = pack_dir(edata, "avideo4") / ADDED_MARKER
     try:
         n = int(m.read_text().strip() or 0)
     except (OSError, ValueError):
@@ -840,7 +851,7 @@ class AutoUpscaler(threading.Thread):
                 self.child.kill()
 
     def pending(self) -> List[Path]:
-        q, pack, now = queue_dir(self.edata), pack_dir(self.edata), time.time()
+        q, pack, now = queue_dir(self.edata), pack_dir(self.edata, "avideo4"), time.time()
         out = []
         for f in sorted(q.glob("*.png")) if q.is_dir() else []:
             if _in_pack(pack, f.name):
@@ -858,7 +869,7 @@ class AutoUpscaler(threading.Thread):
     def process(self, files: List[Path]) -> int:
         """One batch: upscale into <data>/texstage, move into the pack, bump .added, drop them from the queue.
         Raises Cancelled when a song interrupted it (the files are still queued, the pack untouched)."""
-        stage, batch, pack = self.edata / STAGE_DIR, self.edata / BATCH_DIR, pack_dir(self.edata)
+        stage, batch, pack = self.edata / STAGE_DIR, self.edata / BATCH_DIR, pack_dir(self.edata, "avideo4")
         for d in (stage, batch):
             shutil.rmtree(d, ignore_errors=True)
         batch.mkdir(parents=True)
@@ -890,7 +901,7 @@ class AutoUpscaler(threading.Thread):
                 f.unlink(missing_ok=True)
             if moved:
                 try:
-                    (pack / COMPLETE_MARKER).write_text(json.dumps({"textures": pack_textures(self.edata), "model": "avideo4",
+                    (pack / COMPLETE_MARKER).write_text(json.dumps({"textures": pack_textures(self.edata, "avideo4"), "model": "avideo4",
                                                                     "rules": RULES_VERSION}) + "\n")
                 except OSError:
                     pass

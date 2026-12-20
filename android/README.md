@@ -69,7 +69,7 @@ mudar (o stamp do kit entra no dex).
    da edição pelo `nativeLibraryDir` do pacote do módulo (`System.load`). Passa `--data` (pasta da edição),
    `--config filesDir`, `--edition`, `--ms filesDir/ms`; o host lê o `launcher.json` (o mesmo do PC) e o app aplica
    por env/CLI o que o host não lê do JSON (`verbose`, `perf`, `trace_audio`, `link_charts`,
-   `renderer`, `internal_scale`, `fps`). O diálogo de opções do jogo grava `launcher.json`; ao voltar, o launcher relê.
+   `renderer`, `internal_scale`, `high_fps`). O diálogo de opções do jogo grava `launcher.json`; ao voltar, o launcher relê.
    "Abrir o launcher"/"Reiniciar o jogo" usam JNI no host (`openLauncherFromGame`/`restartFromGame`).
 5. **Toque**: o overlay atual do Metro (PAD simples, `TouchOverlay.java`) é mantido; a opção Android "Controles na
    tela" (`touch_mode`: auto/on/off) mostra/esconde (auto = esconde com gamepad físico). Os gestos/teclado do P3 não
@@ -93,7 +93,7 @@ não tem permissão de INTERNET. `psp-files/` nunca é tocado pelo Android.
   Metro continua o PAD.
 - Opções PC só de janela (`scale`, `fullscreen`) não aparecem (Android é sempre tela cheia); `tex_pack`/`tex_model`/
   `texpack_auto` e a ação "abrir pasta de dados" ficam fora. `open_data` foi trocado por "Exportar logs" (perf/renderer
-  é o que o jogador consegue compartilhar). `edition`, `language`, `theme`, `renderer`, `internal_scale`, `fps`,
+  é o que o jogador consegue compartilhar). `edition`, `language`, `theme`, `renderer`, `internal_scale`,
   `high_fps`, `tex_filter`, `buttons`, `confirm`, `speed`, `fever`, `score`, `unlock_all`, `key_match`, `green_notes`,
   `link_charts`, `audio_buf`, `audio_offset`, `verbose`, `perf` e `trace_audio` estão na UI.
 

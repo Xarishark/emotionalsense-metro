@@ -85,12 +85,13 @@ static const opt_def k_opt[] = {
     { "touch_haptics", "Touch haptics", 1, LIVE_YES, 4,
       { "off", "low", "medium", "high" }, { "Off", "Low", "Medium", "High" } },
 #endif
-    { "high_fps", "High frame rate", 2, LIVE_NO, 8, { "auto", "off", "on", "75", "90", "120", "144", "240" },
-      { "Auto", "Off", "On", "75 Hz", "90 Hz", "120 Hz", "144 Hz", "240 Hz" } },
+    { "high_fps", "Frame rate limit", 2, LIVE_NO, 8, { "auto", "off", "on", "75", "90", "120", "144", "240" },
+      { "Auto", "60", "On", "75 Hz", "90 Hz", "120 Hz", "144 Hz", "240 Hz" } },
 #ifndef __ANDROID__
     { "vrr", "VRR (G-Sync/FreeSync)", 2, LIVE_NO, 3, { "auto", "on", "off" }, { "Auto", "On", "Off" } },
 #endif
     { "tex_pack", "AI texture pack", 2, LIVE_NO, 3, { "auto", "on", "off" }, { "Auto", "On", "Off" } },
+    { "tex_model", "AI texture model", 2, LIVE_NO, 2, { "avideo4", "dat2" }, { "avideo4", "DAT2" } },
     { "tex_filter", "Texture filter", 2, LIVE_NO, 2, { "off", "lanczos" }, { "Off", "Lanczos 4x" } },
     { "audio_buf", "Audio buffer", 2, LIVE_NO, 4, { "auto", "low", "normal", "high" }, { "Auto", "Low", "Normal", "High" } },
     { "calibrate_av", "Calibrate audio & video", 2, LIVE_YES, 1, { "open" }, { "Open >" } },

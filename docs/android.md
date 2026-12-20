@@ -64,11 +64,11 @@ os `installed*`; `ReadinessState` é o mesmo do P3.
 ## Opções
 
 O único armazenamento é `filesDir/launcher.json` (mais `metro_prefs` só para `touch_mode`). O host lê o JSON; o
-`GameActivity` passa por CLI `--renderer`/`--internal-scale`/`--fps` (quando diferentes do padrão) e por env
+`GameActivity` passa por CLI `--renderer`/`--internal-scale`/`--fps` (`--internal-scale` sempre; `0` = automática, até 2x) e por env
 `EMOTIONALSENSE_METRO_LOG/PERF/TRACE_AUDIO/LINK_CHARTS`, além de `--data`, `--config`, `--edition`
 e `--ms`. O jogo escreve o mesmo `launcher.json` pelo diálogo de opções; o launcher relê ao voltar.
 
-A UI expõe: `renderer`, `internal_scale` (1..8; host limita a 4 no Android), `fps`, `high_fps`, `tex_filter`,
+A UI expõe: `renderer`, `internal_scale` (automática, até 2x, ou 1..8; host limita a 4 no Android), `high_fps`, `tex_filter`,
 `buttons`, `confirm`, `touch_mode` (Android), `speed`, `fever` (só em ce_kr; no BS fica oculto e sempre `original`),
 `score`, `judgment`, `unlock_all`, `key_match`, `green_notes` (só em bs_kr), `link_charts`, `audio_buf`,
 `audio_offset`, `edition` (com duas edições preparadas), `language`, `theme`, `verbose`, `perf`, `trace_audio` e

@@ -19,6 +19,7 @@ Nos moldes do EmotionalSense-P3, usando o motor do `psprecomp` (Vulkan). Priorid
 ## Pacote próprio (texturas HD feitas à mão)
 
 - Pasta: `<data>/texpack/` (Clazziquai) e `<data>/editions/bs_kr/texpack/` (Black Square).
+- **Um pacote por modelo** (`metro_texpack.pack_dir`, `host.c:metro_pack_dir`): `texpack-<modelo>/` se existir; senão `texpack/`, a não ser que outro modelo o tenha feito (aí o novo vai para `texpack-<modelo>/`). Arquivos colocados à mão em `texpack/` continuam valendo. Trocar de modelo não apaga nada.
 - Nomes: os do port, `<16 dígitos hex>.png` (ou `.estx`), como saem de `--tex-dump <pasta>` e de `<data>/texqueue/`.
 - Pacotes no formato do PPSSPP (`textures.ini` e nomes do PPSSPP) **não** são suportados.
 - Basta colocar os arquivos: `auto` os usa. Se o gerador rodar sobre a pasta, ele não sobrescreve os seus arquivos e não apaga o pack ao mudar de regras ou modelo.

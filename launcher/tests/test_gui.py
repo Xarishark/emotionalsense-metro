@@ -242,8 +242,20 @@ class TestOptions(unittest.TestCase):
     def test_every_config_key_has_a_row(self):
         rows = {k for _, keys in metro_gui.OPTION_TABS for k in keys}
         for key in metro_config.CONFIG_DEFAULTS:
-            if key not in ("edition", "calib_prompted", "tex_pack_migrated"):
+            if key not in ("edition", "calib_prompted", "tex_pack_migrated", "internal_scale_migrated", "fps"):
                 self.assertIn(key, rows, key)
+
+    def test_a_model_without_a_pack_is_offered_on_leaving_the_options(self):
+        with tempfile.TemporaryDirectory() as td:
+            ui = ui_in(td)
+            offered = []
+            with mock.patch.object(ui, "ready_editions", return_value=["ce_kr"]), mock.patch.object(ui, "offer_textures", offered.append):
+                ui.model_was = ui.cfg["tex_model"]
+                ui.offer_chosen_model()                                    # nothing changed
+                ui.model_was, ui.cfg["tex_model"] = "avideo4", "dat2"
+                ui.offer_chosen_model()
+                ui.offer_chosen_model()                                    # once per visit
+            self.assertEqual(offered, ["ce_kr"])
 
     def test_each_option_cycles_and_is_written_to_launcher_json(self):
         with tempfile.TemporaryDirectory() as td:
@@ -267,7 +279,7 @@ class TestOptions(unittest.TestCase):
 
     def test_loaded_values_show_in_the_rows_and_survive_a_restart(self):
         with tempfile.TemporaryDirectory() as td:
-            saved = dict(renderer="vulkan", scale=3, internal_scale=4, fullscreen="1", fps=144, verbose=True, perf=True,
+            saved = dict(renderer="vulkan", scale=3, internal_scale=4, fullscreen="1", verbose=True, perf=True,
                          trace_audio=True, speed="respect", fever="respect", score="respect", unlock_all="off",
                          buttons="xbox", confirm="cross", high_fps="120", tex_pack="/some/pack", tex_filter="lanczos",
                          tex_model="dat2", audio_buf="40", audio_offset=-35, theme="dark", language="pt-BR")

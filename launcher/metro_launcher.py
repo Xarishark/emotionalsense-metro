@@ -296,7 +296,7 @@ def _texpack(data_dir: Path, args, progress=None) -> int:
     print(metro_texdl.ATTRIBUTION, file=out)
     try:
         n = job.run() if args.build_texpack else job.run_queue()
-        print(json.dumps({"textures": n, "pack": metro_texpack.pack_textures(edata), "model": cfg["tex_model"]}), file=out)
+        print(json.dumps({"textures": n, "pack": metro_texpack.pack_textures(edata, cfg["tex_model"]), "model": cfg["tex_model"]}), file=out)
         return 0
     except metro_texdl.Cancelled:
         print("cancelled (finished steps are kept; run again to resume)", file=sys.stderr)
@@ -379,7 +379,7 @@ def build_parser() -> argparse.ArgumentParser:
     # Host options supported by game/host.c
     p.add_argument("--renderer", choices=metro_config.RENDERER_VALUES, default=None, help="Renderer backend")
     p.add_argument("--scale", type=int, choices=range(0, 9), default=None, help="Window scale (0=auto, 1..8)")
-    p.add_argument("--internal-scale", type=int, choices=range(1, 9), default=None, help="Internal scale (1..8)")
+    p.add_argument("--internal-scale", type=int, choices=range(0, 9), default=None, help="Internal scale (1..8, 0 = by the screen)")
     p.add_argument("--fullscreen", choices=metro_config.FULLSCREEN_VALUES, default=None, help="Window mode")
     p.add_argument("--fps", type=int, default=None, help="FPS limit (0=default)")
     p.add_argument("--verbose", action="store_true", default=None, help="Enable verbose game log")

@@ -142,13 +142,14 @@ def _merge(src: Path, data: Path, backup: Path, log) -> bool:
                 pass
         for name in RECORDS:
             take(a / name, b / name, (a / name).relative_to(src))
-        pack = b / "texpack"
-        if (a / "texpack").is_dir() and not (pack.is_dir() and any(pack.iterdir())):
-            if pack.is_dir():
-                pack.rmdir()
-            _move_file(a / "texpack", pack)
-            log(f"moved {a / 'texpack'} -> {pack}")
-            moved = True
+        for folder in ("texpack", "texpack-avideo4", "texpack-dat2"):
+            pack = b / folder
+            if (a / folder).is_dir() and not (pack.is_dir() and any(pack.iterdir())):
+                if pack.is_dir():
+                    pack.rmdir()
+                _move_file(a / folder, pack)
+                log(f"moved {a / folder} -> {pack}")
+                moved = True
     if (src / "launcher.json").is_file() and not (data / "launcher.json").exists():
         _move_file(src / "launcher.json", data / "launcher.json")
         moved = True

@@ -43,12 +43,11 @@ PAD_POLL_MS = 8
 DISC_EXTS = (".iso", ".chd", ".cso", ".zso")
 BROWSE_PAGE = 7            # rows the file browser shows, and jumps with left/right
 STEP_KEYS = [k for k, _ in metro_pipeline.Pipeline.STEPS]
-FPS_CHOICES = (0, 30, 60, 75, 90, 120, 144, 165, 240)
 AUDIO_OFFSET_STEP = 5
 
 # The option tabs: name, rows. Each row is a launcher.json key, or an action (texpack_build, texpack_queue, open_data).
 OPTION_TABS = (
-    ("video", ("renderer", "scale", "internal_scale", "fullscreen", "fps", "high_fps", "vrr")),
+    ("video", ("renderer", "scale", "internal_scale", "fullscreen", "high_fps", "vrr")),
     ("textures", ("tex_pack", "tex_filter", "tex_model", "texpack_auto", "texpack_build", "texpack_queue")),
     ("controls", ("buttons", "confirm")),
     ("rules", ("speed", "fever", "score", "judgment", "unlock_all", "key_match", "green_notes", "link_charts")),
@@ -57,8 +56,8 @@ OPTION_TABS = (
 )
 ACTIONS = ("texpack_build", "texpack_queue", "open_data", "calibrate_av")
 CHOICES = {   # launcher.json key -> the values the left/right keys go through
-    "renderer": metro_config.RENDERER_VALUES, "scale": tuple(range(0, 9)), "internal_scale": tuple(range(1, 9)),
-    "fullscreen": metro_config.FULLSCREEN_VALUES, "fps": FPS_CHOICES, "high_fps": metro_config.HIGH_FPS_VALUES, "vrr": metro_config.VRR_VALUES,
+    "renderer": metro_config.RENDERER_VALUES, "scale": tuple(range(0, 9)), "internal_scale": tuple(range(0, 9)),
+    "fullscreen": metro_config.FULLSCREEN_VALUES, "high_fps": metro_config.HIGH_FPS_VALUES, "vrr": metro_config.VRR_VALUES,
     "tex_pack": metro_config.TEX_PACK_VALUES, "tex_filter": metro_config.TEX_FILTER_VALUES,
     "tex_model": metro_config.TEX_MODEL_VALUES, "texpack_auto": metro_config.UNLOCK_VALUES, "buttons": metro_config.BUTTONS_VALUES,
     "confirm": metro_config.CONFIRM_VALUES, "speed": metro_config.RESPECT_VALUES, "fever": metro_config.RESPECT_VALUES,
@@ -175,6 +174,7 @@ class Ui:
         self.iso: Optional[Path] = None
         self.iso_edition = metro_edition.DEFAULT    # the edition of the chosen disc (set_iso)
         self.iso_status = ("", "")                  # (kind ok|err|"", text)
+        self.model_was = None                       # the texture model when the options were opened
         self.pad_kind = "xbox"                      # the controller in use (the window keeps it up to date)
         self.setup_back = False                     # the setup screen was opened from PLAY: back returns there
         self.browse_dir: Optional[Path] = None      # the file browser's folder (None: the places), kept for the next disc
@@ -643,6 +643,15 @@ class Ui:
         self.tp_state, self.tp_text, self.sel["texpack"] = "confirm", "", 0
         self.goto("texpack")
 
+    def offer_chosen_model(self) -> None:
+        """Leaving the options with a model just chosen that has no pack yet: offer to build it."""
+        changed, self.model_was = self.model_was not in (None, self.cfg["tex_model"]), None
+        edition = self.cfg["edition"]
+        if changed and self.cfg["tex_pack"] != "off" and edition in self.ready_editions() \
+                and "texpack_build" not in metro_edition.unavailable(edition) \
+                and not metro_texpack.pack_ready(metro_edition.edition_dir(self.data, edition), self.tp_model()):
+            self.offer_textures(edition)
+
     def after_prepare(self) -> None:
         self.tp_offer, self.tp_edition = False, None
         if not self.cfg.get("calib_prompted"):
@@ -754,6 +763,7 @@ class Ui:
                     host.launch()
                 elif cur == "options":
                     self.sel["options"] = 0
+                    self.model_was = self.cfg["tex_model"]
                     self.goto("options")
                 elif cur == "open_data":
                     self.open_data()
@@ -771,6 +781,7 @@ class Ui:
             rows = self.options_rows()
             if k == "back":
                 self.goto("play")
+                self.offer_chosen_model()
             elif k in ("up", "down"):
                 self.sel[s] = (self.sel[s] + (1 if k == "down" else -1)) % len(rows)
             elif k in ("left", "right", "ok"):
@@ -786,10 +797,7 @@ class Ui:
         """Move `key` one step through its choices (the value in the file, even a custom one, is replaced)."""
         lst = list(CHOICES[key])
         cur = self.cfg[key]
-        if key == "fps" and cur not in lst:
-            nxt = next((v for v in lst if v > cur), lst[0]) if d > 0 else next((v for v in reversed(lst) if v < cur), lst[-1])
-        else:
-            nxt = lst[(lst.index(cur) + d) % len(lst)] if cur in lst else lst[0]
+        nxt = lst[(lst.index(cur) + d) % len(lst)] if cur in lst else lst[0]
         if key == "theme":
             self.set_theme_choice(nxt)
             return
@@ -1016,7 +1024,7 @@ class App:
         def work():
             try:
                 made = job.run() if ui.tp_mode == "build" else job.run_queue()
-                self.q.put(("tdone", (made, metro_texpack.pack_textures(edata))))
+                self.q.put(("tdone", (made, metro_texpack.pack_textures(edata, ui.tp_model()))))
             except metro_texdl.Cancelled:
                 self.q.put(("tcancel", None))
             except Exception as e:             # noqa: BLE001

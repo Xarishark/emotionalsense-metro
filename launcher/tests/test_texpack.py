@@ -292,11 +292,17 @@ class TestMarkersAndEnv(unittest.TestCase):
             (ed / "texpack" / tp.BUILDING_MARKER).unlink()
             (ed / "texpack" / tp.COMPLETE_MARKER).write_text(json.dumps({"model": "avideo4", "rules": tp.RULES_VERSION}))
             self.assertEqual(tp.pack_arg(ed, "on", "avideo4"), "on")                  # built
-            self.assertTrue(tp.needs_rebuild(ed, "dat2"))
-            self.assertTrue(tp.pack_arg(ed, "on", "dat2").endswith(tp.DISABLED_DIR))  # other model: not loaded until rebuilt
-            self.assertEqual(tp.pack_model(ed), "avideo4")
+            self.assertEqual(tp.pack_dir(ed, "dat2"), ed / "texpack-dat2")            # another model has its own folder
+            self.assertEqual(tp.pack_arg(ed, "auto", "dat2"), "off")                  # and nothing in it yet
+            self.assertEqual(tp.pack_dir(ed, "avideo4"), ed / "texpack")
             (ed / "texpack" / tp.COMPLETE_MARKER).write_text(json.dumps({"model": "avideo4"}))   # a pack from before the rules
             self.assertTrue(tp.needs_rebuild(ed, "avideo4"))
+            (ed / "texpack" / tp.COMPLETE_MARKER).unlink()
+            (ed / "texpack" / tp.BUILDING_MARKER).write_text("dat2")                  # half built by the other model
+            self.assertEqual(tp.pack_dir(ed, "avideo4"), ed / "texpack-avideo4")
+            (ed / "texpack-avideo4").mkdir()                                          # its own folder wins from then on
+            (ed / "texpack" / tp.BUILDING_MARKER).write_text("avideo4")
+            self.assertEqual(tp.pack_dir(ed, "avideo4"), ed / "texpack-avideo4")
 
 
 class TestRoutes(unittest.TestCase):
@@ -350,7 +356,7 @@ class TestRoutes(unittest.TestCase):
 
 
 class TestJob(unittest.TestCase):
-    def test_run_builds_marks_and_switching_model_replaces(self):
+    def test_run_builds_marks_and_each_model_keeps_its_pack(self):
         from PIL import Image
 
         with tempfile.TemporaryDirectory() as td:
@@ -368,11 +374,12 @@ class TestJob(unittest.TestCase):
                     return job.run()
 
             self.assertEqual(run("avideo4"), 1)
-            self.assertEqual((tp.pack_built(ed), tp.pack_model(ed), tp.pack_textures(ed)), (True, "avideo4", 1))
-            (ed / "texpack" / "stale.png").write_bytes(b"old")
-            run("dat2")                                                        # another model: the pack is replaced
-            self.assertEqual(tp.pack_model(ed), "dat2")
-            self.assertFalse((ed / "texpack" / "stale.png").exists())
+            self.assertEqual((tp.pack_built(ed, "avideo4"), tp.pack_model(ed, "avideo4"), tp.pack_textures(ed, "avideo4")), (True, "avideo4", 1))
+            (ed / "texpack" / "kept.png").write_bytes(b"old")
+            run("dat2")                                                        # another model: its own folder
+            self.assertEqual((tp.pack_dir(ed, "dat2"), tp.pack_model(ed, "dat2")), (ed / "texpack-dat2", "dat2"))
+            self.assertEqual(tp.pack_dir(ed, "avideo4"), ed / "texpack")
+            self.assertTrue((ed / "texpack" / "kept.png").exists())
             self.assertEqual(steps[:3], ["tools", "dump", "build"])
 
     def test_run_queue_empties_the_queue_into_the_pack(self):
@@ -386,7 +393,7 @@ class TestJob(unittest.TestCase):
             with mock.patch.object(tp.Job, "_backend", return_value=fake_backend), mock.patch.object(tp, "compress_pack", return_value=0):
                 self.assertEqual(job.run_queue(), 1)
             self.assertEqual(tp.queue_count(ed), 0)
-            self.assertTrue(tp.pack_built(ed))
+            self.assertTrue(tp.pack_built(ed, "avideo4"))
 
     def test_unknown_model_is_refused(self):
         with self.assertRaises(dl.TexPackError):

@@ -60,6 +60,13 @@
 #include <SDL_system.h>
 #include <SDL_timer.h>
 #endif
+#ifdef PSPRECOMP_SDL2
+#ifndef __ANDROID__
+#define SDL_MAIN_HANDLED
+#endif
+#include <SDL.h>
+#endif
+#include "autoscale.h"
 
 #ifdef __ANDROID__
 #include <jni.h>
@@ -208,9 +215,27 @@ static void metro_android_leave(const char *method) {
 
 #ifdef __ANDROID__
 #define MAX_INTERNAL_SCALE 4   /* phones: memory and fill rate, as in the P3 host */
+#define MAX_AUTO_SCALE 2       /* what `auto` picks on a phone at most */
 #else
 #define MAX_INTERNAL_SCALE 8
+#define MAX_AUTO_SCALE MAX_INTERNAL_SCALE
 #endif
+
+/* --internal-scale 0: by the screen's resolution. No screen to ask: 1. */
+static int metro_auto_scale(void) {
+    int scale = 1;
+#ifdef PSPRECOMP_SDL2
+    if (SDL_InitSubSystem(SDL_INIT_VIDEO) == 0) {
+        SDL_DisplayMode m;
+        if (SDL_GetDesktopDisplayMode(0, &m) == 0) {
+            scale = metro_scale_for(m.w > m.h ? m.w : m.h, m.w > m.h ? m.h : m.w, MAX_AUTO_SCALE);
+            psp_log("emotionalsense-metro: internal scale auto: %dx for a %dx%d screen\n", scale, m.w, m.h);
+        }
+        SDL_QuitSubSystem(SDL_INIT_VIDEO);
+    }
+#endif
+    return scale;
+}
 
 void psp_recomp_register(void);   /* in generated metro_register.c */
 void metro_hle_register(void);    /* in game/hle_djmax.c */
@@ -230,13 +255,39 @@ static int is_file(const char *p) {
     return stat(p, &st) == 0 && S_ISREG(st.st_mode);
 }
 
-/* A texture file in <data>/texpack and no half-made build (launcher/metro_texpack.py pack_ready). */
-static int metro_pack_ready(const char *data) {
+static void read_small_file(const char *path, char *out, size_t cap) {
+    FILE *f = fopen(path, "rb");
+    const size_t n = f ? fread(out, 1, cap - 1, f) : 0;
+    out[n] = 0;
+    if (f) fclose(f);
+}
+
+/* launcher/metro_texpack.py pack_dir: texpack-<model>/ if there is one, else texpack/ unless another model made it. */
+static void metro_pack_dir(const char *data, const char *model, char *out, size_t cap) {
+    char path[1300], meta[512];
+    const char *other = model;
+    snprintf(out, cap, "%s/texpack-%s", data, model);
+    DIR *own = opendir(out);
+    if (own) { closedir(own); return; }
+    snprintf(path, sizeof path, "%s/texpack/.metro-complete", data);
+    read_small_file(path, meta, sizeof meta);
+    if (meta[0]) {
+        const int dat2 = strstr(meta, "\"dat2\"") != NULL;
+        if (!strstr(meta, "\"own\": true")) other = dat2 ? "dat2" : "avideo4";
+    } else {
+        snprintf(path, sizeof path, "%s/texpack/.metro-building", data);
+        read_small_file(path, meta, sizeof meta);
+        if (meta[0]) other = meta;
+    }
+    if (!strcmp(other, model)) snprintf(out, cap, "%s/texpack", data);
+}
+
+/* A texture file in the pack folder and no half-made build (launcher/metro_texpack.py pack_ready). */
+static int metro_pack_ready(const char *dir) {
     char path[1300];
-    snprintf(path, sizeof path, "%s/texpack/.metro-building", data);
+    snprintf(path, sizeof path, "%s/.metro-building", dir);
     if (is_file(path)) return 0;
-    snprintf(path, sizeof path, "%s/texpack", data);
-    DIR *d = opendir(path);
+    DIR *d = opendir(dir);
     if (!d) return 0;
     int found = 0;
     for (struct dirent *e; !found && (e = readdir(d));) {
@@ -687,7 +738,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     int calibrate_flag = (cal_env && *cal_env && strcmp(cal_env, "0") != 0) ? 1 : 0;
     const char *compress_dir = NULL;
     int verbose_flag = 0;
-    int scale = 0, max_frames = 0, target_fps = -1, internal_scale = 0;
+    int scale = 0, max_frames = 0, target_fps = -1, internal_scale = -1;   /* -1 unset: 1x; 0: auto */
     if (internal_env && *internal_env) internal_scale = atoi(internal_env);
     {
         const char *lg = getenv("EMOTIONALSENSE_METRO_LOG");
@@ -737,7 +788,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
             return 0;
         }
         else if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) {
-            printf("usage: %s [--data <dir>] [--ms <dir>] [--edition %s] [--config <dir>] [--scale N] [--internal-scale N] "
+            printf("usage: %s [--data <dir>] [--ms <dir>] [--edition %s] [--config <dir>] [--scale N] [--internal-scale N|0=auto] "
                    "[--renderer vulkan|software|null] [--fps N] [--frames N] [--capture file.ppm] "
                    "[--fullscreen 1|0|auto] [--speed original|respect] [--fever original|respect] "
                    "[--score original|respect] [--judgment original|portable3|respect] [--unlock-all on|off] "
@@ -768,6 +819,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     snprintf(cfgdir, sizeof cfgdir, "%s", cfg_arg ? cfg_arg : data);
 
     /* Optional Respect features: default original; precedence CLI > env > launcher.json > original. */
+    const char *tex_model = "avideo4";
     int hfps_mode = -1, hfps_rate = 0; /* default: auto */
     int tex_filter = 0;
     static char hfps_str[32];       /* the high_fps text the game started with, for the options dialog */
@@ -804,6 +856,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
             if (!strcmp(jval, "auto") || !strcmp(jval, "on") || !strcmp(jval, "off"))
                 snprintf(tex_pack_json, sizeof tex_pack_json, "%s", jval);
         }
+        if (es_json_get(cfgdir, "tex_model", jval, (int)sizeof jval) && !strcmp(jval, "dat2")) tex_model = "dat2";
         if (es_json_get(cfgdir, "tex_filter", jval, (int)sizeof jval)) parse_tex_filter(jval, "launcher.json:tex_filter", &tex_filter);
         if (es_json_get(cfgdir, "audio_buf", jval, (int)sizeof jval) && jval[0]) {
             snprintf(audio_buf_val, sizeof audio_buf_val, "%s", jval);
@@ -855,9 +908,11 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
         host_mkdir(tex_dump_arg);
         env_set_if_unset("EMOTIONALSENSE_TEX_DUMP", tex_dump_arg);
     }
-    /* "auto": the pack is used when <data>/texpack has textures and no build was left half way */
+    /* "auto": the pack of the chosen model is used when it has textures and no build was left half way */
+    char model_dir[1200];
+    metro_pack_dir(data, tex_model, model_dir, sizeof model_dir);
     if (!strcmp(tex_pack_val, "auto"))
-        snprintf(tex_pack_val, sizeof tex_pack_val, "%s", metro_pack_ready(data) ? "on" : "off");
+        snprintf(tex_pack_val, sizeof tex_pack_val, "%s", metro_pack_ready(model_dir) ? "on" : "off");
     {
         static char pack_dir[1200], queue_dir[1200];
         if (!strcmp(tex_pack_val, "off") || !strcmp(tex_pack_val, "0")) {
@@ -865,7 +920,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
             env_set_if_unset("EMOTIONALSENSE_TEX_PACK", pack_dir);
         } else {
             if (!strcmp(tex_pack_val, "on") || !strcmp(tex_pack_val, "1")) {
-                snprintf(pack_dir, sizeof pack_dir, "%s/texpack", data);
+                snprintf(pack_dir, sizeof pack_dir, "%s", model_dir);
             } else {
                 snprintf(pack_dir, sizeof pack_dir, "%s", tex_pack_val);
             }
@@ -968,9 +1023,9 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
         { const char *ht = getenv("EMOTIONALSENSE_METRO_HLE_THREAD"); if (ht && *ht) { g_hle_uid = (unsigned)atoi(ht); psp_hle_trace_hook = hle_thread_hook; } }
     }
 
-    if (internal_scale < 0) internal_scale = 0;
+    if (internal_scale == 0) internal_scale = metro_auto_scale();
     if (internal_scale > MAX_INTERNAL_SCALE) internal_scale = MAX_INTERNAL_SCALE;
-    psp_render_scale = internal_scale ? internal_scale : 1;
+    psp_render_scale = internal_scale > 0 ? internal_scale : 1;
 
     if (renderer && *renderer) {
         if (psp_render_select(renderer) != 0)
@@ -1064,6 +1119,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     metro_dialog_seed("high_fps", hfps_str);
     metro_dialog_seed("vrr", vrr_val);
     metro_dialog_seed("tex_pack", tex_pack_json[0] ? tex_pack_json : (!strcmp(tex_pack_val, "off") || !strcmp(tex_pack_val, "0")) ? "off" : "on");
+    metro_dialog_seed("tex_model", tex_model);
     metro_dialog_seed("tex_filter", psp_render_tex_upscale ? "lanczos" : "off");
     metro_dialog_seed("audio_buf", audio_buf_val);
     double t0 = host_monotonic_seconds();

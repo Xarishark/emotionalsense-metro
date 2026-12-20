@@ -44,9 +44,8 @@ Documentação técnica do launcher (`launcher/`), do pipeline de preparação p
 Apenas opções já suportadas pelo host atual são expostas na CLI e na janela (todas têm linha e dica nas abas Video, Textures, Controls, Rules, Audio e General):
 - `renderer`: `auto` (Vulkan com fallback software), `vulkan`, `software`, `null`
 - `scale`: escala da janela (`0` = auto, `1`..`8`)
-- `internal_scale`: escala interna de renderização (`1`..`8`)
+- `internal_scale`: escala interna (`0` = automática, padrão: a menor que cobre a resolução da tela, até 8x, 2x no Android; `1`..`8`). Um `1` salvo por versões antigas vira `0` uma vez (`internal_scale_migrated`)
 - `fullscreen`: `auto` (lembra último modo), `0` (janela), `1` (tela cheia)
-- `fps`: limite de quadros por segundo (`0` = padrão 60)
 - `verbose`: `--verbose` / `EMOTIONALSENSE_METRO_LOG=1`
 - `perf`: `EMOTIONALSENSE_METRO_PERF=1`
 - `trace_audio`: `EMOTIONALSENSE_METRO_TRACE_AUDIO=1`
@@ -60,13 +59,13 @@ Apenas opções já suportadas pelo host atual são expostas na CLI e na janela 
 - `link_charts` (Clazziquai Edition): `on` (padrão) ou `off`; `--link-charts` / `EMOTIONALSENSE_METRO_LINK_CHARTS`; ver [link-charts.md](link-charts.md)
 - `buttons`: `auto` (padrão, segue o último controle usado), `playstation`, `xbox`, `steamdeck`, `nintendo` ou `keyboard` (símbolos de botão nos menus, Vulkan); ver [buttons.md](buttons.md)
 - `confirm`: `original` (padrão, ○ confirma) ou `cross` (✕ confirma fora das músicas); ver [buttons.md](buttons.md)
-- `high_fps`: `auto` (padrão, liga acima de 62 Hz sem VRR), `off`, `on` ou taxa em Hz (`75`, `90`, `120`, `144`, `240`...); ver [high-fps.md](high-fps.md)
+- `high_fps` ("Limite de quadros" na tela): `auto` (padrão, segue a taxa da tela: liga acima de 62 Hz sem VRR), `off` (60), `on` ou taxa em Hz (`75`, `90`, `120`, `144`, `240`...); ver [high-fps.md](high-fps.md)
 - `tex_pack`: `off` (padrão), `on` (`<data>/texpack/`) ou caminho de pack de texturas; ver [tex-upscale.md](tex-upscale.md)
 - `tex_filter`: `off` (padrão) ou `lanczos` (filtro 4× em tempo real quando não há arquivo no pack); ver [tex-upscale.md](tex-upscale.md)
 - `audio_offset`: inteiro em ms, `-200`..`200` (padrão `0` = original); `--audio-offset` / `EMOTIONALSENSE_METRO_AUDIO_OFFSET`. Positivo atrasa notas e `Judge` em relação à música; ver [timing-ce.md](timing-ce.md) §4
 - `theme`: `system` (padrão; segue o claro/escuro do sistema), `light` (aparência Clazziquai) ou `dark` (aparência Black Square); `--theme`. Só do launcher: o jogo ignora a chave.
 - `language`: `auto` (padrão; idioma do sistema), `en`, `pt-BR`, `es`, `ja` ou `ko`; `--language`. Só do launcher.
-- `tex_model`: `avideo4` (padrão, BSD-3) ou `dat2` (CC BY 4.0) para processar `<data>/texqueue/` → `<data>/texpack/`
+- `tex_model`: `avideo4` (padrão, BSD-3) ou `dat2` (CC BY 4.0). Cada modelo tem o seu pacote e trocar alterna entre os já criados; também no menu do jogo
 - `texpack_auto`: `on` (padrão) ou `off`; `--texpack-auto` / `EMOTIONALSENSE_METRO_TEXPACK_AUTO` (a env ganha do arquivo). Só do launcher: com o jogo aberto, pack pronto (modelo `avideo4`, regras atuais) e ferramentas já baixadas, amplia em segundo plano as texturas que o jogo enfileirou, **só fora das músicas**; ver [tex-upscale.md](tex-upscale.md#upscaler-automático-durante-o-jogo-rodada-28). Na janela: aba Textures, linha "Upscale while playing".
 
 ---
