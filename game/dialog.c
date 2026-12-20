@@ -87,6 +87,9 @@ static const opt_def k_opt[] = {
 #endif
     { "high_fps", "High frame rate", 2, LIVE_NO, 8, { "auto", "off", "on", "75", "90", "120", "144", "240" },
       { "Auto", "Off", "On", "75 Hz", "90 Hz", "120 Hz", "144 Hz", "240 Hz" } },
+#ifndef __ANDROID__
+    { "vrr", "VRR (G-Sync/FreeSync)", 2, LIVE_NO, 3, { "auto", "on", "off" }, { "Auto", "On", "Off" } },
+#endif
     { "tex_pack", "AI texture pack", 2, LIVE_NO, 3, { "auto", "on", "off" }, { "Auto", "On", "Off" } },
     { "tex_filter", "Texture filter", 2, LIVE_NO, 2, { "off", "lanczos" }, { "Off", "Lanczos 4x" } },
     { "audio_buf", "Audio buffer", 2, LIVE_NO, 4, { "auto", "low", "normal", "high" }, { "Auto", "Low", "Normal", "High" } },

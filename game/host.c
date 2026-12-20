@@ -666,6 +666,8 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     const char *keymatch_arg = getenv("EMOTIONALSENSE_METRO_KEY_MATCH");
     const char *green_arg = getenv("EMOTIONALSENSE_METRO_GREEN_NOTES");
     const char *hfps_arg = getenv("EMOTIONALSENSE_METRO_HIGH_FPS");
+    const char *vrr_arg = getenv("EMOTIONALSENSE_METRO_VRR");
+    if (!vrr_arg || !*vrr_arg) vrr_arg = getenv("EMOTIONALSENSE_VRR");
     const char *tex_pack_arg = getenv("EMOTIONALSENSE_METRO_TEX_PACK");
     const char *tex_dump_arg = getenv("EMOTIONALSENSE_METRO_TEX_DUMP");
     const char *tex_filter_arg = getenv("EMOTIONALSENSE_METRO_TEX_FILTER");
@@ -710,6 +712,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
         else if (!strcmp(argv[i], "--key-match") && i + 1 < argc)      keymatch_arg = argv[++i];
         else if (!strcmp(argv[i], "--green-notes") && i + 1 < argc)    green_arg = argv[++i];
         else if (!strcmp(argv[i], "--high-fps") && i + 1 < argc)       hfps_arg = argv[++i];
+        else if (!strcmp(argv[i], "--vrr") && i + 1 < argc)            vrr_arg = argv[++i];
         else if (!strcmp(argv[i], "--tex-pack") && i + 1 < argc)       tex_pack_arg = argv[++i];
         else if (!strcmp(argv[i], "--tex-dump") && i + 1 < argc)       tex_dump_arg = argv[++i];
         else if (!strcmp(argv[i], "--tex-filter") && i + 1 < argc)     tex_filter_arg = argv[++i];
@@ -731,7 +734,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
                    "[--score original|respect] [--judgment original|portable3|respect] [--unlock-all on|off] "
                    "[--buttons auto|playstation|xbox|steamdeck|nintendo|keyboard] [--confirm original|cross] "
                    "[--analog-intro original|skip] [--key-match original|strict] [--green-notes original|normal] (Black Square) "
-                   "[--high-fps auto|off|on|75|90|120|144|...] "
+                   "[--high-fps auto|off|on|75|90|120|144|...] [--vrr auto|on|off] "
                    "[--tex-pack off|on|dir] [--tex-dump dir] [--tex-filter off|lanczos] [--compress-textures <dir>] "
                    "[--audio-buf auto|low|normal|high|ms] [--audio-offset -200..300] [--video-offset -200..200] [--calibrate] [--verbose] [--version]\n",
                    argv[0], METRO_EDITION_KEY);
@@ -761,6 +764,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     static char hfps_str[32];       /* the high_fps text the game started with, for the options dialog */
     static char tex_pack_val[1024] = "off";
     static char tex_pack_json[8];
+    static char vrr_val[8] = "auto";
     static char audio_buf_val[32] = "auto";
     hfps_str[0] = 0; snprintf(tex_pack_val, sizeof tex_pack_val, "off"); snprintf(audio_buf_val, sizeof audio_buf_val, "auto");
     {
@@ -785,6 +789,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
         if (es_json_get(cfgdir, "high_fps", jval, (int)sizeof jval) && !metro_hfps_parse(jval, &hfps_mode, &hfps_rate)) {
             psp_log("emotionalsense-metro: ignoring invalid launcher.json:high_fps value '%s'\n", jval);
         } else if (jval[0]) snprintf(hfps_str, sizeof hfps_str, "%s", jval);
+        if (es_json_get(cfgdir, "vrr", jval, (int)sizeof jval) && jval[0]) snprintf(vrr_val, sizeof vrr_val, "%s", jval);
         if (es_json_get(cfgdir, "tex_pack", jval, (int)sizeof jval) && jval[0]) {
             snprintf(tex_pack_val, sizeof tex_pack_val, "%s", jval);
             if (!strcmp(jval, "auto") || !strcmp(jval, "on") || !strcmp(jval, "off"))
@@ -808,6 +813,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
         if (hfps_arg && *hfps_arg && !metro_hfps_parse(hfps_arg, &hfps_mode, &hfps_rate)) {
             psp_log("emotionalsense-metro: ignoring invalid --high-fps value '%s'\n", hfps_arg);
         } else if (hfps_arg && *hfps_arg) snprintf(hfps_str, sizeof hfps_str, "%s", hfps_arg);
+        if (vrr_arg && *vrr_arg) snprintf(vrr_val, sizeof vrr_val, "%s", vrr_arg);
         if (tex_pack_arg && *tex_pack_arg) {
             snprintf(tex_pack_val, sizeof tex_pack_val, "%s", tex_pack_arg);
         }
@@ -864,6 +870,13 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     {
         const int had_hfps_rate = getenv("EMOTIONALSENSE_HIGH_FPS_RATE") != NULL;
         metro_hfps_apply(hfps_mode, hfps_rate);
+        /* variable refresh (G-Sync, FreeSync): before the window exists, high fps "auto" depends on it */
+        if (!strcmp(vrr_val, "on")) psp_render_vrr = 1;
+        else if (!strcmp(vrr_val, "off")) psp_render_vrr = 0;
+        else if (strcmp(vrr_val, "auto")) {
+            psp_log("emotionalsense-metro: ignoring invalid vrr value '%s'\n", vrr_val);
+            snprintf(vrr_val, sizeof vrr_val, "auto");
+        }
         if (!had_hfps_rate && getenv("EMOTIONALSENSE_HIGH_FPS_RATE")) env_own("EMOTIONALSENSE_HIGH_FPS_RATE");
     }
     metro_speed_set_dir(data);
@@ -1039,6 +1052,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     metro_dialog_seed("key_match", metro_bs_key_strict ? "strict" : "original");
     metro_dialog_seed("green_notes", metro_bs_green_normal ? "normal" : "original");
     metro_dialog_seed("high_fps", hfps_str);
+    metro_dialog_seed("vrr", vrr_val);
     metro_dialog_seed("tex_pack", tex_pack_json[0] ? tex_pack_json : (!strcmp(tex_pack_val, "off") || !strcmp(tex_pack_val, "0")) ? "off" : "on");
     metro_dialog_seed("tex_filter", psp_render_tex_upscale ? "lanczos" : "off");
     metro_dialog_seed("audio_buf", audio_buf_val);

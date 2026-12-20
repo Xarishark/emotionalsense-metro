@@ -35,6 +35,7 @@ BS_PLAY = {"key_match": ("original", "strict"), "green_notes": ("original", "nor
 BUTTONS_VALUES = ("auto", "playstation", "xbox", "steamdeck", "nintendo", "keyboard")
 CONFIRM_VALUES = ("original", "cross")
 HIGH_FPS_VALUES = ("auto", "off", "on", "75", "90", "120", "144", "240")
+VRR_VALUES = ("auto", "on", "off")
 TEX_PACK_VALUES = ("auto", "on", "off")
 TEX_FILTER_VALUES = ("off", "lanczos")
 TEX_MODEL_VALUES = ("avideo4", "dat2")
@@ -108,6 +109,7 @@ CONFIG_DEFAULTS: dict = {
     "buttons": "auto",        # auto | playstation | xbox | steamdeck | nintendo | keyboard
     "confirm": "original",    # original (Circle) | cross (Cross confirms outside song)
     "high_fps": "auto",       # auto | off | on | 75 | 90 | 120 | 144 | ...
+    "vrr": "auto",            # variable refresh (G-Sync, FreeSync): auto (detected where the system says) | on | off
     "tex_pack": "auto",       # auto (on when there is a pack) | on | off | <custom path>
     "tex_pack_migrated": True,  # absent in a launcher.json from before `auto`: its "off" was only the old default
     "tex_filter": "off",      # off | lanczos (real-time 4x filter)
@@ -199,6 +201,8 @@ def validate_config(raw: Mapping) -> dict:
         cfg["confirm"] = str(raw["confirm"])
     if "high_fps" in raw and is_valid_high_fps(raw["high_fps"]):
         cfg["high_fps"] = str(raw["high_fps"]).strip().lower()
+    if str(raw.get("vrr")) in VRR_VALUES:
+        cfg["vrr"] = str(raw["vrr"])
     if "tex_pack" in raw:
         v = str(raw["tex_pack"]).strip()
         if v:
@@ -433,6 +437,8 @@ def _game_options(norm: Mapping, edata: Optional[Path], all_editions: bool = Fal
         cmd += ["--confirm", norm["confirm"]]
     if norm["high_fps"] != "auto":
         cmd += ["--high-fps", norm["high_fps"]]
+    if norm["vrr"] != "auto":
+        cmd += ["--vrr", norm["vrr"]]
     pack = _pack_arg(edata, norm, norm["edition"]) if edata is not None else "off"
     if pack != "off":
         cmd += ["--tex-pack", pack]
@@ -472,6 +478,8 @@ def build_run_env(cfg: Mapping, base: Optional[Mapping[str, str]] = None, calibr
         env["EMOTIONALSENSE_METRO_CONFIRM"] = norm["confirm"]
     if norm["high_fps"] != "auto":
         env["EMOTIONALSENSE_METRO_HIGH_FPS"] = norm["high_fps"]
+    if norm["vrr"] != "auto":
+        env["EMOTIONALSENSE_METRO_VRR"] = norm["vrr"]
     if norm["tex_pack"] != "off":
         env["EMOTIONALSENSE_METRO_TEX_PACK"] = norm["tex_pack"]
     if norm["tex_filter"] != "off":

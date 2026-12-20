@@ -208,6 +208,16 @@
       "defaults": { "high_fps": "\"auto\"" }
     },
     {
+      "id": "vrr", "label": "Variable refresh rate (VRR)", "group": "Video",
+      "help": "G-Sync / FreeSync. Automatic detects it where the system says so; Windows does not, so choose On if your screen uses it.",
+      "choices": [
+        { "label": "Automatic", "set": { "vrr": "\"auto\"" } },
+        { "label": "On", "set": { "vrr": "\"on\"" } },
+        { "label": "Off", "set": { "vrr": "\"off\"" } }
+      ],
+      "defaults": { "vrr": "\"auto\"" }
+    },
+    {
       "id": "video_offset", "label": "Video offset (ms)", "group": "Video",
       "help": "Positive draws the notes earlier, to make up for a slow display. The in-game calibration sets this too.",
       "slider": { "key": "video_offset", "min": -200, "max": 200, "step": 1, "format": "%d" },

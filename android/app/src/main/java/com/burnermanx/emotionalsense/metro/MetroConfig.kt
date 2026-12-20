@@ -38,6 +38,7 @@ object MetroConfig {
         "buttons" to "auto",
         "confirm" to "original",
         "high_fps" to "auto",
+        "vrr" to "auto",
         "tex_pack" to "auto",
         "tex_pack_migrated" to true,
         "tex_filter" to "off",

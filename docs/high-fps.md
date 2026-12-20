@@ -9,6 +9,7 @@ O jogo continua rodando a **59,94 Hz** (lógica, áudio, entrada, janelas de jul
 
 - `auto` (padrão): liga automaticamente em monitores de taxa fixa acima de `62 Hz` e desliga em `60 Hz` ou monitores **VRR** (que já seguem os quadros do jogo).
 - `EMOTIONALSENSE_METRO_HIGH_FPS_RATE=<Hz>` (ou passar taxa numérica em `--high-fps 120`) força o ritmo de referência do presenter.
+- **VRR** (`--vrr auto|on|off`, `EMOTIONALSENSE_METRO_VRR`, `launcher.json:vrr`, opção no launcher e no menu do jogo, só PC): o `auto` só detecta onde o sistema informa (GNOME/gamescope). No Windows responde "cannot tell" e trata a tela como fixa; com G-Sync/FreeSync, usar `on` (o alto FPS `auto` então fica desligado).
 - Requer renderer **Vulkan** com apresentação direta; em `software` ou `present=copy` fica desligado.
 
 ## Fórmula e constantes medidas no CE-KR (`game/hfps.c`, `game/editions/ce_kr.h`)
