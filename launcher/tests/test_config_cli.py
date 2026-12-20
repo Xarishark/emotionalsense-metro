@@ -174,9 +174,22 @@ class TestConfigAndCli(unittest.TestCase):
         self.assertNotIn("--analog-intro", metro_config.build_run_cmd(Path("/tmp/m"), hid))
         self.assertNotIn("EMOTIONALSENSE_METRO_ANALOG_INTRO", metro_config.build_run_env(hid, {}))
 
+    def test_internal_scale_auto(self):
+        self.assertEqual(metro_config.validate_config({})["internal_scale"], 0)
+        with tempfile.TemporaryDirectory() as td:
+            (Path(td) / "launcher.json").write_text('{"internal_scale": 1}')     # the old default, not a choice
+            cfg = metro_config.load_config(Path(td))
+            self.assertEqual(cfg["internal_scale"], 0)
+            cfg["internal_scale"] = 1                                           # chosen now: it stays
+            metro_config.save_config(Path(td), cfg)
+            self.assertEqual(metro_config.load_config(Path(td))["internal_scale"], 1)
+        cmd = metro_config.build_run_cmd(Path("/tmp/m"), {"internal_scale": 1})
+        self.assertEqual(cmd[cmd.index("--internal-scale") + 1], "1")           # without the flag the game could not tell 1x from unset
+
     def test_buttons_and_confirm_options(self):
         d = metro_config.validate_config({})
-        self.assertEqual((d["buttons"], d["confirm"]), ("auto", "original"))
+        self.assertEqual((d["buttons"], d["confirm"]), ("auto", "auto"))
+        self.assertEqual(metro_config.validate_config({"confirm": "original"})["confirm"], "auto")   # the old saved default
         self.assertNotIn("--buttons", metro_config.build_run_cmd(Path("/tmp/m"), d))
         self.assertNotIn("--confirm", metro_config.build_run_cmd(Path("/tmp/m"), d))
 
@@ -232,7 +245,7 @@ class TestConfigAndCli(unittest.TestCase):
 
     def test_tex_options(self):
         d = metro_config.validate_config({})
-        self.assertEqual((d["tex_pack"], d["tex_filter"], d["tex_model"]), ("off", "off", "avideo4"))
+        self.assertEqual((d["tex_pack"], d["tex_filter"], d["tex_model"]), ("auto", "off", "avideo4"))
         self.assertNotIn("--tex-pack", metro_config.build_run_cmd(Path("/tmp/m"), d))
         self.assertNotIn("--tex-filter", metro_config.build_run_cmd(Path("/tmp/m"), d))
 

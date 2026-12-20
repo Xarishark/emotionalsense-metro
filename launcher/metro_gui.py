@@ -33,19 +33,21 @@ import metro_launcher  # noqa: E402
 import metro_pipeline  # noqa: E402
 import metro_texdl  # noqa: E402
 import metro_texpack  # noqa: E402
+import metro_migrate  # noqa: E402
 import metro_theme as th  # noqa: E402
 from metro_i18n import t  # noqa: E402
 from PIL import Image, ImageDraw  # noqa: E402
 
 W, H = th.W, th.H
 PAD_POLL_MS = 8
+DISC_EXTS = (".iso", ".chd", ".cso", ".zso")
+BROWSE_PAGE = 7            # rows the file browser shows, and jumps with left/right
 STEP_KEYS = [k for k, _ in metro_pipeline.Pipeline.STEPS]
-FPS_CHOICES = (0, 30, 60, 75, 90, 120, 144, 165, 240)
 AUDIO_OFFSET_STEP = 5
 
 # The option tabs: name, rows. Each row is a launcher.json key, or an action (texpack_build, texpack_queue, open_data).
 OPTION_TABS = (
-    ("video", ("renderer", "scale", "internal_scale", "fullscreen", "fps", "high_fps")),
+    ("video", ("renderer", "scale", "internal_scale", "fullscreen", "high_fps", "vrr")),
     ("textures", ("tex_pack", "tex_filter", "tex_model", "texpack_auto", "texpack_build", "texpack_queue")),
     ("controls", ("buttons", "confirm")),
     ("rules", ("speed", "fever", "score", "judgment", "unlock_all", "key_match", "green_notes", "link_charts")),
@@ -54,8 +56,8 @@ OPTION_TABS = (
 )
 ACTIONS = ("texpack_build", "texpack_queue", "open_data", "calibrate_av")
 CHOICES = {   # launcher.json key -> the values the left/right keys go through
-    "renderer": metro_config.RENDERER_VALUES, "scale": tuple(range(0, 9)), "internal_scale": tuple(range(1, 9)),
-    "fullscreen": metro_config.FULLSCREEN_VALUES, "fps": FPS_CHOICES, "high_fps": metro_config.HIGH_FPS_VALUES,
+    "renderer": metro_config.RENDERER_VALUES, "scale": tuple(range(0, 9)), "internal_scale": tuple(range(0, 9)),
+    "fullscreen": metro_config.FULLSCREEN_VALUES, "high_fps": metro_config.HIGH_FPS_VALUES, "vrr": metro_config.VRR_VALUES,
     "tex_pack": metro_config.TEX_PACK_VALUES, "tex_filter": metro_config.TEX_FILTER_VALUES,
     "tex_model": metro_config.TEX_MODEL_VALUES, "texpack_auto": metro_config.UNLOCK_VALUES, "buttons": metro_config.BUTTONS_VALUES,
     "confirm": metro_config.CONFIRM_VALUES, "speed": metro_config.RESPECT_VALUES, "fever": metro_config.RESPECT_VALUES,
@@ -64,6 +66,62 @@ CHOICES = {   # launcher.json key -> the values the left/right keys go through
     "audio_buf": metro_config.AUDIO_BUF_VALUES, "language": metro_config.LANGUAGE_VALUES,
     "theme": metro_config.THEME_VALUES, "verbose": (False, True), "perf": (False, True), "trace_audio": (False, True),
 }
+
+
+def handheld(env=os.environ) -> bool:
+    """A Steam Deck (either mode) or Steam's controller interface: no mouse to drive the system's file dialog with."""
+    if any(env.get(k) for k in ("SteamDeck", "SteamGamepadUI", "GAMESCOPE_WAYLAND_DISPLAY")):
+        return True
+    try:
+        return Path("/sys/class/dmi/id/product_name").read_text().strip() in ("Jupiter", "Galileo")   # Deck LCD, OLED
+    except OSError:
+        return False
+
+
+def _folder(d: Path) -> tuple:
+    """(folders, disc images) in `d`, hidden names out, each by name. Raises OSError."""
+    dirs, discs = [], []
+    with os.scandir(d) as it:
+        for e in it:
+            if e.name.startswith("."):
+                continue
+            try:
+                if e.is_dir():
+                    dirs.append(Path(e.path))
+                elif e.name.lower().endswith(DISC_EXTS):
+                    discs.append(Path(e.path))
+            except OSError:
+                pass
+    by_name = lambda p: p.name.lower()  # noqa: E731
+    return sorted(dirs, key=by_name), sorted(discs, key=by_name)
+
+
+def places() -> list:
+    """(label, folder) where a disc image is likely to be: home, downloads, beside the program, cards and drives."""
+    home = Path.home()
+    out = [(t("browse.home"), home), (t("browse.downloads"), home / "Downloads"), (t("browse.program"), metro_config.app_dir())]
+    if sys.platform.startswith("win"):
+        out += [(f"{c}:", Path(f"{c}:\\")) for c in "CDEFGHIJKLMNOPQRSTUVWXYZ"]
+    else:
+        for base in (Path("/run/media"), Path("/media")):
+            try:        # a card is either right here or under the user's name
+                for d in _folder(base)[0]:
+                    out += [(s.name, s) for s in ([d] if os.path.ismount(d) else _folder(d)[0])]
+            except OSError:
+                pass
+        out.append(("/", Path("/")))
+    return [(n, p) for n, p in out if os.path.isdir(p)]
+
+
+def clip_name(s: str, size: int, width: int) -> str:
+    """A file name that fits: the middle goes, so the region and the extension at the end stay."""
+    f = th.font_for(metro_i18n.language(), size)
+    if f.getlength(s) <= width:
+        return s
+    head, tail = s[:-18], s[-18:]
+    while head and f.getlength(head + "..." + tail) > width:
+        head = head[:-1]
+    return head + "..." + tail
 
 
 def short_path(p: Path, width_px: int, ui: "Optional[Ui]" = None, size: int = 19) -> str:
@@ -111,12 +169,17 @@ class Ui:
         self.theme = self._resolve_theme()
         self.screen = "play" if self.game_ready() else "setup"
         self.loading_note = "prepare.first_run"
-        self.sel = {"setup": 0, "play": 0, "options": 0, "loading": 0, "texpack": 0, "calib_prompt": 0}
+        self.sel = {"setup": 0, "play": 0, "options": 0, "loading": 0, "texpack": 0, "calib_prompt": 0, "browse": 0}
         self.tab = 0
         self.iso: Optional[Path] = None
         self.iso_edition = metro_edition.DEFAULT    # the edition of the chosen disc (set_iso)
         self.iso_status = ("", "")                  # (kind ok|err|"", text)
+        self.model_was = None                       # the texture model when the options were opened
+        self.pad_kind = "xbox"                      # the controller in use (the window keeps it up to date)
         self.setup_back = False                     # the setup screen was opened from PLAY: back returns there
+        self.browse_dir: Optional[Path] = None      # the file browser's folder (None: the places), kept for the next disc
+        self.browse_rows: list = []                 # (label, path)
+        self.browse_stack: list = []                # the folders "back" returns through
         self.message = ""
         self.progress = 0.0
         self.step = ""
@@ -129,6 +192,7 @@ class Ui:
         self.trans_t0 = 0.0
         self.dirty = True
         self.cancel_flag = False
+        self.tp_offer, self.tp_edition = False, None    # the offer made right after a preparation, and its edition
         self.tp_state = "confirm"                   # texpack screen: confirm, working, done, failed
         self.tp_text = ""
         self.tp_mode = "build"                      # "build": the whole pack; "queue": only what the game queued
@@ -213,8 +277,16 @@ class Ui:
             img.alpha_composite(self.text(ln, size, col), (x + 20, yy))
             yy += size + 9
 
+    def pad_style(self) -> str:
+        """The family whose button symbols to show: the option, or the controller in use."""
+        v = self.cfg.get("buttons", "auto")
+        if v != "auto":
+            return v
+        return "steamdeck" if self.pad_kind == "xbox" and os.environ.get("SteamDeck") else self.pad_kind
+
     def confirm_cross(self) -> bool:
-        return self.cfg.get("confirm") == "cross"
+        mode = self.cfg.get("confirm")
+        return mode == "cross" or (mode != "circle" and self.pad_style() != "nintendo")
 
     def _footer(self, img, back=True, ok=True, move=True):
         d = ImageDraw.Draw(img)
@@ -222,9 +294,21 @@ class Ui:
         col = tuple(self.theme.text)
         label = lambda s: self.text(s, 17, col)  # noqa: E731
 
+        style = self.pad_style()
+        nintendo = style == "nintendo"
+
+        def letter(x, s):       # a face button with its letter
+            d.ellipse([x, y, x + 20, y + 20], outline=col, width=2)
+            im = self.text(s, 13, col, shadow=False)
+            l, top, r, b = im.getchannel("A").getbbox()     # centre the letter's ink, not the font's line box
+            im = im.crop((l, top, r, b))
+            img.alpha_composite(im, (x + round((21 - im.width) / 2), y + round((21 - im.height) / 2)))
+
         def glyph(x, action):
-            circle = (action == "ok") != self.confirm_cross()
-            if circle:
+            south = (action == "ok") == self.confirm_cross()
+            if style not in ("playstation", "keyboard"):    # the letters on the pad
+                letter(x, ("B" if nintendo else "A") if south else ("A" if nintendo else "B"))
+            elif not south:
                 d.ellipse([x, y, x + 20, y + 20], outline=col, width=3)
             else:
                 d.line([x + 2, y + 2, x + 18, y + 18], fill=col, width=3)
@@ -241,14 +325,21 @@ class Ui:
             im = label(t("nav.move"))
             img.alpha_composite(im, (x + 28, y - 3))
             x += 28 + im.width + 26
-        img.alpha_composite(label(t("nav.theme") + "  Y  Tab"), (x, y - 3))
+        im = label(t("nav.theme"))
+        img.alpha_composite(im, (x, y - 3))
+        x += im.width + 8
+        if style == "playstation":          # the top button: triangle
+            d.polygon([(x + 10, y + 1), (x + 1, y + 18), (x + 19, y + 18)], outline=col, width=2)
+        else:
+            letter(x, "X" if nintendo else "Y")
+        img.alpha_composite(label("Tab"), (x + 28, y - 3))
 
     def item_window(self, n, sel, y0, step):
         """(first row, rows drawn): the rows end above the footer; more than fit scroll with the selection."""
         vis = max(1, min(n, (H - 94 - y0) // step + 1))
         return min(max(sel - vis + 1, 0), n - vis), vis
 
-    def _items(self, img, items, sel, y0=268, step=58, x=56):
+    def _items(self, img, items, sel, y0=268, step=58, x=56, size=30):
         a = self.assets()
         first, vis = self.item_window(len(items), sel, y0, step)
         for j, (label, enabled) in enumerate(items[first:first + vis]):
@@ -258,7 +349,7 @@ class Ui:
                 col = self.theme.on_band if enabled else (200, 210, 220)
             else:
                 col = self.theme.text if enabled else self.theme.dim
-            img.alpha_composite(self.text(label, 30, col), (x + 8, y - 2))
+            img.alpha_composite(self.text(label, size, col), (x + 8, y - 2))
 
     def compose(self) -> Image.Image:
         img = self.assets()["bg"].copy()
@@ -301,9 +392,69 @@ class Ui:
         self._panel(img, 56, 168, 848, 24 + len(lines) * 28, lines)
         items = [(t("welcome.browse"), True), (t("welcome.continue"), kind == "ok")]
         self._items(img, items, self.sel["setup"], y0=168 + 24 + len(lines) * 28 + 36, step=50)
+        if self.notice():
+            img.alpha_composite(self.text(self.notice(), 17, th_.err), (56, H - 78))
+        self._footer(img, back=self.setup_back)
+
+    def draw_browse(self, img):
+        th_ = self.theme
+        self._title(img, "SETUP", "GAME ", "DISC")
+        where = short_path(self.browse_dir, 800, self) if self.browse_dir else t("browse.places")
+        self._panel(img, 56, 168, 848, 52, [(where, th_.dim)])
+        if not self.browse_rows:
+            img.alpha_composite(self.text(t("browse.empty"), 22, th_.dim), (64, 246))
+        self._items(img, [(clip_name(n, 22, 820), True) for n, _ in self.browse_rows], self.sel["browse"], y0=246, step=38, size=22)
         if self.message:
             img.alpha_composite(self.text(self.message, 17, th_.err), (56, H - 78))
-        self._footer(img, back=self.setup_back)
+        self._footer(img)
+
+    def browse(self, d: Optional[Path], select: Optional[Path] = None) -> bool:
+        """Show folder `d` (None: the places) in the built-in browser. False: it cannot be read (said on screen)."""
+        if d is None:
+            rows = places()
+        else:
+            try:
+                dirs, discs = _folder(d)
+            except OSError as e:
+                self.message = t("welcome.unreadable", error=e.strerror or str(e))
+                return False
+            rows = [(p.name + os.sep, p) for p in dirs] + [(p.name, p) for p in discs]
+        self.browse_dir, self.browse_rows, self.message = d, rows, ""
+        self.sel["browse"] = next((i for i, (_, p) in enumerate(rows) if p == select), 0)
+        return True
+
+    def open_browser(self) -> None:
+        self.goto("browse")
+        if not (self.browse_dir and self.browse(self.browse_dir)):   # where the last disc was, when it is still there
+            self.browse_stack = []
+            self.browse(None)
+
+    def browse_key(self, k: str) -> None:
+        rows, i = self.browse_rows, self.sel["browse"]
+        if k == "back":
+            while self.browse_stack:        # a folder that went away (a card pulled out) is skipped
+                d = self.browse_stack.pop()
+                if self.browse(d, self.browse_dir):
+                    return
+            if self.browse_dir is None:
+                self.goto("setup")
+            else:
+                self.browse(None)
+        elif not rows:
+            return
+        elif k in ("up", "down"):
+            self.sel["browse"] = (i + (1 if k == "down" else -1)) % len(rows)
+        elif k in ("left", "right", "tab_prev", "tab_next"):
+            step = BROWSE_PAGE if k in ("right", "tab_next") else -BROWSE_PAGE
+            self.sel["browse"] = min(max(i + step, 0), len(rows) - 1)
+        elif k == "ok":
+            p, here = rows[i][1], self.browse_dir
+            if p.is_dir():
+                if self.browse(p):
+                    self.browse_stack.append(here)
+            else:
+                self.goto("setup")
+                self.set_iso(p)
 
     def draw_loading(self, img):
         th_ = self.theme
@@ -324,19 +475,26 @@ class Ui:
         self._footer(img, ok=False, move=False)
 
     def play_items(self) -> list:
-        """(id, label) of the PLAY rows."""
+        """(id, label) of the PLAY rows. No "another disc" once every supported game is here."""
         two = len(self.ready_editions()) > 1   # one row: OK plays, left/right picks the game
         rows = [("play", t("main.play_pick", name=metro_edition.short_name(self.cfg["edition"])) if two else t("main.play"))] if self.game_ready() else []
-        return rows + [("options", t("main.options")), ("open_data", t("main.open_data")), ("other_disc", t("main.other_disc")), ("quit", t("main.quit"))]
+        ready = self.ready_editions()
+        more = any(e.supported and k not in ready for k, e in metro_edition.EDITIONS.items())
+        other = [("other_disc", t("main.other_disc"))] if more else []
+        return rows + [("options", t("main.options")), ("open_data", t("main.open_data"))] + other + [("quit", t("main.quit"))]
 
     def theme_label(self, choice: str) -> str:
         return t("val." + choice) if choice != "system" else t("val.system") + " (" + t("val." + self.theme.name) + ")"
+
+    def notice(self) -> str:
+        """The screen's message; failing one, that the data moved (apart from `message`: the rebuild after an update clears it)."""
+        return self.message or (t("data.moved") if metro_migrate.moved_to else "")
 
     def draw_play(self, img):
         self._title(img, "PLAY", "EMOTIONALSENSE-", "METRO")
         lines = [(t("main.game", name=metro_edition.short_name(self.cfg["edition"])), self.theme.accent),
                  (t("main.data_path", path=short_path(self.data, 640, self)), self.theme.text)]
-        for ln in self.wrap(self.message, 19, 800)[:4] if self.message else []:
+        for ln in self.wrap(self.notice(), 19, 800)[:4] if self.notice() else []:
             lines.append((ln, self.theme.accent))
         self._panel(img, 56, 176, 848, 24 + len(lines) * 28, lines)
         rows = self.play_items()
@@ -443,7 +601,8 @@ class Ui:
             lines = [(t("texpack.confirm", model=model), th_.accent)]
             lines += [(ln, th_.text) for ln in self.wrap(t("texpack.body", estimate=metro_texpack.dump_estimate_text(model)), 17, 800)[:5]]
             self._panel(img, 56, 176, 848, 24 + len(lines) * 28, lines)
-            self._items(img, [(t("texpack.go"), True), (t("nav.back"), True)], self.sel["texpack"], y0=190 + 24 + len(lines) * 28 + 34, step=46)
+            no = t("calib.prompt.later") if self.tp_offer else t("nav.back")
+            self._items(img, [(t("texpack.go"), True), (no, True)], self.sel["texpack"], y0=190 + 24 + len(lines) * 28 + 34, step=46)
             self._footer(img)
         elif self.tp_state == "working":
             d = ImageDraw.Draw(img)
@@ -473,6 +632,33 @@ class Ui:
         self._footer(img)
 
     # -- screen changes and input ---------------------------------------------
+
+    def offer_textures(self, edition: str) -> None:
+        """Right after a preparation: offer the AI pack of that edition (when it has none to use), then the calibration."""
+        edata = metro_edition.edition_dir(self.data, edition)
+        if "texpack_build" in metro_edition.unavailable(edition) or metro_texpack.pack_ready(edata, self.tp_model()):
+            self.after_prepare()
+            return
+        self.tp_offer, self.tp_edition, self.tp_mode = True, edition, "build"
+        self.tp_state, self.tp_text, self.sel["texpack"] = "confirm", "", 0
+        self.goto("texpack")
+
+    def offer_chosen_model(self) -> None:
+        """Back from the options (the launcher's or the game's) with another model that has no pack: offer to build it."""
+        changed, self.model_was = self.model_was not in (None, self.cfg["tex_model"]), None
+        edition = self.cfg["edition"]
+        if changed and self.cfg["tex_pack"] != "off" and edition in self.ready_editions() \
+                and "texpack_build" not in metro_edition.unavailable(edition) \
+                and not metro_texpack.pack_ready(metro_edition.edition_dir(self.data, edition), self.tp_model()):
+            self.offer_textures(edition)
+
+    def after_prepare(self) -> None:
+        self.tp_offer, self.tp_edition = False, None
+        if not self.cfg.get("calib_prompted"):
+            self.sel["calib_prompt"] = 0
+            self.goto("calib_prompt")
+        else:
+            self.goto("play")
 
     def goto(self, screen: str):
         self.prev_img = self.compose()
@@ -514,11 +700,16 @@ class Ui:
             elif k == "ok":
                 self.message = ""
                 if self.sel[s] == 0:
-                    p = host.ask_iso()
-                    if p:
-                        self.set_iso(Path(p))
+                    if host.use_browser():
+                        self.open_browser()
+                    else:
+                        p = host.ask_iso()
+                        if p:
+                            self.set_iso(Path(p))
                 elif self.iso_status[0] == "ok":
                     host.start_prepare(self.iso)
+        elif s == "browse":
+            self.browse_key(k)
         elif s == "loading":
             if k == "back":
                 self.cancel_flag = True
@@ -527,7 +718,10 @@ class Ui:
                 if k in ("up", "down"):
                     self.sel[s] = 1 - self.sel[s]
                 elif k == "back" or (k == "ok" and self.sel[s] == 1):
-                    self.goto("options")
+                    if self.tp_offer:
+                        self.after_prepare()
+                    else:
+                        self.goto("options")
                 elif k == "ok":
                     self.tp_state, self.tp_text = "working", ""
                     self.progress, self.step, self.cancel_flag = 0.0, "", False
@@ -536,7 +730,9 @@ class Ui:
                 if k == "back":
                     self.cancel_flag = True
             elif k in ("ok", "back"):
-                if self.tp_state == "done" and not self.cfg.get("calib_prompted"):
+                if self.tp_offer:
+                    self.after_prepare()
+                elif self.tp_state == "done" and not self.cfg.get("calib_prompted"):
                     self.sel["calib_prompt"] = 0
                     self.goto("calib_prompt")
                 else:
@@ -567,6 +763,7 @@ class Ui:
                     host.launch()
                 elif cur == "options":
                     self.sel["options"] = 0
+                    self.model_was = self.cfg["tex_model"]
                     self.goto("options")
                 elif cur == "open_data":
                     self.open_data()
@@ -584,6 +781,7 @@ class Ui:
             rows = self.options_rows()
             if k == "back":
                 self.goto("play")
+                self.offer_chosen_model()
             elif k in ("up", "down"):
                 self.sel[s] = (self.sel[s] + (1 if k == "down" else -1)) % len(rows)
             elif k in ("left", "right", "ok"):
@@ -599,10 +797,7 @@ class Ui:
         """Move `key` one step through its choices (the value in the file, even a custom one, is replaced)."""
         lst = list(CHOICES[key])
         cur = self.cfg[key]
-        if key == "fps" and cur not in lst:
-            nxt = next((v for v in lst if v > cur), lst[0]) if d > 0 else next((v for v in reversed(lst) if v < cur), lst[-1])
-        else:
-            nxt = lst[(lst.index(cur) + d) % len(lst)] if cur in lst else lst[0]
+        nxt = lst[(lst.index(cur) + d) % len(lst)] if cur in lst else lst[0]
         if key == "theme":
             self.set_theme_choice(nxt)
             return
@@ -626,6 +821,7 @@ class Ui:
             elif not self.game_ready():
                 self.message = t("texpack.no_game")
             else:
+                self.tp_offer, self.tp_edition = False, None
                 self.tp_mode = "build" if key == "texpack_build" else "queue"
                 self.tp_state, self.tp_text, self.sel["texpack"] = "confirm", "", 0
                 if self.tp_mode == "queue":
@@ -715,17 +911,18 @@ class App:
             self.root.bind(f"<{ks}>", lambda e, nm=nm: self.press(nm))
         self.root.protocol("WM_DELETE_WINDOW", self.quit)
         import metro_pad
-        self.pad = metro_pad.Pad(None)
-        self.pad.confirm_cross = ui.confirm_cross()
+        import metro_kit
+        self.pad = metro_pad.Pad(metro_kit.default_kit_dir())     # on Windows the kit's SDL2.dll is the only one there is
+        self.from_pad = False
+        self.pad.confirm, self.pad.style = ui.cfg["confirm"], ui.cfg["buttons"]
         self.tick()
         if self.pad.available:
             self.pad_tick()
 
-    def press(self, k: str):
+    def press(self, k: str, from_pad: bool = False):
         if not k:
             return
-        if k in ("ok", "back") and self.pad.confirm_cross != self.ui.confirm_cross():
-            self.pad.confirm_cross = self.ui.confirm_cross()
+        self.from_pad = from_pad
         self.ui.key(k, self)
         self.ui.dirty = True
         self.root.after_idle(self.redraw)
@@ -748,10 +945,16 @@ class App:
         self.redraw()
 
     def pad_tick(self):
+        options = (self.ui.cfg["confirm"], self.ui.cfg["buttons"])
+        if (self.pad.confirm, self.pad.style) != options:
+            self.pad.confirm, self.pad.style = options
+            self.pad.rearm()            # what is held does not change meaning under the player's thumb
         keys = self.pad.poll()
+        if self.pad.kind != self.ui.pad_kind:
+            self.ui.pad_kind, self.ui.dirty = self.pad.kind, True
         if not self.ui.running and not self.modal:
             for k in keys:
-                self.press(k)
+                self.press(k, True)
         self.root.after(PAD_POLL_MS, self.pad_tick)
 
     def bring_back(self):
@@ -773,10 +976,14 @@ class App:
             self.modal -= 1
             self.pad.rearm()
 
+    def use_browser(self) -> bool:
+        """The built-in file browser instead of the system's dialog: on a handheld, or when a controller asked."""
+        return self.from_pad or handheld()
+
     def ask_iso(self):
         return self._modal(lambda: self.fd.askopenfilename(
             title=t("welcome.browse"),
-            filetypes=[("ISO / CHD / CSO / ZSO", "*.iso *.ISO *.chd *.CHD *.cso *.CSO *.zso *.ZSO"), ("*", "*")]))
+            filetypes=[("ISO / CHD / CSO / ZSO", " ".join(f"*{x} *{x.upper()}" for x in DISC_EXTS)), ("*", "*")]))
 
     def quit(self):
         if self.ui.running and self.ui.running.poll() is None:
@@ -808,15 +1015,16 @@ class App:
 
     def start_texpack(self):
         ui = self.ui
-        edata = metro_edition.edition_dir(ui.data, ui.cfg["edition"])
+        edition = ui.tp_edition or ui.cfg["edition"]
+        edata = metro_edition.edition_dir(ui.data, edition)
         job = metro_texpack.Job(
-            edata, ui.game_exe(), ui.tp_model(), edition=ui.cfg["edition"], cancelled=lambda: ui.cancel_flag,
+            edata, metro_config.game_binary(ui.data, edition), ui.tp_model(), edition=edition, cancelled=lambda: ui.cancel_flag,
             progress=lambda f: self.q.put(("tp", f)), step=lambda s: self.q.put(("ts", s)), log=lambda m: self.q.put(("ts", m)))
 
         def work():
             try:
                 made = job.run() if ui.tp_mode == "build" else job.run_queue()
-                self.q.put(("tdone", (made, metro_texpack.pack_textures(edata))))
+                self.q.put(("tdone", (made, metro_texpack.pack_textures(edata, ui.tp_model()))))
             except metro_texdl.Cancelled:
                 self.q.put(("tcancel", None))
             except Exception as e:             # noqa: BLE001
@@ -876,6 +1084,8 @@ class App:
             ui.message = t("main.game_missing")
             return
         ui.cfg = metro_config.load_ready(ui.data)
+        if not restarted:
+            ui.model_was = ui.cfg["tex_model"]     # the game's options can change it: offered when the game ends
         cmd = metro_config.build_launch_cmd(ui.data, ui.cfg)
         if calibrate and "--calibrate" not in cmd:
             cmd.append("--calibrate")
@@ -910,7 +1120,7 @@ class App:
                 elif kind == "tdone":
                     ui.tp_state, ui.tp_text = "done", t("texpack.done", made=v[0], total=v[1])
                     if ui.cfg["tex_pack"] == "off":
-                        ui.cfg["tex_pack"] = "on"
+                        ui.cfg["tex_pack"] = "auto"
                         ui.save()
                 elif kind == "tcancel":
                     ui.tp_state, ui.tp_text = "failed", t("texpack.cancelled")
@@ -919,11 +1129,7 @@ class App:
                 elif kind == "done":
                     ui.cfg = metro_config.load_ready(ui.data)      # the only game ready becomes the default; with two, the choice stays
                     ui.message = ""
-                    if not ui.cfg.get("calib_prompted"):
-                        ui.sel["calib_prompt"] = 0
-                        ui.goto("calib_prompt")
-                    else:
-                        ui.goto("play")
+                    ui.offer_textures(ui.iso_edition)
                 elif kind == "rebuilt":
                     ui.goto("play")
                 elif kind == "au_done":
@@ -964,10 +1170,13 @@ class App:
                 metro_launcher.report_dialogs(e, code, self.crashes_before[e], self.game_started)
             if code == metro_config.GAME_EXIT_UPDATE:
                 self.start_app_update()
+            elif code in (0, metro_config.GAME_EXIT_OPEN_LAUNCHER):
+                ui.offer_chosen_model()
+        working = ui.screen == "loading" or (ui.screen == "texpack" and ui.tp_state == "working")
+        # scheduled before drawing: a frame that fails must not stop the queue (progress, "done", the game ending)
+        self.root.after(8 if working else 16 if ui.prev_img is not None else 60, self.tick)
         if not self._anim:
             self.redraw()
-        working = ui.screen == "loading" or (ui.screen == "texpack" and ui.tp_state == "working")
-        self.root.after(8 if working else 16 if ui.prev_img is not None else 60, self.tick)
 
     def run(self):
         self.root.mainloop()
@@ -1017,7 +1226,10 @@ def shots(out: Path, data: Path, langs=None, themes=("light", "dark")) -> list:
             ui.sel["setup"] = 1
             ui.progress, ui.step, ui.last_log = 0.42, "recomp", "=== [6/7] Recompiling game code to C ==="
             ui.tp_text = t("texpack.done", made=1234, total=2345)
-            screens = [("setup", None), ("loading", None), ("play", None), ("texpack", "confirm"), ("texpack", "working"), ("texpack", "done")]
+            ui.browse_rows = [(n, Path(n)) for n in ("PSP/", "ROMs/", "DJ Max Portable - Black Square (Korea) (En,Ja,Ko).iso",
+                                                     "DJ Max Portable - Clazziquai Edition (Korea) (En,Ja,Ko).chd")]
+            ui.browse_dir, ui.sel["browse"] = Path("/home/deck/Downloads"), 2
+            screens = [("setup", None), ("browse", None), ("loading", None), ("play", None), ("texpack", "confirm"), ("texpack", "working"), ("texpack", "done")]
             screens += [("options", i) for i in range(len(OPTION_TABS))]
             for name, sub in screens:
                 ui.screen, ui.prev_img = name, None

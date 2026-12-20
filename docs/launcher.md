@@ -27,7 +27,8 @@ Documentação técnica do launcher (`launcher/`), do pipeline de preparação p
 | `scripts/build_launcher.py`, `recomplauncher.json` | Launcher PyInstaller + kit + licenças; `.tar.gz`/`.zip`, AppImage com `gh-releases-zsync` e `.zsync`, e o manifesto para RecompLauncher/Quiver. |
 
 ### Pasta de dados padrão e variáveis de ambiente
-- **Pasta padrão (`<data>`):** `$EMOTIONALSENSE_METRO_DATA`, senão `$XDG_DATA_HOME/emotionalsense-metro` ou `~/.local/share/emotionalsense-metro` no Linux (`%LOCALAPPDATA%\emotionalsense-metro` no Windows).
+- **Pasta padrão (`<data>`):** `$EMOTIONALSENSE_METRO_DATA`, senão `$RECOMPLAUNCHER_DATA`, senão `recompdata/` ao lado do programa (quando existe: instalação gerida por RecompLauncher/Quiver, sem atualização própria), senão `EmotionalSense-Metro-data/` ao lado do programa (do `.AppImage` ou do `.exe`; num checkout, a raiz do repositório). Programa em pasta sem escrita: mensagem de erro, sem cair para a pasta do usuário. Caches e temporários (`cache/`, `tmp/`) ficam dentro dela.
+- **Mudança da pasta antiga** (`launcher/metro_migrate.py`, só no programa empacotado e nunca com `--data` avulso ou `EMOTIONALSENSE_METRO_DATA`): o que está em `%LOCALAPPDATA%`/`~/.local/share` `emotionalsense-metro` passa para `<data>`. Destino vazio: a pasta inteira. Destino já em uso: saves, recordes, opções e o que faltar; o que existe nos dois lados fica o do destino e o antigo vai para `<data>/save-backup/<data-hora>/`. Entre discos diferentes, o jogo preparado não é copiado (prepara de novo).
 - **Layout dentro de `<data>`:**
   - `disc/PSP_GAME/...` — arquivos extraídos da imagem do jogador
   - `disc_lba.txt` — tabela `disc0:/<caminho> <lba>` gerada a partir do diretório ISO9660
@@ -43,9 +44,8 @@ Documentação técnica do launcher (`launcher/`), do pipeline de preparação p
 Apenas opções já suportadas pelo host atual são expostas na CLI e na janela (todas têm linha e dica nas abas Video, Textures, Controls, Rules, Audio e General):
 - `renderer`: `auto` (Vulkan com fallback software), `vulkan`, `software`, `null`
 - `scale`: escala da janela (`0` = auto, `1`..`8`)
-- `internal_scale`: escala interna de renderização (`1`..`8`)
+- `internal_scale`: escala interna (`0` = automática, padrão: a menor que cobre a resolução da tela, até 4x, 2x no Android; `1`..`8`). Um `1` salvo por versões antigas vira `0` uma vez (`internal_scale_migrated`)
 - `fullscreen`: `auto` (lembra último modo), `0` (janela), `1` (tela cheia)
-- `fps`: limite de quadros por segundo (`0` = padrão 60)
 - `verbose`: `--verbose` / `EMOTIONALSENSE_METRO_LOG=1`
 - `perf`: `EMOTIONALSENSE_METRO_PERF=1`
 - `trace_audio`: `EMOTIONALSENSE_METRO_TRACE_AUDIO=1`
@@ -59,14 +59,14 @@ Apenas opções já suportadas pelo host atual são expostas na CLI e na janela 
 - `link_charts` (Clazziquai Edition): `on` (padrão) ou `off`; `--link-charts` / `EMOTIONALSENSE_METRO_LINK_CHARTS`; ver [link-charts.md](link-charts.md)
 - `buttons`: `auto` (padrão, segue o último controle usado), `playstation`, `xbox`, `steamdeck`, `nintendo` ou `keyboard` (símbolos de botão nos menus, Vulkan); ver [buttons.md](buttons.md)
 - `confirm`: `original` (padrão, ○ confirma) ou `cross` (✕ confirma fora das músicas); ver [buttons.md](buttons.md)
-- `high_fps`: `auto` (padrão, liga acima de 62 Hz sem VRR), `off`, `on` ou taxa em Hz (`75`, `90`, `120`, `144`, `240`...); ver [high-fps.md](high-fps.md)
+- `high_fps` ("Limite de quadros" na tela): `auto` (padrão, segue a taxa da tela: liga acima de 62 Hz sem VRR), `off` (60), `on` ou taxa em Hz (`75`, `90`, `120`, `144`, `240`...); ver [high-fps.md](high-fps.md)
 - `tex_pack`: `off` (padrão), `on` (`<data>/texpack/`) ou caminho de pack de texturas; ver [tex-upscale.md](tex-upscale.md)
 - `tex_filter`: `off` (padrão) ou `lanczos` (filtro 4× em tempo real quando não há arquivo no pack); ver [tex-upscale.md](tex-upscale.md)
 - `audio_offset`: inteiro em ms, `-200`..`200` (padrão `0` = original); `--audio-offset` / `EMOTIONALSENSE_METRO_AUDIO_OFFSET`. Positivo atrasa notas e `Judge` em relação à música; ver [timing-ce.md](timing-ce.md) §4
 - `theme`: `system` (padrão; segue o claro/escuro do sistema), `light` (aparência Clazziquai) ou `dark` (aparência Black Square); `--theme`. Só do launcher: o jogo ignora a chave.
 - `language`: `auto` (padrão; idioma do sistema), `en`, `pt-BR`, `es`, `ja` ou `ko`; `--language`. Só do launcher.
-- `tex_model`: `avideo4` (padrão, BSD-3) ou `dat2` (CC BY 4.0) para processar `<data>/texqueue/` → `<data>/texpack/`
-- `texpack_auto`: `on` (padrão) ou `off`; `--texpack-auto` / `EMOTIONALSENSE_METRO_TEXPACK_AUTO` (a env ganha do arquivo). Só do launcher: com o jogo aberto, pack pronto (modelo `avideo4`, regras atuais) e ferramentas já baixadas, amplia em segundo plano as texturas que o jogo enfileirou, **só fora das músicas**; ver [tex-upscale.md](tex-upscale.md#upscaler-automático-durante-o-jogo-rodada-28). Na janela: aba Textures, linha "Upscale while playing".
+- `tex_model`: `avideo4` (padrão, BSD-3) ou `dat2` (CC BY 4.0). Cada modelo tem o seu pacote e trocar alterna entre os já criados; também no menu do jogo
+- `texpack_auto`: `on` (padrão) ou `off`; `--texpack-auto` / `EMOTIONALSENSE_METRO_TEXPACK_AUTO` (a env ganha do arquivo). Só do launcher: com o jogo aberto, pack do modelo escolhido pronto (os dois modelos; regras atuais) e ferramentas já baixadas, amplia em segundo plano as texturas que o jogo enfileirou, **só fora das músicas**; ver [tex-upscale.md](tex-upscale.md#upscaler-automático-durante-o-jogo-rodada-28). Na janela: aba Textures, linha "Upscale while playing".
 
 ---
 
@@ -165,7 +165,7 @@ Rotas determinísticas contendo apenas sequências `vblank:mascara_botoes:duraca
 - `scripts/routes/season2_smoke.script`: cópia isolada de `ULKS46190DAT/DATA.TPA` em `<tmp>/ms/PSP/SAVEDATA/ULKS46190DAT/` → confirma abertura case-insensitive em `ms0:`, `DATA_ALL_PACK : data.tpa` e chegada em `[TIME CHECK:FreeSelectMusic]`.
 
 O script `scripts/check_scripts.sh`:
-- Recusa rodar se `METRO_CHECK_DATA` apontar para `psp-files/` ou para a pasta padrão do usuário (`~/.local/share/emotionalsense-metro`).
+- Recusa rodar se `METRO_CHECK_DATA` apontar para `psp-files/` ou para a pasta padrão do usuário (`~/.local/share/emotionalsense-metro`), para uma `EmotionalSense-Metro-data/` ou para uma `recompdata/`.
 - Cria sempre uma cópia temporária descartável (`ln -s disc module`, cópia de `disc_lba.txt`, `ms/` isolado).
 - Executa em modo headless (`SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy`, `--renderer null` por padrão) e exige `bad_mem=0`, `dispatch_misses=0`, zero ocorrências de `(unimplemented)` e exit status 0 em todas as rotas.
 

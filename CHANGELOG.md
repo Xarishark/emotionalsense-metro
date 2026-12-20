@@ -14,6 +14,37 @@ numbers): they become the release notes on GitHub. The technical list under
 
 ## [Unreleased]
 
+- **Your data now lives beside the program.** The first start moves it from the old user folder; if the same
+  save is in both places, the one beside the program stays and the other is kept in `save-backup/`. This also
+  stops RecompLauncher installs from asking for the game twice.
+- **HD textures turn on by themselves** when there is a pack, including one you made, and the launcher offers to
+  build it right after preparing the game.
+- **The launcher works with a controller alone.** On a Steam Deck or another handheld it has its own file browser
+  for choosing the disc, and a DualSense (or any pad) now works in it on Windows. "Add another disc" goes away
+  once both games are there.
+- **The speed slider no longer shows through** the screen fade, the song's title card or a dialog over the pause screen
+  (Respect speed).
+- **New textures are upscaled between songs with DAT2 too**, not only with avideo4.
+- **Each AI texture model keeps its own pack**, so you can switch between avideo4 and DAT2 and compare them. Picking a model
+  with no pack, in the launcher or in the game, offers to build it when you return to the launcher.
+- **Internal resolution is automatic by default** (it follows the screen, up to 4x; at most 2x on Android). If you had 1x
+  saved from before, it becomes automatic once.
+- **One "Frame rate limit" option**, automatic by the screen's refresh rate. The old "FPS limit" did nothing and is gone.
+- **HD textures can be built on the Steam Deck** (and from the AppImage in general): the upscaler crashed there.
+- **The loading screen no longer freezes** while the game is rebuilt after an update.
+- **A VRR option** (G-Sync / FreeSync) in the launcher, the in-game menu and RecompLauncher. On Windows, turn it
+  on by hand.
+- **× / A now confirms and ○ / B cancels** by default (on a Nintendo controller, A confirms and B cancels), and the
+  button symbols start as Xbox's, changing to PlayStation's for a PS3, PS4 or PS5 pad. The option can still keep ○.
+
+### Changed
+
+- `tex_pack` is `auto` by default (`on`, `off` as before); RecompLauncher shows it and can build the pack while
+  preparing.
+- New `vrr` setting and `--vrr` / `EMOTIONALSENSE_METRO_VRR`.
+- Default data folder: `$RECOMPLAUNCHER_DATA`, else `recompdata/` or `EmotionalSense-Metro-data/` beside the
+  program (`launcher/metro_migrate.py` moves the old one).
+
 ## [0.1.0] - 2026-12-19
 
 - **A new way to play two DJMAX Portable classics on PC and Android.** Clazziquai Edition and Black Square

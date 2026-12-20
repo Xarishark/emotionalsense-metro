@@ -13,7 +13,9 @@ enum {
 /* one of the METRO_BTN_* above, METRO_BTN_AUTO by default */
 extern int metro_buttons_style;
 
-/* 0 = original (default, Circle confirms), 1 = cross (Cross confirms outside active song) */
+/* The option: 0 = circle (the Korean discs' own), 1 = cross, 2 = auto (default: cross, circle on a Nintendo pad, whose A is there). */
+extern int metro_confirm_mode;
+/* What it resolves to now: 1 = Cross confirms outside the active song. */
 extern int metro_confirm_cross;
 
 /* Install glyph atlas rules and ctrl face-swap hook (called once before psp_module_start). */

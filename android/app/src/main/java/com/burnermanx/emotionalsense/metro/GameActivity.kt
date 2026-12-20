@@ -178,7 +178,11 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
                     "steamdeck" -> TouchControlsOverlay.BTN_STEAMDECK
                     else -> TouchControlsOverlay.BTN_PLAYSTATION
                 }
-                val initialSwap = (cfg["confirm"] as? String) == "cross"
+                val initialSwap = when (cfg["confirm"] as? String) {
+                    "circle" -> false
+                    "cross" -> true
+                    else -> cfg["buttons"] != "nintendo"    // auto
+                }
                 val initialHapticsLevel = when (touchHaptics) {
                     "off" -> 0
                     "low" -> 1
@@ -229,8 +233,8 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         args.add("--ms"); args.add(File(root, "ms").absolutePath)
         val renderer = cfg["renderer"] as? String ?: "auto"
         if (renderer != "auto") { args.add("--renderer"); args.add(renderer) }
-        val internal = (cfg["internal_scale"] as? Number)?.toInt() ?: 1
-        if (internal > 1) { args.add("--internal-scale"); args.add(internal.toString()) }
+        val internal = (cfg["internal_scale"] as? Number)?.toInt() ?: 0
+        args.add("--internal-scale"); args.add(internal.toString())      // 0 = auto
         val fps = (cfg["fps"] as? Number)?.toInt() ?: 0
         if (fps > 0) { args.add("--fps"); args.add(fps.toString()) }
         if (cfg["verbose"] == true) args.add("--verbose")

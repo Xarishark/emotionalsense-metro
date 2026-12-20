@@ -26,10 +26,23 @@
     "args": ["--prepare", "--progress-lines", "--iso={input:game}", "--data", "{data}"],
     "label": "Recompiling the game for this computer from your disc",
     "done": ["{data}/metro_prepared.json"],
-    "keeps_copy": true
+    "keeps_copy": true,
+    "options": [
+      {
+        "id": "ai_pack",
+        "label": "Build the AI texture pack (downloads about 45 MB of tools, takes about 15 minutes)",
+        "note": "Made on this computer from your disc. It is optional and not needed to play; you can also build it later with --build-texpack. Needs Vulkan.",
+        "args": ["--build-texpack"],
+        "license": { "name": "Real-ESRGAN, BSD-3-Clause", "url": "https://github.com/xinntao/Real-ESRGAN/blob/master/LICENSE" }
+      }
+    ]
   },
   "saves": [
-    "{data}/ms/PSP/SAVEDATA"
+    "{data}/ms/PSP/SAVEDATA",
+    "{data}/metro_scores.json",
+    "{data}/metro_speed.json",
+    "{data}/editions/bs_kr/metro_scores.json",
+    "{data}/editions/bs_kr/metro_speed.json"
   ],
   "config": [
     {
@@ -62,7 +75,7 @@
     },
     {
       "id": "fever", "label": "Fever mode", "group": "Gameplay",
-      "help": "Respect starts Fever by itself and keeps your speed; Original uses the X button, as on the PSP. Club Tour always uses Original. Black Square needs a Fever effector on the song select screen.",
+      "help": "Respect starts Fever by itself and keeps your speed; Original uses the × button, as on the PSP. Club Tour always uses Original. Black Square needs a Fever effector on the song select screen.",
       "choices": [
         { "label": "Original", "set": { "fever": "\"original\"" } },
         { "label": "Respect", "set": { "fever": "\"respect\"" } }
@@ -126,16 +139,17 @@
     },
     {
       "id": "confirm", "label": "Confirm button", "group": "Controls",
-      "help": "Which button confirms in the menus outside a song: Original (circle) or Cross.",
+      "help": "Which button confirms in the menus outside a song. Automatic: × (A on an Xbox pad), and ○ (A) on a Nintendo controller.",
       "choices": [
-        { "label": "Original (circle)", "set": { "confirm": "\"original\"" } },
-        { "label": "Cross", "set": { "confirm": "\"cross\"" } }
+        { "label": "Automatic", "set": { "confirm": "\"auto\"" } },
+        { "label": "×", "set": { "confirm": "\"cross\"" } },
+        { "label": "○", "set": { "confirm": "\"circle\"" } }
       ],
-      "defaults": { "confirm": "\"original\"" }
+      "defaults": { "confirm": "\"auto\"" }
     },
     {
       "id": "buttons", "label": "Button symbols", "group": "Controls",
-      "help": "The button symbols the game draws: Auto follows the controller used last, or choose a family.",
+      "help": "The button symbols the game draws: Auto follows the controller used last (Xbox until one is seen), or choose a family.",
       "choices": [
         { "label": "Auto", "set": { "buttons": "\"auto\"" } },
         { "label": "PlayStation", "set": { "buttons": "\"playstation\"" } },
@@ -148,8 +162,9 @@
     },
     {
       "id": "internal_scale", "label": "Internal resolution", "group": "Video",
-      "help": "What the game draws at. 1x is the PSP's 480x272.",
+      "help": "What the game draws at. 1x is the PSP's 480x272; Automatic follows the screen's resolution.",
       "choices": [
+        { "label": "Automatic", "set": { "internal_scale": "0" } },
         { "label": "1x", "set": { "internal_scale": "1" } },
         { "label": "2x", "set": { "internal_scale": "2" } },
         { "label": "3x", "set": { "internal_scale": "3" } },
@@ -159,7 +174,7 @@
         { "label": "7x", "set": { "internal_scale": "7" } },
         { "label": "8x", "set": { "internal_scale": "8" } }
       ],
-      "defaults": { "internal_scale": "1" }
+      "defaults": { "internal_scale": "0" }
     },
     {
       "id": "scale", "label": "Window scale", "group": "Video",
@@ -184,11 +199,11 @@
       "defaults": { "fullscreen": "\"auto\"" }
     },
     {
-      "id": "high_fps", "label": "High frame rate", "group": "Video",
+      "id": "high_fps", "label": "Frame rate limit", "group": "Video",
       "help": "Draws extra frames between the game's own 60 per second so notes and menus move smoothly on a 75 to 240 Hz screen. Timing and score do not change.",
       "choices": [
         { "label": "Automatic", "set": { "high_fps": "\"auto\"" } },
-        { "label": "Off", "set": { "high_fps": "\"off\"" } },
+        { "label": "60 (original)", "set": { "high_fps": "\"off\"" } },
         { "label": "On", "set": { "high_fps": "\"on\"" } },
         { "label": "75 Hz", "set": { "high_fps": "\"75\"" } },
         { "label": "90 Hz", "set": { "high_fps": "\"90\"" } },
@@ -199,10 +214,30 @@
       "defaults": { "high_fps": "\"auto\"" }
     },
     {
+      "id": "vrr", "label": "Variable refresh rate (VRR)", "group": "Video",
+      "help": "G-Sync / FreeSync. Automatic detects it where the system says so; Windows does not, so choose On if your screen uses it.",
+      "choices": [
+        { "label": "Automatic", "set": { "vrr": "\"auto\"" } },
+        { "label": "On", "set": { "vrr": "\"on\"" } },
+        { "label": "Off", "set": { "vrr": "\"off\"" } }
+      ],
+      "defaults": { "vrr": "\"auto\"" }
+    },
+    {
       "id": "video_offset", "label": "Video offset (ms)", "group": "Video",
       "help": "Positive draws the notes earlier, to make up for a slow display. The in-game calibration sets this too.",
       "slider": { "key": "video_offset", "min": -200, "max": 200, "step": 1, "format": "%d" },
       "defaults": { "video_offset": "0" }
+    },
+    {
+      "id": "tex_pack", "label": "AI texture pack", "group": "Video",
+      "help": "The textures in the data folder's texpack folder (built here or your own, named as the game dumps them). Auto: on when there is a pack. Needs Vulkan.",
+      "choices": [
+        { "label": "Automatic", "set": { "tex_pack": "\"auto\"" } },
+        { "label": "On", "set": { "tex_pack": "\"on\"" } },
+        { "label": "Off", "set": { "tex_pack": "\"off\"", "tex_pack_migrated": "true" } }
+      ],
+      "defaults": { "tex_pack": "\"auto\"" }
     },
     {
       "id": "tex_filter", "label": "Texture filter", "group": "Video",

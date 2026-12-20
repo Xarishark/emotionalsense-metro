@@ -18,6 +18,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 from pathlib import Path
 from typing import Optional
@@ -28,6 +29,7 @@ import metro_config  # noqa: E402
 import metro_chd  # noqa: E402
 import metro_edition  # noqa: E402
 import metro_kit  # noqa: E402
+import metro_migrate  # noqa: E402
 import metro_pipeline  # noqa: E402
 import metro_texdl  # noqa: E402
 import metro_texpack  # noqa: E402
@@ -235,7 +237,8 @@ def update_and_restart(data_dir: Path) -> int:
     return 0
 
 
-def run_game(data_dir: Path, cfg: dict, extra_args: list, call=subprocess.call, calibrate: bool = False) -> int:
+def run_game(data_dir: Path, cfg: dict, extra_args: list, call=subprocess.call, calibrate: bool = False,
+             open_launcher=None) -> int:
     """Runs the game. Its in-game "Restart the game" (exit code 76) starts it again with launcher.json read afresh, so the options
     changed in the game apply; "Open the launcher" (75) ends here, which is the CLI's way of opening it."""
     cmd_extra = list(extra_args)
@@ -262,11 +265,89 @@ def run_game(data_dir: Path, cfg: dict, extra_args: list, call=subprocess.call, 
                 auto.stop()
         if rc == metro_config.GAME_EXIT_UPDATE:
             return update_and_restart(data_dir)
+        if rc == metro_config.GAME_EXIT_OPEN_LAUNCHER and open_launcher:
+            open_launcher()         # under a frontend there was no window to come back to, and players opened the program by hand
         if rc != metro_config.GAME_EXIT_RESTART:
             return 0 if rc == metro_config.GAME_EXIT_OPEN_LAUNCHER else rc
         restarted = True
         cfg = metro_config.load_config(data_dir)
         cmd_extra = []
+
+
+def _texpack(data_dir: Path, args, progress=None) -> int:
+    """`--build-texpack` / `--process-texqueue`. With `progress` (a frontend's preparation) stdout is left to its lines."""
+    out = sys.stderr if progress else sys.stdout
+    cfg = _apply_cli_overrides(metro_config.load_config(data_dir), args)
+    edata = metro_edition.edition_dir(data_dir, args.edition)
+    exe = metro_config.game_binary(data_dir, args.edition)
+    if not exe.is_file():
+        print(f"error: game binary not found at {exe}; run with --iso <image> --prepare first", file=sys.stderr)
+        return 1
+    stop = threading.Event()
+    signal.signal(signal.SIGINT, lambda *_: stop.set())   # Ctrl-C cancels at the next step; finished work is kept
+    try:
+        job = metro_texpack.Job(edata, exe, cfg["tex_model"], progress=progress or (lambda f: print(f"[{f * 100:3.0f}%]", file=out, flush=True)),
+                                step=lambda s: print(f"== {s}", file=out, flush=True), cancelled=stop.is_set,
+                                log=lambda s: print(s, file=out, flush=True), edition=args.edition)
+    except metro_texpack.TexPackError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    print(f"{cfg['tex_model']}: {metro_texpack.dump_estimate_text(cfg['tex_model'])}", file=out)
+    print(metro_texdl.ATTRIBUTION, file=out)
+    try:
+        n = job.run() if args.build_texpack else job.run_queue()
+        print(json.dumps({"textures": n, "pack": metro_texpack.pack_textures(edata, cfg["tex_model"]), "model": cfg["tex_model"]}), file=out)
+        return 0
+    except metro_texdl.Cancelled:
+        print("cancelled (finished steps are kept; run again to resume)", file=sys.stderr)
+        return 130
+    except Exception as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+
+
+def _own_data(asked: Optional[Path], data_dir: Path) -> bool:
+    """The player's real folder (ours or a frontend's), not one chosen by hand for a test or a script."""
+    if not metro_config.packaged() or os.environ.get("EMOTIONALSENSE_METRO_DATA", "").strip():
+        return False
+    if asked is None:
+        return True
+    frontend = [metro_config.app_dir() / metro_config.FRONTEND_DIR]
+    if os.environ.get("RECOMPLAUNCHER_DATA"):
+        frontend.append(Path(os.environ["RECOMPLAUNCHER_DATA"]))
+    return any(Path(data_dir).resolve() == f.resolve() for f in frontend)
+
+
+def _settle_data(data_dir: Path, quiet: bool) -> bool:
+    """Before anything reads the data folder: it must be writable, holds the caches, and takes what older versions kept
+    in the user's folder. False (with the reason shown) when it cannot be written: never a silent fall back."""
+    if data_dir.resolve() == (metro_config.app_dir() / metro_config.FRONTEND_DIR).resolve():
+        os.environ.setdefault("RECOMPLAUNCHER_DATA", str(data_dir))    # a managed install: no self-update, here or in the game
+    env = metro_config.cache_env(data_dir)
+    try:
+        metro_migrate.migrate(data_dir, log=lambda s: print(s, file=sys.stderr))   # before anything is made in it
+        for d in (data_dir, Path(env["TMPDIR"]), Path(env["XDG_CACHE_HOME"])):
+            d.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=data_dir, prefix=".w-"):
+            pass
+    except OSError as e:
+        import metro_i18n
+        text = metro_i18n.t("data.not_writable", path=str(data_dir), error=str(e))
+        print(f"error: {text}", file=sys.stderr)
+        if not quiet:
+            try:
+                import tkinter
+                from tkinter import messagebox
+                root = tkinter.Tk()
+                root.withdraw()
+                messagebox.showerror("EmotionalSense-Metro", text)
+                root.destroy()
+            except Exception:       # noqa: BLE001  no Tk or no display: the message above is all there is
+                pass
+        return False
+    os.environ.update(env)
+    tempfile.tempdir = env["TMPDIR"]
+    return True
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -275,7 +356,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="EmotionalSense-Metro launcher and ISO -> native binary pipeline (CE-KR / ULKS-46190).",
     )
     p.add_argument("--iso", type=Path, help="Path to player's disc image (ISO/CHD/CSO/ZSO, read-only)")
-    p.add_argument("--data", type=Path, default=None, help="Data directory (default: ~/.local/share/emotionalsense-metro)")
+    p.add_argument("--data", type=Path, default=None, help="Data directory (default: beside the program; the frontend's recompdata when there is one)")
     p.add_argument("--kit", type=Path, default=None, help="Build kit directory (default: next to the launcher or <repo>/kit)")
     p.add_argument("--progress-lines", action="store_true",
                    help="with --prepare: print 'progress <0..1> <step>' lines on stdout for a frontend")
@@ -298,7 +379,7 @@ def build_parser() -> argparse.ArgumentParser:
     # Host options supported by game/host.c
     p.add_argument("--renderer", choices=metro_config.RENDERER_VALUES, default=None, help="Renderer backend")
     p.add_argument("--scale", type=int, choices=range(0, 9), default=None, help="Window scale (0=auto, 1..8)")
-    p.add_argument("--internal-scale", type=int, choices=range(1, 9), default=None, help="Internal scale (1..8)")
+    p.add_argument("--internal-scale", type=int, choices=range(0, 9), default=None, help="Internal scale (1..8, 0 = by the screen)")
     p.add_argument("--fullscreen", choices=metro_config.FULLSCREEN_VALUES, default=None, help="Window mode")
     p.add_argument("--fps", type=int, default=None, help="FPS limit (0=default)")
     p.add_argument("--verbose", action="store_true", default=None, help="Enable verbose game log")
@@ -328,8 +409,10 @@ def build_parser() -> argparse.ArgumentParser:
                    help="Menu confirm button outside active song (default: original)")
     p.add_argument("--high-fps", default=None,
                    help="High-FPS lane extrapolation: auto, off, on, or Hz > 60 (default: auto)")
+    p.add_argument("--vrr", choices=metro_config.VRR_VALUES, default=None,
+                   help="Variable refresh rate (G-Sync, FreeSync): auto (detected where the system says; not on Windows), on, off (default: auto)")
     p.add_argument("--tex-pack", default=None,
-                   help="Texture pack: off, on (<data>/texpack), or custom directory (default: off)")
+                   help="Texture pack: auto (on when <data>/texpack has one), on, off, or custom directory (default: auto)")
     p.add_argument("--tex-filter", choices=metro_config.TEX_FILTER_VALUES, default=None,
                    help="Real-time 4x texture filter (default: off; Vulkan only)")
     p.add_argument("--tex-model", choices=metro_config.TEX_MODEL_VALUES, default=None,
@@ -369,7 +452,7 @@ def _apply_cli_overrides(cfg: dict, args: argparse.Namespace) -> dict:
     if args.edition is not None:
         merged["edition"] = args.edition
     for key in ("renderer", "scale", "internal_scale", "fullscreen", "fps", "verbose", "perf", "trace_audio",
-                *metro_config.RESPECT_KEYS, "unlock_all", *metro_config.BS_PLAY, "link_charts", "buttons", "confirm", "high_fps",
+                *metro_config.RESPECT_KEYS, "unlock_all", *metro_config.BS_PLAY, "link_charts", "buttons", "confirm", "high_fps", "vrr",
                 "tex_pack", "tex_filter", "tex_model", "texpack_auto", "audio_buf", "audio_offset", "video_offset", "theme", "language", "app_update_check"):
         val = getattr(args, key)
         if val is not None:
@@ -397,6 +480,9 @@ def main(argv: Optional[list[str]] = None) -> int:
         return 0
 
     data_dir = args.data if args.data is not None else metro_config.default_data_dir()
+    if not (args.check_iso or args.shots or args.smoke) and _own_data(args.data, data_dir):
+        if not _settle_data(data_dir, quiet=args.progress_lines):
+            return 1
     _kit = args.kit or metro_kit.default_kit_dir()
     metro_chd.set_libchdr_dir(_kit if _kit.exists() else None)
     if args.edition is None and not args.prepare:        # the default edition: the saved one, if it is ready
@@ -433,39 +519,18 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(json.dumps(info, indent=2, sort_keys=True))
         return 0
 
-    if args.process_texqueue or args.build_texpack:
-        cfg = _apply_cli_overrides(metro_config.load_config(data_dir), args)
-        edata = metro_edition.edition_dir(data_dir, args.edition)
-        exe = metro_config.game_binary(data_dir, args.edition)
-        if not exe.is_file():
-            print(f"error: game binary not found at {exe}; run with --iso <image> --prepare first", file=sys.stderr)
-            return 1
-        stop = threading.Event()
-        signal.signal(signal.SIGINT, lambda *_: stop.set())   # Ctrl-C cancels at the next step; finished work is kept
-        try:
-            job = metro_texpack.Job(edata, exe, cfg["tex_model"], progress=lambda f: print(f"[{f * 100:3.0f}%]", flush=True),
-                                    step=lambda s: print(f"== {s}", flush=True), cancelled=stop.is_set,
-                                    log=lambda s: print(s, flush=True), edition=args.edition)
-        except metro_texpack.TexPackError as e:
-            print(f"error: {e}", file=sys.stderr)
-            return 1
-        print(f"{cfg['tex_model']}: {metro_texpack.dump_estimate_text(cfg['tex_model'])}")
-        print(metro_texdl.ATTRIBUTION)
-        try:
-            n = job.run() if args.build_texpack else job.run_queue()
-            print(json.dumps({"textures": n, "pack": metro_texpack.pack_textures(edata), "model": cfg["tex_model"]}))
-            return 0
-        except metro_texdl.Cancelled:
-            print("cancelled (finished steps are kept; run again to resume)", file=sys.stderr)
-            return 130
-        except Exception as e:
-            print(f"error: {e}", file=sys.stderr)
-            return 1
+    if (args.process_texqueue or args.build_texpack) and not args.prepare:    # with --prepare it runs after it
+        return _texpack(data_dir, args)
 
     if args.prepare:
         import metro_i18n
         metro_i18n.set_language(args.language or metro_config.load_config(data_dir)["language"])
-        lines = ProgressLines() if args.progress_lines else None
+        lines = ProgressLines(hi=0.5 if args.build_texpack else 1.0) if args.progress_lines else None
+
+        def textures() -> None:     # optional: a failure is reported and never fails the preparation
+            if args.build_texpack:
+                _texpack(data_dir, args, ProgressLines(lo=0.5).progress if lines else None)
+
         log = (lambda s: print(s, file=sys.stderr)) if lines else print
         prog = lines.progress if lines else (lambda f, s: None)
         if args.iso is None:
@@ -482,6 +547,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                 metro_config.mark_prepared(data_dir, args.edition, done=True)
                 if lines:
                     lines.emit(1.0, "done")
+                textures()
                 if not args.run:
                     return 0
             else:
@@ -521,6 +587,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                 cfg["edition"] = args.edition
             metro_config.save_config(data_dir, cfg)
             print(f"Prepared: {exe}", file=sys.stderr if lines else sys.stdout)
+            textures()
             if not args.run:
                 return 0
 
@@ -532,7 +599,8 @@ def main(argv: Optional[list[str]] = None) -> int:
                 return 0
             print(f"error: game binary not found at {exe}; run with --iso <image> --prepare first", file=sys.stderr)
             return 2
-        return run_game(data_dir, cfg, extra_args, calibrate=args.calibrate)
+        return run_game(data_dir, cfg, extra_args, calibrate=args.calibrate,
+                        open_launcher=lambda: _open_window(data_dir, args.jobs))
 
     if args.shots is not None:
         import metro_gui

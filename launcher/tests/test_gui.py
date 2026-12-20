@@ -28,6 +28,9 @@ class Host:
     def __init__(self, iso=None):
         self.calls, self.iso = [], iso
 
+    def use_browser(self):
+        return False
+
     def ask_iso(self):
         return self.iso
 
@@ -200,7 +203,7 @@ class TestWindowsPaths(unittest.TestCase):
     def test_windows_data_dir_and_short_path(self):
         from unittest import mock
         with mock.patch.object(sys, "platform", "win32"), mock.patch.dict("os.environ", {"LOCALAPPDATA": r"C:\Users\p\AppData\Local"}, clear=True):
-            self.assertEqual(metro_config.default_data_dir().name, "emotionalsense-metro")
+            self.assertEqual(metro_config.default_data_dir().name, metro_config.DATA_NAME)
             s = metro_gui.short_path(Path("C:/Users/p/AppData/Local/a/b/c/d/emotionalsense-metro"), 120)
             self.assertIn("...", s)
             self.assertTrue(s.endswith("d/emotionalsense-metro") or s.endswith("d\\emotionalsense-metro"))
@@ -231,7 +234,7 @@ class TestI18n(unittest.TestCase):
                 for ch in s:
                     if ord(ch) < 0x20:
                         continue
-                    cm = cmaps["en"] if ord(ch) < 0x2000 or cjk is None else cjk
+                    cm = cmaps["en"] if ord(ch) < 0x2000 or cjk is None or ch in th.LATIN_ONLY else cjk
                     self.assertIn(ord(ch), cm, f"{code} {key}: U+{ord(ch):04X} {ch!r}")
 
 
@@ -239,8 +242,33 @@ class TestOptions(unittest.TestCase):
     def test_every_config_key_has_a_row(self):
         rows = {k for _, keys in metro_gui.OPTION_TABS for k in keys}
         for key in metro_config.CONFIG_DEFAULTS:
-            if key not in ("edition", "calib_prompted"):
+            if key not in ("edition", "calib_prompted", "tex_pack_migrated", "internal_scale_migrated", "fps"):
                 self.assertIn(key, rows, key)
+
+    def test_a_model_without_a_pack_is_offered_on_leaving_the_options(self):
+        with tempfile.TemporaryDirectory() as td:
+            ui = ui_in(td)
+            offered = []
+            with mock.patch.object(ui, "ready_editions", return_value=["ce_kr"]), mock.patch.object(ui, "offer_textures", offered.append):
+                ui.model_was = ui.cfg["tex_model"]
+                ui.offer_chosen_model()                                    # nothing changed
+                ui.model_was, ui.cfg["tex_model"] = "avideo4", "dat2"
+                ui.offer_chosen_model()
+                ui.offer_chosen_model()                                    # once per visit
+            self.assertEqual(offered, ["ce_kr"])
+
+    def test_a_model_picked_in_game_is_offered_when_the_game_ends(self):
+        with tempfile.TemporaryDirectory() as td:
+            ui = ui_in(td, tex_model="dat2")                              # what the game's options wrote
+            ui.model_was, ui.auto = "avideo4", None
+            ui.running = mock.Mock(returncode=0, poll=mock.Mock(return_value=0))
+            app = metro_gui.App.__new__(metro_gui.App)
+            app.ui, app.q, app.edatas, app._anim = ui, queue.Queue(), [], True
+            app.root, app.pad, app.bring_back = mock.Mock(), mock.Mock(), mock.Mock()
+            offered = []
+            with mock.patch.object(ui, "ready_editions", return_value=["ce_kr"]), mock.patch.object(ui, "offer_textures", offered.append):
+                app.tick()
+            self.assertEqual(offered, ["ce_kr"])
 
     def test_each_option_cycles_and_is_written_to_launcher_json(self):
         with tempfile.TemporaryDirectory() as td:
@@ -264,7 +292,7 @@ class TestOptions(unittest.TestCase):
 
     def test_loaded_values_show_in_the_rows_and_survive_a_restart(self):
         with tempfile.TemporaryDirectory() as td:
-            saved = dict(renderer="vulkan", scale=3, internal_scale=4, fullscreen="1", fps=144, verbose=True, perf=True,
+            saved = dict(renderer="vulkan", scale=3, internal_scale=4, fullscreen="1", verbose=True, perf=True,
                          trace_audio=True, speed="respect", fever="respect", score="respect", unlock_all="off",
                          buttons="xbox", confirm="cross", high_fps="120", tex_pack="/some/pack", tex_filter="lanczos",
                          tex_model="dat2", audio_buf="40", audio_offset=-35, theme="dark", language="pt-BR")
@@ -362,7 +390,7 @@ class TestScreens(unittest.TestCase):
     def test_every_screen_in_every_theme_and_language(self):
         with tempfile.TemporaryDirectory() as td, tempfile.TemporaryDirectory() as out:
             files = metro_gui.shots(Path(out), Path(td), langs=metro_i18n.LANGS)
-            self.assertEqual(len(files), len(metro_i18n.LANGS) * 2 * (6 + len(metro_gui.OPTION_TABS)))
+            self.assertEqual(len(files), len(metro_i18n.LANGS) * 2 * (7 + len(metro_gui.OPTION_TABS)))
             from PIL import Image
             for f in files[:: 7]:
                 with Image.open(f) as im:

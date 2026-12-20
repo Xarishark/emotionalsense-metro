@@ -5,9 +5,8 @@ game-controller API is used, with no video subsystem, so it never touches the
 Tk window. Polling is non-blocking: Pad.poll() returns the navigation keys
 ("up", "down", "left", "right", "ok", "back", "tab_prev", "tab_next", "theme") produced since the last call.
 
-South (A) and east (B) follow the confirm setting, the same way the game's
-menus do: with circle confirming, east (B, the PSP circle) is OK and south (A,
-the cross) is Back; with cross confirming it is the other way round. The d-pad
+South (A/cross) and east (B/circle) follow the confirm setting, the same way the game's menus do: "auto" makes south
+OK and east Back, the other way round on a Nintendo pad (its A is east). The d-pad
 and the left stick move; Start is OK; Y (north) swaps the theme; direction keys repeat while held.
 If SDL2 or a controller is missing, the pad is simply inactive.
 """
@@ -61,7 +60,10 @@ class Pad:
         self._stuck = set()    # (device, key) already "pressed" when first seen: ignored until released once
         self._axis = {}        # (device, key) -> past the dead zone (hysteresis)
         self._ngc = -1
-        self.confirm_cross = False
+        self.confirm = "auto"       # the launcher's option: auto | cross | circle
+        self.style = "auto"         # the symbols option: a chosen family also decides what "auto" confirms
+        self.kind = "xbox"          # family of the controller that pressed last: xbox | playstation | nintendo
+        self.kinds = []             # one per open controller
         if os.environ.get("EMOTIONALSENSE_METRO_NO_PAD"):
             return
         for c in _candidates(kit):
@@ -86,7 +88,11 @@ class Pad:
         s.SDL_SetHint.argtypes = [ctypes.c_char_p, ctypes.c_char_p]
         s.SDL_SetHint(b"SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", b"1")
         # positional face buttons: the bottom one is always the cross, even on a Nintendo pad
-        s.SDL_SetHint(b"SDL_GAMECONTROLLER_USE_BUTTON_LABELS", b"0")
+        # 2 = override: Steam sets this in the environment, and the confirm rule needs positions
+        s.SDL_SetHintWithPriority.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_int]
+        s.SDL_SetHintWithPriority(b"SDL_GAMECONTROLLER_USE_BUTTON_LABELS", b"0", 2)
+        if hasattr(s, "SDL_GameControllerGetType"):     # SDL 2.0.12
+            s.SDL_GameControllerGetType.argtypes = [ctypes.c_void_p]
         if s.SDL_Init(INIT_GAMECONTROLLER) != 0:
             self.sdl = None
             return
@@ -118,7 +124,16 @@ class Pad:
             g = s.SDL_GameControllerOpen(i)
             if g:
                 self.gcs.append(g)
+        self.kinds = [self._kind_of(g) for g in self.gcs]
+        if self.kinds:
+            self.kind = self.kinds[0]
         self._reset()
+
+    def _kind_of(self, g) -> str:
+        """xbox | playstation | nintendo (xbox when this SDL cannot tell)."""
+        get = getattr(self.sdl, "SDL_GameControllerGetType", None)
+        t = get(g) if get else 0
+        return "playstation" if t in (3, 4, 7) else "nintendo" if t in (5, 11, 12, 13) else "xbox"   # PS3/4/5; Switch
 
     def _reset(self):
         """The device set changed: whatever is down now was down before we looked (or is a
@@ -139,7 +154,9 @@ class Pad:
             b = lambda n: bool(s.SDL_GameControllerGetButton(g, n))  # noqa: E731
             lx, ly = s.SDL_GameControllerGetAxis(g, AX_LX), s.SDL_GameControllerGetAxis(g, AX_LY)
             south, east = b(BTN_A), b(BTN_B)
-            ok, back = (south, east) if self.confirm_cross else (east, south)
+            family = self.kinds[d] if self.style == "auto" else self.style
+            cross = self.confirm == "cross" or (self.confirm == "auto" and family != "nintendo")
+            ok, back = (south, east) if cross else (east, south)
             for key, hit in (("up", b(BTN_UP) or self._ax(d, "up", -ly)),
                              ("down", b(BTN_DOWN) or self._ax(d, "down", ly)),
                              ("left", b(BTN_LEFT) or self._ax(d, "left", -lx)),
@@ -177,6 +194,7 @@ class Pad:
                     self._held[k] = True
                     self._next[k] = now + REPEAT_FIRST
                     out.append(k[1])
+                    self.kind = self.kinds[k[0]]
                 elif k[1] in ("up", "down", "left", "right") and now >= self._next[k]:
                     # One move per poll at most, never a burst after a slow frame: the next
                     # one is due REPEAT_NEXT after this one (after the due time, not "now",
@@ -184,6 +202,7 @@ class Pad:
                     nxt = self._next[k] + REPEAT_NEXT
                     self._next[k] = nxt if nxt > now else now + REPEAT_NEXT
                     out.append(k[1])
+                    self.kind = self.kinds[k[0]]
             else:
                 self._held[k] = False
                 self._stuck.discard(k)

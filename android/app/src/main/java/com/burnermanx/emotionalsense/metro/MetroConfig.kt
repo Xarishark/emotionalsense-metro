@@ -21,7 +21,7 @@ object MetroConfig {
         "edition" to "ce_kr",
         "renderer" to "auto",
         "scale" to 0,
-        "internal_scale" to 1,
+        "internal_scale" to 0,        // 0 = by the screen's resolution (at most 2x here)
         "fullscreen" to "auto",
         "fps" to 0,
         "verbose" to false,
@@ -36,9 +36,12 @@ object MetroConfig {
         "green_notes" to "normal",
         "link_charts" to "on",
         "buttons" to "auto",
-        "confirm" to "original",
+        "confirm" to "auto",
         "high_fps" to "auto",
-        "tex_pack" to "off",
+        "vrr" to "auto",
+        "tex_pack" to "auto",
+        "internal_scale_migrated" to true,
+        "tex_pack_migrated" to true,
         "tex_filter" to "off",
         "tex_model" to "avideo4",
         "texpack_auto" to "on",
@@ -62,16 +65,16 @@ object MetroConfig {
         "green_notes" to listOf("original", "normal"),
     )
     val BUTTONS_VALUES = listOf("auto", "playstation", "xbox", "steamdeck", "nintendo", "keyboard")
-    val CONFIRM_VALUES = listOf("original", "cross")
+    val CONFIRM_VALUES = listOf("auto", "cross", "circle")
     val HIGH_FPS_VALUES = listOf("auto", "off", "on", "75", "90", "120", "144", "240")
-    val TEX_PACK_VALUES = listOf("off", "on")
+    val TEX_PACK_VALUES = listOf("auto", "on", "off")
     val TEX_FILTER_VALUES = listOf("off", "lanczos")
     val TEX_MODEL_VALUES = listOf("avideo4", "dat2")
     val THEME_VALUES = listOf("system", "light", "dark")
     val LANGUAGE_VALUES = listOf("auto", "en", "pt-BR", "es", "ja", "ko")
     val AUDIO_BUF_VALUES = listOf("auto", "low", "normal", "high", "16", "24", "32", "40", "60")
     val FPS_CHOICES = listOf("0", "30", "60", "75", "90", "120", "144", "165", "240")
-    val BOOLEAN_KEYS = setOf("verbose", "perf", "trace_audio", "calib_prompted")
+    val BOOLEAN_KEYS = setOf("verbose", "perf", "trace_audio", "calib_prompted", "tex_pack_migrated", "internal_scale_migrated")
     // Options that only one edition has (metro_edition.EDITION_ONLY).
     val EDITION_ONLY: Map<String, String> = mapOf("key_match" to "bs_kr", "green_notes" to "bs_kr")
 
@@ -79,7 +82,7 @@ object MetroConfig {
         "edition" to Edition.ALL.map { it.key },
         "renderer" to RENDERER_VALUES,
         "scale" to (0..8).map { it.toString() },
-        "internal_scale" to (1..8).map { it.toString() },
+        "internal_scale" to (0..8).map { it.toString() },
         "fullscreen" to FULLSCREEN_VALUES,
         "fps" to FPS_CHOICES,
         "high_fps" to HIGH_FPS_VALUES,
@@ -109,7 +112,7 @@ object MetroConfig {
     // What the Android launcher shows: the PC tabs and keys minus the ones that make no sense on a phone
     // (scale/fullscreen), the AI texture pack (not built on Android yet) and the open-data action.
     val UI_TABS: List<Pair<String, List<String>>> = listOf(
-        "video" to listOf("renderer", "internal_scale", "fps", "high_fps"),
+        "video" to listOf("renderer", "internal_scale", "high_fps"),
         "textures" to listOf("tex_filter"),
         "controls" to listOf("buttons", "confirm", "touch_mode", "touch_layout", "touch_haptics"),
         "rules" to listOf("speed", "fever", "score", "judgment", "unlock_all", "key_match", "green_notes", "link_charts"),
@@ -193,7 +196,7 @@ object MetroConfig {
         textOf(raw.opt("edition"))?.let { if (Edition.get(it) != null) cfg["edition"] = it }
         textOf(raw.opt("renderer"))?.let { if (it in RENDERER_VALUES) cfg["renderer"] = it }
         intOf(raw.opt("scale"))?.let { if (it in 0..8) cfg["scale"] = it }
-        intOf(raw.opt("internal_scale"))?.let { if (it in 1..8) cfg["internal_scale"] = it }
+        intOf(raw.opt("internal_scale"))?.let { if (it in 0..8) cfg["internal_scale"] = it }
         textOf(raw.opt("fullscreen"))?.let {
             var v = it.trim().lowercase()
             if (v == "window" || v == "false") v = "0"
@@ -215,7 +218,7 @@ object MetroConfig {
         }
         textOf(raw.opt("tex_pack"))?.let {
             val v = it.trim()
-            if (v in TEX_PACK_VALUES || (v.isNotEmpty() && v != "auto")) cfg["tex_pack"] = v
+            if (v.isNotEmpty()) cfg["tex_pack"] = v
         }
         textOf(raw.opt("tex_filter"))?.let { if (it in TEX_FILTER_VALUES) cfg["tex_filter"] = it }
         textOf(raw.opt("tex_model"))?.let { if (it in TEX_MODEL_VALUES) cfg["tex_model"] = it }
@@ -235,7 +238,15 @@ object MetroConfig {
         val f = File(root, "launcher.json")
         try {
             val text = f.readText(Charsets.UTF_8)
-            return validate(JSONObject(text))
+            val raw = JSONObject(text)
+            // before `auto`, "off" was only the default (metro_config.load_config)
+            if (raw.optString("tex_pack") == "off" && !raw.has("tex_pack_migrated") && !File(root, "texpack/.metro-complete").exists()) {
+                raw.put("tex_pack", "auto")
+            }
+            if (raw.opt("internal_scale") == 1 && !raw.has("internal_scale_migrated")) {
+                raw.put("internal_scale", 0)
+            }
+            return validate(raw)
         } catch (_: Exception) {
             return CONFIG_DEFAULTS.toMutableMap()
         }

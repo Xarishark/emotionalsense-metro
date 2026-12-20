@@ -80,14 +80,18 @@ static const opt_def k_opt[] = {
     { "check_update", "Check for updates", 0, LIVE_YES, 1, { "open" }, { "Check >" } },
     { "buttons", "Button symbols", 1, LIVE_NO, 6, { "auto", "playstation", "xbox", "steamdeck", "nintendo", "keyboard" },
       { "Auto", "PlayStation", "Xbox", "Steam Deck", "Nintendo", "Keyboard" } },
-    { "confirm", "Confirm button", 1, LIVE_NO, 2, { "original", "cross" }, { "Circle (original)", "Cross" } },
+    { "confirm", "Confirm button", 1, LIVE_NO, 3, { "auto", "cross", "circle" }, { "Auto", "\xC3\x97", "\xE2\x97\x8B" } },   /* x and o */
 #ifdef __ANDROID__
     { "touch_haptics", "Touch haptics", 1, LIVE_YES, 4,
       { "off", "low", "medium", "high" }, { "Off", "Low", "Medium", "High" } },
 #endif
-    { "high_fps", "High frame rate", 2, LIVE_NO, 8, { "auto", "off", "on", "75", "90", "120", "144", "240" },
-      { "Auto", "Off", "On", "75 Hz", "90 Hz", "120 Hz", "144 Hz", "240 Hz" } },
-    { "tex_pack", "AI texture pack", 2, LIVE_NO, 2, { "off", "on" }, { "Off", "On" } },
+    { "high_fps", "Frame rate limit", 2, LIVE_NO, 8, { "auto", "off", "on", "75", "90", "120", "144", "240" },
+      { "Auto", "60", "On", "75 Hz", "90 Hz", "120 Hz", "144 Hz", "240 Hz" } },
+#ifndef __ANDROID__
+    { "vrr", "VRR (G-Sync/FreeSync)", 2, LIVE_NO, 3, { "auto", "on", "off" }, { "Auto", "On", "Off" } },
+#endif
+    { "tex_pack", "AI texture pack", 2, LIVE_NO, 3, { "auto", "on", "off" }, { "Auto", "On", "Off" } },
+    { "tex_model", "AI texture model", 2, LIVE_NO, 2, { "avideo4", "dat2" }, { "avideo4", "DAT2" } },
     { "tex_filter", "Texture filter", 2, LIVE_NO, 2, { "off", "lanczos" }, { "Off", "Lanczos 4x" } },
     { "audio_buf", "Audio buffer", 2, LIVE_NO, 4, { "auto", "low", "normal", "high" }, { "Auto", "Low", "Normal", "High" } },
     { "calibrate_av", "Calibrate audio & video", 2, LIVE_YES, 1, { "open" }, { "Open >" } },
@@ -246,6 +250,8 @@ static void opt_set(int o, int i) {
     const opt_def *d = &k_opt[o];
     g_val[o] = i;
     int w = g_root[0] ? es_json_set(g_root, d->key, d->val[i]) : -1;
+    /* an "off" chosen here is the player's: without the mark the launcher would take it for the old default */
+    if (g_root[0] && !strcmp(d->key, "tex_pack")) es_json_set(g_root, "tex_pack_migrated", "true");
     if (!strcmp(d->key, "speed")) metro_speed_respect = i;
     else if (!strcmp(d->key, "fever")) metro_fever_respect = i;
     else if (!strcmp(d->key, "score")) metro_score_respect = i;
@@ -713,7 +719,11 @@ static void draw_options(uint32_t *px, int w, int h) {
             snprintf(avs, sizeof avs, "A:%+d V:%+d ms", metro_audio_offset_ms, metro_video_offset_ms);
             text_c(px, w, h, avs, 0, 10.0f, S, colv + 55.0f * S, ry, col, 1.0f);
         } else {
-            text_c(px, w, h, d->str[g_val[g_vis[vi]]], 0, 11.0f, S, colv + 55.0f * S, ry, col, 1.0f);
+            const char *v = d->str[g_val[g_vis[vi]]];
+            if (!strcmp(v, "\xE2\x97\x8B"))       /* the circle button: the menu's font has no such glyph */
+                ring_rrect(px, w, h, colv + 55.0f * S, ry, 3.6f * S, 3.6f * S, 3.6f * S, 0.9f * S, col);
+            else
+                text_c(px, w, h, v, 0, strcmp(v, "\xC3\x97") ? 11.0f : 16.0f, S, colv + 55.0f * S, ry, col, 1.0f);   /* a lone x reads small */
             if (on && d->n > 1) {   /* an action row has no arrows */
                 draw_tri(px, w, h, colv - 4.0f * S, ry, 5.0f * S, -1, DLG_ON);
                 draw_tri(px, w, h, colv + 114.0f * S, ry, 5.0f * S, 1, DLG_ON);

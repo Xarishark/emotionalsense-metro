@@ -91,12 +91,13 @@ launcher's options. Under RecompLauncher or Quiver it never runs: they update th
 
 ## Where your data lives
 
-- **Linux:** `~/.local/share/emotionalsense-metro` (or `$XDG_DATA_HOME/emotionalsense-metro`).
-- **Windows:** `%LOCALAPPDATA%\emotionalsense-metro`.
+- **PC:** in `EmotionalSense-Metro-data/`, beside the program (the AppImage or the `.exe`), so keep it in a
+  folder you can write to. Installed by RecompLauncher or Quiver Launcher, it is their `recompdata/` in the
+  same folder. What earlier versions kept in `~/.local/share` or `%LOCALAPPDATA%` is moved there on the first
+  start; nothing is deleted.
 - **Android:** the app's private data folder; the disc is extracted there after you pick it with the system file picker.
 
-`--data <folder>` chooses another folder; RecompLauncher and Quiver Launcher pass
-their own. The folder holds the extracted disc, the generated C, the built game,
+`--data <folder>` chooses another folder. The folder holds the extracted disc, the generated C, the built game,
 your PSP save (`ms/PSP/SAVEDATA/ULKS46190<>/SD.BIN` and `ULKS46189<>/SD.BIN`, shared between the two editions),
 `launcher.json`, the logs and the crash reports. Black Square's own edition files live
 under `editions/bs_kr/`. Nothing is written to the registry, and nothing is sent anywhere.
@@ -106,7 +107,7 @@ under `editions/bs_kr/`. Nothing is written to the registry, and nothing is sent
 | Keyboard | Controller | PSP |
 |---|---|---|
 | Arrows | D-pad | D-pad |
-| Z / X / A / S | A / B / X / Y | cross / circle / square / triangle |
+| Z / X / A / S | A / B / X / Y | × / ○ / □ / △ |
 | Q / W | LB, LT / RB, RT | L / R |
 | E / R | LT / RT | analog stick left / right |
 | Enter / Backspace | Start / Back | Start / Select |
@@ -114,9 +115,9 @@ under `editions/bs_kr/`. Nothing is written to the registry, and nothing is sent
 | F11 | | full screen at the rate chosen in the launcher <-> window |
 | Esc | | on the title screen: quit the game (asks first) |
 
-The PSP game confirms with circle; Western players expect cross. The launcher's
-**Confirm button** option is `Original` (circle) or `Cross`; it only applies to menus,
-never to the lanes. Quitting from the title screen returns to the launcher.
+In the menus **× (A on an Xbox pad) confirms and ○ (B) cancels**; on a Nintendo controller A confirms and B cancels.
+The launcher's **Confirm button** option can fix it to × or ○. It only applies to menus, never to the lanes (the
+Korean discs themselves confirm with ○). Quitting from the title screen returns to the launcher.
 
 Android supports **adaptive touch controls** (curved-fan gameplay layouts matching 2B/4B/5B/6B/FX with
 lane-color highlights, a floating drag-anywhere analog stick, and screen-aware menu buttons), a refreshed
@@ -133,18 +134,18 @@ a restart are applied by **Restart the game**.
 |---|---|
 | Language | launcher and in-game prompts: Automatic, Portuguese (Brazil), English, Spanish, Japanese, Korean |
 | Theme | the launcher's look: follow the system, the light Clazziquai Edition look or the dark Black Square look |
-| Internal resolution | 1x to 8x; 1x is the PSP's 480x272 |
+| Internal resolution | **Automatic** (follows the screen's resolution, up to 4x) or 1x to 8x; 1x is the PSP's 480x272 |
 | Window scale / mode | window size and whether the game starts in a window or full screen |
-| High frame rate | draws extra frames between the game's own 60 per second on a 75 to 240 Hz screen; timing and score do not change |
+| Frame rate limit | **Automatic** follows the screen's refresh rate (75 to 240 Hz draws extra frames between the game's own 60); timing and score do not change |
 | Speed system | **Original**: the PSP speeds. **Respect**: Auto Velocity, steps of 0.1 from 1.0 to 7.0, the same look at any BPM |
-| Fever mode | **Original**: the X button. **Respect**: the Fever starts by itself and the lane keeps your speed (on Black Square, pick a Fever effector with Triangle on song select: with OFF there is no Fever) |
+| Fever mode | **Original**: the × button. **Respect**: the Fever starts by itself and the lane keeps your speed (on Black Square, pick a Fever effector with △ on song select: with OFF there is no Fever) |
 | Scoring system | **Original**: the PSP score. **Respect**: your judgment percentage out of 1,000,000 |
 | Unlock all songs / items | all songs, modes and items; what the game saves while it is on stays unlocked |
 | Black Square: wrong-key judgement | **Original** counts the note; **Strict** makes a wrong key a BREAK, as in Black Square Japan |
 | Black Square: green notes | **Original** mutes the music when missed; **Normal** makes them ordinary notes |
 | Link Disc charts | Clazziquai Edition uses the Link Disc charts from the Black Square disc (needs the Black Square disc prepared) |
-| Button symbols | **Auto** follows the controller used last, or choose PlayStation, Xbox, Steam Deck, Nintendo or Keyboard |
-| Confirm button | circle (Original) or cross in menus, outside a song |
+| Button symbols | **Auto** follows the controller used last (Xbox until one is seen; PlayStation for PS3/PS4/PS5 pads), or choose PlayStation, Xbox, Steam Deck, Nintendo or Keyboard |
+| Confirm button | Automatic (×/A; A on Nintendo), × or ○, in menus, outside a song |
 | Audio buffer / score delay | tune the audio prefill and the delay of notes against the music, by ear |
 | Calibrate audio & video | built-in audio and video latency calibration plus a playable 4B test pattern (available in the launcher and in-game Options) |
 | Touch controls & haptics (Android) | choose adaptive curved-fan controls, classic pad, or hidden, and set button vibration intensity (auto-hides when a gamepad is connected) |

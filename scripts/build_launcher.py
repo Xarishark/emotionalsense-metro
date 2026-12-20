@@ -124,7 +124,7 @@ def main() -> int:
            "--hidden-import", "metro_gui", "--hidden-import", "metro_theme", "--hidden-import", "metro_kit",
            "--hidden-import", "metro_pipeline", "--hidden-import", "metro_config", "--hidden-import", "metro_edition",
            "--hidden-import", "metro_chd", "--hidden-import", "metro_cso", "--hidden-import", "metro_prxreloc",
-           "--hidden-import", "metro_texpack", "--hidden-import", "metro_texdl", "--hidden-import", "metro_pad",
+           "--hidden-import", "metro_texpack", "--hidden-import", "metro_texdl", "--hidden-import", "metro_migrate", "--hidden-import", "metro_pad",
            "--hidden-import", "metro_i18n", "--hidden-import", "metro_env",
            "--hidden-import", "tkinter.filedialog", "--hidden-import", "PIL.ImageTk", "--hidden-import", "numpy",
            ]

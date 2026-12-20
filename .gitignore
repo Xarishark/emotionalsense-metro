@@ -36,3 +36,5 @@ android/build/
 android/local.properties
 android/app/build/
 android/app/.cxx/
+EmotionalSense-Metro-data/
+recompdata/

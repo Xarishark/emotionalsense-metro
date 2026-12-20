@@ -22,7 +22,7 @@ for spec in "$@"; do
     # the launcher's root launcher.json (a different folder from the edition's --data, as for the Black Square) and the old values it also puts on the command line / environment
     printf '{"buttons": "playstation", "audio_buf": "normal"}\n' > "$cfg/launcher.json"
     log="$tmp/$ed$mode.log"; rc=0
-    env EMOTIONALSENSE_METRO_LOG=1 EMOTIONALSENSE_LAUNCHER_BACK=1 EMOTIONALSENSE_METRO_BUTTONS=playstation EMOTIONALSENSE_METRO_SCRIPT="@$root/scripts/routes/shell_restart${mode:+_$mode}.script" \
+    env EMOTIONALSENSE_METRO_LOG=1 EMOTIONALSENSE_LAUNCHER_BACK=1 EMOTIONALSENSE_METRO_BUTTONS=playstation EMOTIONALSENSE_METRO_CONFIRM=circle EMOTIONALSENSE_METRO_SCRIPT="@$root/scripts/routes/shell_restart${mode:+_$mode}.script" \
         timeout 120 "$METRO_SHELL" --game "$ed=$lib,$d" --start "$ed" --window 480x272 --config "$cfg" --frames 800 -- --buttons playstation --audio-buf normal --fps 600 >"$log" 2>&1 || rc=$?
     fail() { echo "FAIL [${ed}_shell_restart]: $1" >&2; grep "^shell:\|^run \|^options:\|^exit:\|^restart:\|^buttons:" "$log" >&2; exit 1; }
     [ "$rc" -eq 0 ] || fail "shell exit code $rc"

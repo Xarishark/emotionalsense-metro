@@ -303,6 +303,15 @@ def ensure_tools(data: Path, progress: Callable[[float], None] = lambda f: None,
     return out
 
 
+def ort_dir(data: Path) -> Path:
+    variant = ort_variant()
+    return Path(data) / "tools" / "ort" / (variant + "-" + ort_wheel(variant)[1][:8])
+
+
+def dat2_weights(data: Path) -> Path:
+    return Path(data) / "tools" / "models" / "4xTextureDAT2_otf_fp32_opset17.onnx"
+
+
 def ensure_ort(data: Path, progress: Callable[[float], None] = lambda f: None,
                cancelled: Callable[[], bool] = lambda: False,
                log: Callable[[str], None] = lambda s: None):
@@ -314,7 +323,7 @@ def ensure_ort(data: Path, progress: Callable[[float], None] = lambda f: None,
     else:
         variant = ort_variant()
         url, sha, _mb = ort_wheel(variant)
-        dest = data / "tools" / "ort" / (variant + "-" + sha[:8])
+        dest = ort_dir(data)
         if not (dest / "onnxruntime").is_dir():
             log(f"downloading ONNX Runtime ({variant})")
             z = data / "tools" / "dl" / Path(url).name
@@ -329,7 +338,7 @@ def ensure_ort(data: Path, progress: Callable[[float], None] = lambda f: None,
 
 def ensure_model(data: Path, progress: Callable[[float], None] = lambda f: None,
                  cancelled: Callable[[], bool] = lambda: False) -> Path:
-    dest = data / "tools" / "models" / "4xTextureDAT2_otf_fp32_opset17.onnx"
+    dest = dat2_weights(data)
     download(MODEL_URL, MODEL_SHA256, dest, progress, cancelled)
     return dest
 
