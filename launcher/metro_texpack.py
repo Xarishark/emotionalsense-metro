@@ -538,7 +538,9 @@ def _run_game(game_exe: Path, scratch: Path, env_extra: dict, frames: int, timeo
               cancelled: Callable[[], bool], log_to: Optional[Path] = None) -> Optional[int]:
     """`log_to`: the game's log goes there (how a route is proved to reach its scenes: [TIME CHECK:...] lines)."""
     env = metro_env.game_env()
-    env.update({"SDL_AUDIODRIVER": "dummy", "SDL_VIDEODRIVER": "dummy", "EMOTIONALSENSE_METRO_CRASH": "0"})
+    env.update({"SDL_AUDIODRIVER": "dummy", "SDL_VIDEODRIVER": "dummy", "EMOTIONALSENSE_METRO_CRASH": "0",
+                # the routes confirm with CIRCLE and the dump must see the disc's own symbols, whatever the player's defaults are
+                "EMOTIONALSENSE_METRO_CONFIRM": "circle", "EMOTIONALSENSE_METRO_BUTTONS": "playstation"})
     env.update(env_extra)
     env["LD_LIBRARY_PATH"] = os.pathsep.join(d for d in (str(game_exe.parent), env.get("LD_LIBRARY_PATH", "")) if d)
     cmd = metro_env.game_cmd(game_exe, ["--data", str(scratch), "--renderer", "vulkan", "--internal-scale", "1", "--frames", str(frames),

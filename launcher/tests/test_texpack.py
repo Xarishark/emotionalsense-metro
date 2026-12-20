@@ -451,5 +451,15 @@ class TestHostCompress(unittest.TestCase):
             self.assertEqual(sorted(p.name for p in d.iterdir()), ["00000000000000aa.estx", "00000000000000bb.png"])
 
 
+class DumpEnvironment(unittest.TestCase):
+    def test_routes_run_with_the_buttons_they_were_recorded_with(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(tp.subprocess, "Popen") as popen, \
+                mock.patch.dict(os.environ, {"EMOTIONALSENSE_METRO_CONFIRM": "cross", "EMOTIONALSENSE_METRO_BUTTONS": "xbox"}):
+            popen.return_value.poll.return_value = 0
+            tp._run_game(Path(d) / "game", Path(d), {}, 1, 5, lambda: False)
+        env = popen.call_args.kwargs["env"]
+        self.assertEqual((env["EMOTIONALSENSE_METRO_CONFIRM"], env["EMOTIONALSENSE_METRO_BUTTONS"]), ("circle", "playstation"))
+
+
 if __name__ == "__main__":
     unittest.main()
