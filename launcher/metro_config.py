@@ -274,7 +274,11 @@ def load_config(data_dir: Path) -> dict:
         raw = json.loads(path.read_text(encoding="utf-8"))
         if isinstance(raw, dict):
             if raw.get("tex_pack") == "off" and "tex_pack_migrated" not in raw and not _any_pack_built(Path(data_dir)):
-                raw = {**raw, "tex_pack": "auto"}
+                raw = {**raw, "tex_pack": "auto", "tex_pack_migrated": True}
+                try:        # written back once: the in-game menu reads this file
+                    write_atomic(path, json.dumps(raw, indent=2, sort_keys=True) + "\n")
+                except OSError:
+                    pass
             return validate_config(raw)
     except (OSError, ValueError):
         pass

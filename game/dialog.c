@@ -249,6 +249,8 @@ static void opt_set(int o, int i) {
     const opt_def *d = &k_opt[o];
     g_val[o] = i;
     int w = g_root[0] ? es_json_set(g_root, d->key, d->val[i]) : -1;
+    /* an "off" chosen here is the player's: without the mark the launcher would take it for the old default */
+    if (g_root[0] && !strcmp(d->key, "tex_pack")) es_json_set(g_root, "tex_pack_migrated", "true");
     if (!strcmp(d->key, "speed")) metro_speed_respect = i;
     else if (!strcmp(d->key, "fever")) metro_fever_respect = i;
     else if (!strcmp(d->key, "score")) metro_score_respect = i;

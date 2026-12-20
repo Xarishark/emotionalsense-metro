@@ -24,7 +24,7 @@
  "prepare.step.recomp": "Recompiling the game code",
  "prepare.step.compile": "Compiling for this computer",
  "prepare.cancelled": "Cancelled. You can start again whenever you like.",
- "data.moved": "Your data now lives beside the program: {path}",
+ "data.moved": "Your data now lives beside the program.",
  "data.not_writable": "Cannot write to {path}: {error}. Move the program to a folder you can write to.",
  "prepare.failed": "The preparation failed: {error}",
  "main.play": "Play",

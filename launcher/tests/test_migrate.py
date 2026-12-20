@@ -113,5 +113,18 @@ class TestMove(Base):
         self.assertFalse((new / "disc").exists())
 
 
+class TestNotice(Base):
+    def test_the_note_survives_the_screens_clearing_their_message(self):
+        import metro_gui
+        data = self.root / "data"
+        data.mkdir()
+        with mock.patch.object(metro_migrate, "moved_to", [data]):
+            ui = metro_gui.Ui(data)
+            ui.message = ""                             # what the rebuild after an update does
+            self.assertEqual(ui.notice(), metro_gui.t("data.moved"))
+            ui.message = "x"
+            self.assertEqual(ui.notice(), "x")
+
+
 if __name__ == "__main__":
     unittest.main()

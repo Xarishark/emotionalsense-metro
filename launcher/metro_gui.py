@@ -118,7 +118,7 @@ class Ui:
         self.iso_edition = metro_edition.DEFAULT    # the edition of the chosen disc (set_iso)
         self.iso_status = ("", "")                  # (kind ok|err|"", text)
         self.setup_back = False                     # the setup screen was opened from PLAY: back returns there
-        self.message = t("data.moved", path=short_path(data, 560)) if metro_migrate.moved_to else ""
+        self.message = ""
         self.progress = 0.0
         self.step = ""
         self.last_log = ""
@@ -303,8 +303,8 @@ class Ui:
         self._panel(img, 56, 168, 848, 24 + len(lines) * 28, lines)
         items = [(t("welcome.browse"), True), (t("welcome.continue"), kind == "ok")]
         self._items(img, items, self.sel["setup"], y0=168 + 24 + len(lines) * 28 + 36, step=50)
-        if self.message:
-            img.alpha_composite(self.text(self.message, 17, th_.err), (56, H - 78))
+        if self.notice():
+            img.alpha_composite(self.text(self.notice(), 17, th_.err), (56, H - 78))
         self._footer(img, back=self.setup_back)
 
     def draw_loading(self, img):
@@ -334,11 +334,15 @@ class Ui:
     def theme_label(self, choice: str) -> str:
         return t("val." + choice) if choice != "system" else t("val.system") + " (" + t("val." + self.theme.name) + ")"
 
+    def notice(self) -> str:
+        """The screen's message; failing one, that the data moved (apart from `message`: the rebuild after an update clears it)."""
+        return self.message or (t("data.moved") if metro_migrate.moved_to else "")
+
     def draw_play(self, img):
         self._title(img, "PLAY", "EMOTIONALSENSE-", "METRO")
         lines = [(t("main.game", name=metro_edition.short_name(self.cfg["edition"])), self.theme.accent),
                  (t("main.data_path", path=short_path(self.data, 640, self)), self.theme.text)]
-        for ln in self.wrap(self.message, 19, 800)[:4] if self.message else []:
+        for ln in self.wrap(self.notice(), 19, 800)[:4] if self.notice() else []:
             lines.append((ln, self.theme.accent))
         self._panel(img, 56, 176, 848, 24 + len(lines) * 28, lines)
         rows = self.play_items()

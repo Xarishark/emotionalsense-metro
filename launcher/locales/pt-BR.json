@@ -24,7 +24,7 @@
  "prepare.step.recomp": "Recompilando o código do jogo",
  "prepare.step.compile": "Compilando para este computador",
  "prepare.cancelled": "Cancelado. Você pode recomeçar quando quiser.",
- "data.moved": "Seus dados agora ficam ao lado do programa: {path}",
+ "data.moved": "Seus dados agora ficam ao lado do programa.",
  "data.not_writable": "Não é possível escrever em {path}: {error}. Mova o programa para uma pasta com permissão de escrita.",
  "prepare.failed": "A preparação falhou: {error}",
  "main.play": "Jogar",
