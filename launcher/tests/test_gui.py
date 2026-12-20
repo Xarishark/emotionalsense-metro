@@ -257,6 +257,19 @@ class TestOptions(unittest.TestCase):
                 ui.offer_chosen_model()                                    # once per visit
             self.assertEqual(offered, ["ce_kr"])
 
+    def test_a_model_picked_in_game_is_offered_when_the_game_ends(self):
+        with tempfile.TemporaryDirectory() as td:
+            ui = ui_in(td, tex_model="dat2")                              # what the game's options wrote
+            ui.model_was, ui.auto = "avideo4", None
+            ui.running = mock.Mock(returncode=0, poll=mock.Mock(return_value=0))
+            app = metro_gui.App.__new__(metro_gui.App)
+            app.ui, app.q, app.edatas, app._anim = ui, queue.Queue(), [], True
+            app.root, app.pad, app.bring_back = mock.Mock(), mock.Mock(), mock.Mock()
+            offered = []
+            with mock.patch.object(ui, "ready_editions", return_value=["ce_kr"]), mock.patch.object(ui, "offer_textures", offered.append):
+                app.tick()
+            self.assertEqual(offered, ["ce_kr"])
+
     def test_each_option_cycles_and_is_written_to_launcher_json(self):
         with tempfile.TemporaryDirectory() as td:
             ui = ui_in(td)

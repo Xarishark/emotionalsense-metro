@@ -644,7 +644,7 @@ class Ui:
         self.goto("texpack")
 
     def offer_chosen_model(self) -> None:
-        """Leaving the options with a model just chosen that has no pack yet: offer to build it."""
+        """Back from the options (the launcher's or the game's) with another model that has no pack: offer to build it."""
         changed, self.model_was = self.model_was not in (None, self.cfg["tex_model"]), None
         edition = self.cfg["edition"]
         if changed and self.cfg["tex_pack"] != "off" and edition in self.ready_editions() \
@@ -1084,6 +1084,8 @@ class App:
             ui.message = t("main.game_missing")
             return
         ui.cfg = metro_config.load_ready(ui.data)
+        if not restarted:
+            ui.model_was = ui.cfg["tex_model"]     # the game's options can change it: offered when the game ends
         cmd = metro_config.build_launch_cmd(ui.data, ui.cfg)
         if calibrate and "--calibrate" not in cmd:
             cmd.append("--calibrate")
@@ -1168,6 +1170,8 @@ class App:
                 metro_launcher.report_dialogs(e, code, self.crashes_before[e], self.game_started)
             if code == metro_config.GAME_EXIT_UPDATE:
                 self.start_app_update()
+            elif code in (0, metro_config.GAME_EXIT_OPEN_LAUNCHER):
+                ui.offer_chosen_model()
         working = ui.screen == "loading" or (ui.screen == "texpack" and ui.tp_state == "working")
         # scheduled before drawing: a frame that fails must not stop the queue (progress, "done", the game ending)
         self.root.after(8 if working else 16 if ui.prev_img is not None else 60, self.tick)
