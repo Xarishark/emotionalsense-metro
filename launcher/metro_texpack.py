@@ -779,7 +779,12 @@ def tools_ready(edata: Path, model: str = DEFAULT_MODEL) -> bool:
         return all((tools / t.exe).exists() and (tools / t.models).exists() for t in dl.tools_for(key, model))
     if not dl.dat2_weights(edata).is_file():
         return False
-    return bool(os.environ.get("METRO_ORT_PATH")) or (dl.ort_dir(edata) / "onnxruntime").is_dir()
+    if os.environ.get("METRO_ORT_PATH"):
+        return True
+    try:
+        return (dl.ort_dir(edata) / "onnxruntime").is_dir()
+    except TexPackError:             # no runtime for this Python: a game still has to start
+        return False
 
 
 def ensure_tools_present(edata: Path) -> Dict[str, Path]:

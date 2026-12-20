@@ -197,14 +197,17 @@ class Auto(unittest.TestCase):
         self.assertTrue(d.running.terminate)
 
     def test_dat2_is_ready_only_with_weights_and_runtime_on_disk(self):
-        with mock.patch.dict(os.environ, {}, clear=False):
+        ort = self.data / "tools" / "ort" / "x"                 # the real path depends on this Python having a pinned wheel
+        with mock.patch.dict(os.environ, {}, clear=False), mock.patch.object(T.dl, "ort_dir", lambda d: ort):
             os.environ.pop("METRO_ORT_PATH", None)
             self.assertFalse(REAL_TOOLS_READY(self.data, "dat2"))
             T.dl.dat2_weights(self.data).parent.mkdir(parents=True, exist_ok=True)
             T.dl.dat2_weights(self.data).write_bytes(b"x")
             self.assertFalse(REAL_TOOLS_READY(self.data, "dat2"))
-            (T.dl.ort_dir(self.data) / "onnxruntime").mkdir(parents=True)
+            (ort / "onnxruntime").mkdir(parents=True)
             self.assertTrue(REAL_TOOLS_READY(self.data, "dat2"))
+            with mock.patch.object(T.dl, "ort_dir", mock.Mock(side_effect=T.TexPackError("no build for this Python"))):
+                self.assertFalse(REAL_TOOLS_READY(self.data, "dat2"))
 
     def test_without_a_scene_file_it_counts_as_outside(self):
         self.assertFalse(T.game_in_match(self.data))
