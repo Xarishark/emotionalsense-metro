@@ -60,10 +60,8 @@
 #include <SDL_system.h>
 #include <SDL_timer.h>
 #endif
-#ifdef PSPRECOMP_SDL2
-#ifndef __ANDROID__
+#if defined(PSPRECOMP_SDL2) && !defined(__ANDROID__)
 #define SDL_MAIN_HANDLED
-#endif
 #include <SDL.h>
 #endif
 #include "autoscale.h"
@@ -222,7 +220,11 @@ static void metro_android_leave(const char *method) {
 #endif
 
 /* --internal-scale 0: by the screen's resolution. No screen to ask: 1. */
+/* shortcut: the first monitor only; ask the window's display if that ever picks wrong. */
 static int metro_auto_scale(void) {
+#ifdef __ANDROID__
+    return MAX_AUTO_SCALE;      /* any phone screen is past 960x544; no SDL video cycle before the window */
+#else
     int scale = 1;
 #ifdef PSPRECOMP_SDL2
     if (SDL_InitSubSystem(SDL_INIT_VIDEO) == 0) {
@@ -235,6 +237,7 @@ static int metro_auto_scale(void) {
     }
 #endif
     return scale;
+#endif
 }
 
 void psp_recomp_register(void);   /* in generated metro_register.c */
