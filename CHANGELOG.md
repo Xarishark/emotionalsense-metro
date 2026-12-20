@@ -14,6 +14,22 @@ numbers): they become the release notes on GitHub. The technical list under
 
 ## [Unreleased]
 
+- **Your data now lives beside the program.** The first start moves it from the old user folder; if the same
+  save is in both places, the one beside the program stays and the other is kept in `save-backup/`. This also
+  stops RecompLauncher installs from asking for the game twice.
+- **HD textures turn on by themselves** when there is a pack, including one you made, and the launcher offers to
+  build it right after preparing the game.
+- **A VRR option** (G-Sync / FreeSync) in the launcher, the in-game menu and RecompLauncher. On Windows, turn it
+  on by hand.
+
+### Changed
+
+- `tex_pack` is `auto` by default (`on`, `off` as before); RecompLauncher shows it and can build the pack while
+  preparing.
+- New `vrr` setting and `--vrr` / `EMOTIONALSENSE_METRO_VRR`.
+- Default data folder: `$RECOMPLAUNCHER_DATA`, else `recompdata/` or `EmotionalSense-Metro-data/` beside the
+  program (`launcher/metro_migrate.py` moves the old one).
+
 ## [0.1.0] - 2026-12-19
 
 - **A new way to play two DJMAX Portable classics on PC and Android.** Clazziquai Edition and Black Square

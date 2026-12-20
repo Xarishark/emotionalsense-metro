@@ -37,7 +37,7 @@ fi
 
 default_user_data=$(mkdir -p "${HOME}/.local/share" && cd "${HOME}/.local/share" && printf '%s/emotionalsense-metro' "$(pwd -P)")
 case "$abs_data" in
-    *"/psp-files"*|"$default_user_data"|"$default_user_data/"*)
+    *"/psp-files"*|*"/EmotionalSense-Metro-data"*|*"/recompdata"*|"$default_user_data"|"$default_user_data/"*)
         echo "error: refusing to run against protected path: $abs_data" >&2
         exit 2
         ;;
@@ -65,7 +65,7 @@ bs_abs=""
 if [ -n "$bs_data" ]; then
     bs_abs=$(cd "$bs_data" 2>/dev/null && pwd -P || true)
     case "$bs_abs" in
-        ""|*"/psp-files"*|"$default_user_data"|"$default_user_data/"*)
+        ""|*"/psp-files"*|*"/EmotionalSense-Metro-data"*|*"/recompdata"*|"$default_user_data"|"$default_user_data/"*)
             echo "error: bad METRO_CHECK_BS_DATA: $bs_data" >&2
             exit 2
             ;;

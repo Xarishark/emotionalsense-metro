@@ -38,7 +38,11 @@
     ]
   },
   "saves": [
-    "{data}/ms/PSP/SAVEDATA"
+    "{data}/ms/PSP/SAVEDATA",
+    "{data}/metro_scores.json",
+    "{data}/metro_speed.json",
+    "{data}/editions/bs_kr/metro_scores.json",
+    "{data}/editions/bs_kr/metro_speed.json"
   ],
   "config": [
     {

@@ -27,7 +27,8 @@ Documentação técnica do launcher (`launcher/`), do pipeline de preparação p
 | `scripts/build_launcher.py`, `recomplauncher.json` | Launcher PyInstaller + kit + licenças; `.tar.gz`/`.zip`, AppImage com `gh-releases-zsync` e `.zsync`, e o manifesto para RecompLauncher/Quiver. |
 
 ### Pasta de dados padrão e variáveis de ambiente
-- **Pasta padrão (`<data>`):** `$EMOTIONALSENSE_METRO_DATA`, senão `$XDG_DATA_HOME/emotionalsense-metro` ou `~/.local/share/emotionalsense-metro` no Linux (`%LOCALAPPDATA%\emotionalsense-metro` no Windows).
+- **Pasta padrão (`<data>`):** `$EMOTIONALSENSE_METRO_DATA`, senão `$RECOMPLAUNCHER_DATA`, senão `recompdata/` ao lado do programa (quando existe: instalação gerida por RecompLauncher/Quiver, sem atualização própria), senão `EmotionalSense-Metro-data/` ao lado do programa (do `.AppImage` ou do `.exe`; num checkout, a raiz do repositório). Programa em pasta sem escrita: mensagem de erro, sem cair para a pasta do usuário. Caches e temporários (`cache/`, `tmp/`) ficam dentro dela.
+- **Mudança da pasta antiga** (`launcher/metro_migrate.py`, só no programa empacotado e nunca com `--data` avulso ou `EMOTIONALSENSE_METRO_DATA`): o que está em `%LOCALAPPDATA%`/`~/.local/share` `emotionalsense-metro` passa para `<data>`. Destino vazio: a pasta inteira. Destino já em uso: saves, recordes, opções e o que faltar; o que existe nos dois lados fica o do destino e o antigo vai para `<data>/save-backup/<data-hora>/`. Entre discos diferentes, o jogo preparado não é copiado (prepara de novo).
 - **Layout dentro de `<data>`:**
   - `disc/PSP_GAME/...` — arquivos extraídos da imagem do jogador
   - `disc_lba.txt` — tabela `disc0:/<caminho> <lba>` gerada a partir do diretório ISO9660
@@ -165,7 +166,7 @@ Rotas determinísticas contendo apenas sequências `vblank:mascara_botoes:duraca
 - `scripts/routes/season2_smoke.script`: cópia isolada de `ULKS46190DAT/DATA.TPA` em `<tmp>/ms/PSP/SAVEDATA/ULKS46190DAT/` → confirma abertura case-insensitive em `ms0:`, `DATA_ALL_PACK : data.tpa` e chegada em `[TIME CHECK:FreeSelectMusic]`.
 
 O script `scripts/check_scripts.sh`:
-- Recusa rodar se `METRO_CHECK_DATA` apontar para `psp-files/` ou para a pasta padrão do usuário (`~/.local/share/emotionalsense-metro`).
+- Recusa rodar se `METRO_CHECK_DATA` apontar para `psp-files/` ou para a pasta padrão do usuário (`~/.local/share/emotionalsense-metro`), para uma `EmotionalSense-Metro-data/` ou para uma `recompdata/`.
 - Cria sempre uma cópia temporária descartável (`ln -s disc module`, cópia de `disc_lba.txt`, `ms/` isolado).
 - Executa em modo headless (`SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy`, `--renderer null` por padrão) e exige `bad_mem=0`, `dispatch_misses=0`, zero ocorrências de `(unimplemented)` e exit status 0 em todas as rotas.
 

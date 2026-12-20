@@ -125,17 +125,47 @@ CONFIG_DEFAULTS: dict = {
 }
 
 
+DATA_NAME = "EmotionalSense-Metro-data"
+FRONTEND_DIR = "recompdata"         # RecompLauncher's and Quiver's {data}, inside the game's folder
+
+
+def app_dir() -> Path:
+    """The folder the player sees: next to the .AppImage (never its mount point) or the .exe; the repository in a checkout."""
+    appimage = os.environ.get("APPIMAGE")
+    if appimage:
+        return Path(appimage).resolve().parent
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parent.parent
+
+
+def packaged() -> bool:
+    return bool(os.environ.get("APPIMAGE") or getattr(sys, "frozen", False))
+
+
 def default_data_dir() -> Path:
-    env = os.environ.get("EMOTIONALSENSE_METRO_DATA", "").strip()
-    if env:
-        return Path(os.path.expanduser(env))
-    if sys.platform.startswith("win"):
-        base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
-        return Path(base) / "emotionalsense-metro"
-    xdg = os.environ.get("XDG_DATA_HOME", "").strip()
-    if xdg:
-        return Path(os.path.expanduser(xdg)) / "emotionalsense-metro"
-    return Path.home() / ".local" / "share" / "emotionalsense-metro"
+    """Beside the program. A frontend's folder wins, also when the player opens the program by hand: one prepared game, not two."""
+    for var in ("EMOTIONALSENSE_METRO_DATA", "RECOMPLAUNCHER_DATA"):
+        env = os.environ.get(var, "").strip()
+        if env:
+            return Path(os.path.expanduser(env))
+    frontend = app_dir() / FRONTEND_DIR
+    return frontend if frontend.is_dir() else app_dir() / DATA_NAME
+
+
+def cache_env(data: Path) -> dict[str, str]:
+    """Keeps temporary files and the compiler's and drivers' caches inside the data folder (as the P3's es_portable)."""
+    cache, tmp = Path(data) / "cache", Path(data) / "tmp"
+    return {
+        "TMPDIR": str(tmp), "TEMP": str(tmp), "TMP": str(tmp),
+        "XDG_CACHE_HOME": str(cache),
+        "MESA_SHADER_CACHE_DIR": str(cache / "mesa"),
+        "__GL_SHADER_DISK_CACHE_PATH": str(cache / "gl"),
+        "CUDA_CACHE_PATH": str(cache / "cuda"),
+        "ZIG_GLOBAL_CACHE_DIR": str(cache / "zig-global"),
+        "ZIG_LOCAL_CACHE_DIR": str(cache / "zig-local"),
+        "PYTHONDONTWRITEBYTECODE": "1",
+    }
 
 
 def validate_config(raw: Mapping) -> dict:

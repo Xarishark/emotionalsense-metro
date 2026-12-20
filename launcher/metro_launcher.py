@@ -18,6 +18,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 from pathlib import Path
 from typing import Optional
@@ -28,6 +29,7 @@ import metro_config  # noqa: E402
 import metro_chd  # noqa: E402
 import metro_edition  # noqa: E402
 import metro_kit  # noqa: E402
+import metro_migrate  # noqa: E402
 import metro_pipeline  # noqa: E402
 import metro_texdl  # noqa: E402
 import metro_texpack  # noqa: E402
@@ -235,7 +237,8 @@ def update_and_restart(data_dir: Path) -> int:
     return 0
 
 
-def run_game(data_dir: Path, cfg: dict, extra_args: list, call=subprocess.call, calibrate: bool = False) -> int:
+def run_game(data_dir: Path, cfg: dict, extra_args: list, call=subprocess.call, calibrate: bool = False,
+             open_launcher=None) -> int:
     """Runs the game. Its in-game "Restart the game" (exit code 76) starts it again with launcher.json read afresh, so the options
     changed in the game apply; "Open the launcher" (75) ends here, which is the CLI's way of opening it."""
     cmd_extra = list(extra_args)
@@ -262,6 +265,8 @@ def run_game(data_dir: Path, cfg: dict, extra_args: list, call=subprocess.call, 
                 auto.stop()
         if rc == metro_config.GAME_EXIT_UPDATE:
             return update_and_restart(data_dir)
+        if rc == metro_config.GAME_EXIT_OPEN_LAUNCHER and open_launcher:
+            open_launcher()         # under a frontend there was no window to come back to, and players opened the program by hand
         if rc != metro_config.GAME_EXIT_RESTART:
             return 0 if rc == metro_config.GAME_EXIT_OPEN_LAUNCHER else rc
         restarted = True
@@ -301,13 +306,57 @@ def _texpack(data_dir: Path, args, progress=None) -> int:
         return 1
 
 
+def _own_data(asked: Optional[Path], data_dir: Path) -> bool:
+    """The player's real folder (ours or a frontend's), not one chosen by hand for a test or a script."""
+    if not metro_config.packaged() or os.environ.get("EMOTIONALSENSE_METRO_DATA", "").strip():
+        return False
+    if asked is None:
+        return True
+    frontend = [metro_config.app_dir() / metro_config.FRONTEND_DIR]
+    if os.environ.get("RECOMPLAUNCHER_DATA"):
+        frontend.append(Path(os.environ["RECOMPLAUNCHER_DATA"]))
+    return any(Path(data_dir).resolve() == f.resolve() for f in frontend)
+
+
+def _settle_data(data_dir: Path, quiet: bool) -> bool:
+    """Before anything reads the data folder: it must be writable, holds the caches, and takes what older versions kept
+    in the user's folder. False (with the reason shown) when it cannot be written: never a silent fall back."""
+    if data_dir.resolve() == (metro_config.app_dir() / metro_config.FRONTEND_DIR).resolve():
+        os.environ.setdefault("RECOMPLAUNCHER_DATA", str(data_dir))    # a managed install: no self-update, here or in the game
+    env = metro_config.cache_env(data_dir)
+    try:
+        metro_migrate.migrate(data_dir, log=lambda s: print(s, file=sys.stderr))   # before anything is made in it
+        for d in (data_dir, Path(env["TMPDIR"]), Path(env["XDG_CACHE_HOME"])):
+            d.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=data_dir, prefix=".w-"):
+            pass
+    except OSError as e:
+        import metro_i18n
+        text = metro_i18n.t("data.not_writable", path=str(data_dir), error=str(e))
+        print(f"error: {text}", file=sys.stderr)
+        if not quiet:
+            try:
+                import tkinter
+                from tkinter import messagebox
+                root = tkinter.Tk()
+                root.withdraw()
+                messagebox.showerror("EmotionalSense-Metro", text)
+                root.destroy()
+            except Exception:       # noqa: BLE001  no Tk or no display: the message above is all there is
+                pass
+        return False
+    os.environ.update(env)
+    tempfile.tempdir = env["TMPDIR"]
+    return True
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="emotionalsense-metro-launcher",
         description="EmotionalSense-Metro launcher and ISO -> native binary pipeline (CE-KR / ULKS-46190).",
     )
     p.add_argument("--iso", type=Path, help="Path to player's disc image (ISO/CHD/CSO/ZSO, read-only)")
-    p.add_argument("--data", type=Path, default=None, help="Data directory (default: ~/.local/share/emotionalsense-metro)")
+    p.add_argument("--data", type=Path, default=None, help="Data directory (default: beside the program; the frontend's recompdata when there is one)")
     p.add_argument("--kit", type=Path, default=None, help="Build kit directory (default: next to the launcher or <repo>/kit)")
     p.add_argument("--progress-lines", action="store_true",
                    help="with --prepare: print 'progress <0..1> <step>' lines on stdout for a frontend")
@@ -431,6 +480,9 @@ def main(argv: Optional[list[str]] = None) -> int:
         return 0
 
     data_dir = args.data if args.data is not None else metro_config.default_data_dir()
+    if not (args.check_iso or args.shots or args.smoke) and _own_data(args.data, data_dir):
+        if not _settle_data(data_dir, quiet=args.progress_lines):
+            return 1
     _kit = args.kit or metro_kit.default_kit_dir()
     metro_chd.set_libchdr_dir(_kit if _kit.exists() else None)
     if args.edition is None and not args.prepare:        # the default edition: the saved one, if it is ready
@@ -547,7 +599,8 @@ def main(argv: Optional[list[str]] = None) -> int:
                 return 0
             print(f"error: game binary not found at {exe}; run with --iso <image> --prepare first", file=sys.stderr)
             return 2
-        return run_game(data_dir, cfg, extra_args, calibrate=args.calibrate)
+        return run_game(data_dir, cfg, extra_args, calibrate=args.calibrate,
+                        open_launcher=lambda: _open_window(data_dir, args.jobs))
 
     if args.shots is not None:
         import metro_gui

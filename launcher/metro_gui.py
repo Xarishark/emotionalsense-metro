@@ -33,6 +33,7 @@ import metro_launcher  # noqa: E402
 import metro_pipeline  # noqa: E402
 import metro_texdl  # noqa: E402
 import metro_texpack  # noqa: E402
+import metro_migrate  # noqa: E402
 import metro_theme as th  # noqa: E402
 from metro_i18n import t  # noqa: E402
 from PIL import Image, ImageDraw  # noqa: E402
@@ -117,7 +118,7 @@ class Ui:
         self.iso_edition = metro_edition.DEFAULT    # the edition of the chosen disc (set_iso)
         self.iso_status = ("", "")                  # (kind ok|err|"", text)
         self.setup_back = False                     # the setup screen was opened from PLAY: back returns there
-        self.message = ""
+        self.message = t("data.moved", path=short_path(data, 560)) if metro_migrate.moved_to else ""
         self.progress = 0.0
         self.step = ""
         self.last_log = ""

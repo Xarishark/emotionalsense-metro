@@ -200,7 +200,7 @@ class TestWindowsPaths(unittest.TestCase):
     def test_windows_data_dir_and_short_path(self):
         from unittest import mock
         with mock.patch.object(sys, "platform", "win32"), mock.patch.dict("os.environ", {"LOCALAPPDATA": r"C:\Users\p\AppData\Local"}, clear=True):
-            self.assertEqual(metro_config.default_data_dir().name, "emotionalsense-metro")
+            self.assertEqual(metro_config.default_data_dir().name, metro_config.DATA_NAME)
             s = metro_gui.short_path(Path("C:/Users/p/AppData/Local/a/b/c/d/emotionalsense-metro"), 120)
             self.assertIn("...", s)
             self.assertTrue(s.endswith("d/emotionalsense-metro") or s.endswith("d\\emotionalsense-metro"))

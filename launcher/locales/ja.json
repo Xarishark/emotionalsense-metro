@@ -24,6 +24,8 @@
  "prepare.step.recomp": "ゲームのコードを再コンパイル中",
  "prepare.step.compile": "このパソコン用にコンパイル中",
  "prepare.cancelled": "キャンセルしました。いつでもやり直せます。",
+ "data.moved": "データはプログラムと同じ場所に移りました: {path}",
+ "data.not_writable": "{path} に書き込めません: {error}。書き込みできるフォルダーにプログラムを移動してください。",
  "prepare.failed": "準備に失敗しました：{error}",
  "main.play": "プレイ",
  "main.options": "オプション",

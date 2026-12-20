@@ -3,7 +3,7 @@
  *
  *   emotionalsense-metro [--data <dir>] [--scale N] [--renderer vulkan|software|null]
  *
- * <dir> (default $EMOTIONALSENSE_METRO_DATA, else $XDG_DATA_HOME/emotionalsense-metro,
+ * <dir> (the launcher always passes --data; run by hand, $EMOTIONALSENSE_METRO_DATA, else $RECOMPLAUNCHER_DATA,
  * else ~/.local/share/emotionalsense-metro):
  *
  *   <dir>/module/eboot.elf     the decrypted & relocated EBOOT.BIN
@@ -220,6 +220,7 @@ void metro_hle_shutdown(void);    /* in game/hle_djmax.c, library mode */
 
 static void default_data_dir(char *out, size_t cap) {
     const char *env = getenv("EMOTIONALSENSE_METRO_DATA");
+    if (!env || !*env) env = getenv("RECOMPLAUNCHER_DATA");
     if (env && *env) { snprintf(out, cap, "%s", env); return; }
     host_default_data_dir(out, cap);
 }

@@ -91,12 +91,13 @@ launcher's options. Under RecompLauncher or Quiver it never runs: they update th
 
 ## Where your data lives
 
-- **Linux:** `~/.local/share/emotionalsense-metro` (or `$XDG_DATA_HOME/emotionalsense-metro`).
-- **Windows:** `%LOCALAPPDATA%\emotionalsense-metro`.
+- **PC:** in `EmotionalSense-Metro-data/`, beside the program (the AppImage or the `.exe`), so keep it in a
+  folder you can write to. Installed by RecompLauncher or Quiver Launcher, it is their `recompdata/` in the
+  same folder. What earlier versions kept in `~/.local/share` or `%LOCALAPPDATA%` is moved there on the first
+  start; nothing is deleted.
 - **Android:** the app's private data folder; the disc is extracted there after you pick it with the system file picker.
 
-`--data <folder>` chooses another folder; RecompLauncher and Quiver Launcher pass
-their own. The folder holds the extracted disc, the generated C, the built game,
+`--data <folder>` chooses another folder. The folder holds the extracted disc, the generated C, the built game,
 your PSP save (`ms/PSP/SAVEDATA/ULKS46190<>/SD.BIN` and `ULKS46189<>/SD.BIN`, shared between the two editions),
 `launcher.json`, the logs and the crash reports. Black Square's own edition files live
 under `editions/bs_kr/`. Nothing is written to the registry, and nothing is sent anywhere.
