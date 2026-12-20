@@ -209,7 +209,9 @@ class Ncnn:
                     imgs[n].save(src / f"{n}.png")
                 cmd = [str(self.exe), "-i", str(src), "-o", str(dst), "-s", str(SCALE), "-n", "realesr-animevideov3",
                        "-j", "1:1:1", "-f", "png"]
-                p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, **_low_priority())
+                # without the AppImage's library path: with it the system's Vulkan driver does not load (Steam Deck)
+                p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+                                     env=metro_env.child_env(), **_low_priority())
                 if self.on_spawn:
                     self.on_spawn(p)
                 try:

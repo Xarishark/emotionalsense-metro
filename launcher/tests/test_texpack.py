@@ -25,6 +25,23 @@ import metro_texpack as tp  # noqa: E402
 BLOB = bytes(range(256)) * 4096   # 1 MiB
 
 
+@unittest.skipIf(sys.platform.startswith("win"), "the fake tool is a script")
+class TestUpscalerEnvironment(unittest.TestCase):
+    """The AppImage's own library path must not reach the upscaler: its Vulkan fails with it."""
+
+    def test_bundle_libraries_are_not_passed_on(self):
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as td:
+            tool = Path(td) / "tool"
+            tool.write_text(f"#!{sys.executable}\nimport os, shutil, sys\n"
+                            f"if {td!r} in os.environ.get('LD_LIBRARY_PATH', ''): sys.exit('bundle libraries')\n"
+                            "a = sys.argv\nshutil.copytree(a[a.index('-i') + 1], a[a.index('-o') + 1], dirs_exist_ok=True)\n")
+            tool.chmod(0o755)
+            with mock.patch.object(sys, "_MEIPASS", td, create=True), mock.patch.dict(os.environ, {"LD_LIBRARY_PATH": td}):
+                out = tp.Ncnn(tool)({"a": Image.new("RGB", (4, 4))})
+            self.assertEqual(out["a"].size, (4, 4))
+
+
 class _Handler(http.server.BaseHTTPRequestHandler):
     hits = 0
 
