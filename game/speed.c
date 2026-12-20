@@ -22,7 +22,6 @@
 #include "mfont.h"
 #include <math.h>
 #include <psprecomp/render.h>
-#include "overlay.h"
 
 #include <psprecomp/cpu.h>
 #include <psprecomp/hle.h>
@@ -442,11 +441,11 @@ void METRO_WRAP(METRO_FN_PAUSE_SLIDER_UPDATE)(void) {
 }
 
 /* ---- The widgets the game draws with a speed of its own, redrawn by the host (Respect only) ----
- * The selection's bar ("L -[3.0x]- R": the bar strip, the box frame and the digits, three textures) and the "SPEED x 2.0" digits of
- * the play. psprecomp does not draw them (psp_render_set_hide_rules) and reports where they were this frame (psp_render_hide_seen,
- * the real geometry and alpha, so the animation is followed to the pixel); the overlay draws the host's version there: the box
- * with the tenths, the L / R pills labelled by the button style, the play's digits. Original keeps the game's own. */
-enum { HW_BAR, HW_FRAME, HW_SELDIG, HW_HUDDIG, HW_PFRAME, HW_PDIG };
+ * The selection's bar ("L -[3.0x]- R": the bar strip, the box frame and the digits, three textures), the pause slider's box and the
+ * "SPEED x 2.0" digits of the play. psprecomp does not draw them (psp_render_set_hide_rules) and draws the images painted here in
+ * their place (psp_render_set_hide_paint), so the game's fades and dialogs cover them like the originals: the box with the tenths,
+ * the L / R pills labelled by the button style, the play's digits. Original keeps the game's own. */
+enum { HW_BAR, HW_FRAME, HW_SELDIG, HW_HUDDIG, HW_PFRAME, HW_PDIG, HW_N };
 static const psp_hide_rule k_hide[] = {
     { METRO_SPEEDUI_BAR_KEY,    METRO_SPEEDUI_BAR_RECT },
     { METRO_SPEEDUI_FRAME_KEY,  METRO_SPEEDUI_FRAME_RECT },
@@ -457,31 +456,11 @@ static const psp_hide_rule k_hide[] = {
 };
 static int g_hide_on;
 
-#define HUD_STILL 8
-static int g_hud_still;      /* vblanks the digits' hidden rect has sat at the resting place */
 static void hide_update(void) {
-    int hr[5];
-    g_hud_still = (g_hide_on && psp_render_hide_seen(HW_HUDDIG, hr) > 0 && hr[0] == 419 && hr[2] - hr[0] == 42) ? g_hud_still + 1 : 0;
     const int want = speed_active();
     if (want == g_hide_on) return;
     psp_render_set_hide_rules(k_hide, want ? (int)(sizeof k_hide / sizeof k_hide[0]) : 0);
     g_hide_on = want;
-}
-
-static int seen(int i, int r[5]) { return g_hide_on && psp_render_hide_seen(i, r) > 0; }
-
-static uint64_t box_gen(void) {
-    if (!g_hide_on) return 0;
-    uint64_t h = 1469598103934665603ull;
-    int r[5];
-    for (int i = 0; i < 6; i++) {
-        const int n = seen(i, r);
-        h = (h ^ (uint64_t)n) * 1099511628211ull;
-        for (int k = 0; k < 5 && n; k++) h = (h ^ (uint64_t)(unsigned)r[k]) * 1099511628211ull;
-    }
-    /* the HUD digits are drawn only once the label has rested (g_hud_still >= HUD_STILL): that flip must redraw, or a label that rests with the rect unchanged keeps the picture without digits */
-    h = (h ^ (uint64_t)(unsigned)(g_v + g_fever_boost) ^ ((uint64_t)(unsigned)metro_buttons_effective_style() << 16) ^ ((uint64_t)(g_hud_still >= HUD_STILL) << 24)) * 1099511628211ull;
-    return h | 1u;
 }
 
 /* 0xAABBGGRR pixel blend of rgb at coverage a (0..1) */
@@ -508,63 +487,77 @@ static void fillu(uint32_t *px, int w, int h, float s, int x, int y, int cw, int
 /* The measures are the game's own art, read from its textures: the bar strip is 128 x 16 (the line between the pills at rows 3..5
  * from x 24 to 102, the L pill x 1..22 and the R pill x 104..125, 10 rows high, their outer top corner cut), the box frame sprite is
  * 64 x 32 with the box at x 6..54, y 6..21 (a light frame, black inside). */
-static int box_draw(uint32_t *px, int w, int h) {
-    if (!g_hide_on) return 0;
-    const float s = (float)w / 480.0f;
-    int br[5], fr[5], hr[5], drew = 0;
-    if (seen(HW_BAR, br)) {
-        const float a = (float)br[4] / 255.0f;
-        const int x0 = br[0], y0 = br[1];
-        fillu(px, w, h, s, x0 + 24, y0 + 3, 79, 1, 0x484848, a);
-        fillu(px, w, h, s, x0 + 24, y0 + 4, 79, 1, 0x7C7C7C, a);
-        fillu(px, w, h, s, x0 + 24, y0 + 5, 79, 1, 0xC8C8C8, a);
-        char lab[2][4] = { "L", "R" };
-        metro_buttons_shoulder_label(0, lab[0]);
-        metro_buttons_shoulder_label(1, lab[1]);
-        for (int side = 0; side < 2; side++) {
-            for (int row = 0; row < 10; row++) {
-                const int cut = 9 - row;                            /* the outer end is cut diagonally toward the top */
-                if (side == 0) fillu(px, w, h, s, x0 + 1 + cut, y0 + row, 22 - cut, 1, 0x000000, a);
-                else fillu(px, w, h, s, x0 + 104, y0 + row, 22 - cut, 1, 0x000000, a);
-            }
-            const int cx = side == 0 ? x0 + 14 : x0 + 113;
-            const float em = strlen(lab[side]) > 1 ? 5.6f : 8.0f;
-            text_c(px, w, h, s, lab[side], em, (float)cx + 0.5f, (float)y0 + 7.6f, 0xF0F0F0, a);
+static void bar_paint(uint32_t *px, int w, int h, float s) {
+    fillu(px, w, h, s, 24, 3, 79, 1, 0x484848, 1.0f);
+    fillu(px, w, h, s, 24, 4, 79, 1, 0x7C7C7C, 1.0f);
+    fillu(px, w, h, s, 24, 5, 79, 1, 0xC8C8C8, 1.0f);
+    char lab[2][4] = { "L", "R" };
+    metro_buttons_shoulder_label(0, lab[0]);
+    metro_buttons_shoulder_label(1, lab[1]);
+    for (int side = 0; side < 2; side++) {
+        for (int row = 0; row < 10; row++) {
+            const int cut = 9 - row;                            /* the outer end is cut diagonally toward the top */
+            if (side == 0) fillu(px, w, h, s, 1 + cut, row, 22 - cut, 1, 0x000000, 1.0f);
+            else fillu(px, w, h, s, 104, row, 22 - cut, 1, 0x000000, 1.0f);
         }
-        drew = 1;
+        const float em = strlen(lab[side]) > 1 ? 5.6f : 8.0f;
+        text_c(px, w, h, s, lab[side], em, (side == 0 ? 14.0f : 113.0f) + 0.5f, 7.6f, 0xF0F0F0, 1.0f);
     }
-    for (int k = 0; k < 2; k++) {       /* the selection's box, then the pause slider's (digits in the edition's own colour) */
-        if (!seen(k ? HW_PFRAME : HW_FRAME, fr)) continue;
-        const float a = (float)fr[4] / 255.0f;
-        const int bx = fr[0] + 6, by = fr[1] + 6;
-        const int v = k ? g_v : g_v + g_fever_boost;
-        fillu(px, w, h, s, bx, by, 49, 16, 0xB0B0B8, a);
-        fillu(px, w, h, s, bx + 1, by + 1, 47, 14, 0x000000, a);
+}
+
+/* psp_render_set_hide_paint: the image for one of the hidden widgets. The digits' own sprites get none: the box image has them. */
+static int hide_paint(int rule, const int *box, psp_hide_image *img) {
+    static uint32_t *buf[HW_N];
+    static uint32_t gen[HW_N];
+    if (rule < 0 || rule >= HW_N || rule == HW_SELDIG || rule == HW_PDIG) return 0;
+    const int sc = psp_render_scale < 1 ? 1 : psp_render_scale > 8 ? 8 : psp_render_scale;
+    const int hud = rule == HW_HUDDIG;
+    const int v = rule == HW_PFRAME ? g_v : g_v + g_fever_boost;
+    img->x = img->y = 0;
+    if (rule == HW_BAR) { img->cw = 128; img->ch = 16; }
+    else if (!hud) { img->x = img->y = 6; img->cw = 49; img->ch = 16; }
+    else { img->x = 4; img->y = box[3] - box[1] - 33; img->cw = 38; img->ch = 34; }   /* digits: baseline 3 above the sprites' foot */
+    img->w = img->cw * sc;
+    img->h = img->ch * sc;
+    const uint32_t want = 1u + (uint32_t)(rule == HW_BAR ? (int)metro_buttons_effective_style() : v) * 16u + (uint32_t)sc;
+    if (gen[rule] != want) {
+        uint32_t *px = realloc(buf[rule], (size_t)img->w * (size_t)img->h * 4u);
+        if (!px) return 0;
+        buf[rule] = px;
+        gen[rule] = want;
+        memset(px, 0, (size_t)img->w * (size_t)img->h * 4u);
+        const float s = (float)sc;
         char t[8];
-        snprintf(t, sizeof t, "%d.%dx", v / 10, v % 10);
-        text_c(px, w, h, s, t, 11.5f, (float)bx + 24.5f, (float)by + 12.2f, k ? METRO_SPEEDUI_PAUSE_RGB : 0xEAEAEA, a);
-        drew = 1;
+        if (rule == HW_BAR) bar_paint(px, img->w, img->h, s);
+        else if (!hud) {
+            fillu(px, img->w, img->h, s, 0, 0, 49, 16, 0xB0B0B8, 1.0f);
+            fillu(px, img->w, img->h, s, 1, 1, 47, 14, 0x000000, 1.0f);
+            snprintf(t, sizeof t, "%d.%dx", v / 10, v % 10);
+            text_c(px, img->w, img->h, s, t, 11.5f, 24.5f, 12.2f, rule == HW_PFRAME ? METRO_SPEEDUI_PAUSE_RGB : 0xEAEAEA, 1.0f);
+        } else {
+            snprintf(t, sizeof t, "%d.%d", v / 10, v % 10);
+            float em = 37.0f / mfont_width(t, 1, 1.0f);   /* the game's digits are 37 units wide */
+            if (em > 33.0f) em = 33.0f;
+            text_c(px, img->w, img->h, s, t, em, 18.5f, 30.0f, 0xF4F4F4, 1.0f);
+        }
+        for (size_t i = 0; i < (size_t)img->w * (size_t)img->h; i++) {   /* blend_px leaves premultiplied colour; the GE blends straight */
+            const uint32_t p = px[i], a = p >> 24;
+            if (!a || a == 255u) continue;
+            uint32_t c = a << 24;
+            for (int k = 0; k < 24; k += 8) { const uint32_t u = ((p >> k & 255u) * 255u + a / 2u) / a; c |= (u > 255u ? 255u : u) << k; }
+            px[i] = c;
+        }
     }
-    /* shortcut: digits only once the label has rested (x 419) for HUD_STILL vblanks; while it slides the hidden rect and the label disagree by a frame
-     * or two, so they stay off rather than touch the 'x'. Upgrade: read the label's own quad. */
-    if (seen(HW_HUDDIG, hr) && hr[0] == 419 && g_hud_still >= HUD_STILL) {                                   /* the play's "SPEED x 2.0" digits */
-        const float a = (float)hr[4] / 255.0f;
-        if (getenv("EMOTIONALSENSE_METRO_TRACE_SPEEDUI")) psp_log("speedui: hud digits %d,%d..%d,%d a=%d\n", hr[0], hr[1], hr[2], hr[3], hr[4]);
-        char t[8];
-        snprintf(t, sizeof t, "%d.%d", (g_v + g_fever_boost) / 10, (g_v + g_fever_boost) % 10);
-        float em = 37.0f / mfont_width(t, 1, 1.0f);   /* the game's digits are 37 units wide, left edge 4 units inside the sprites' */
-        if (em > 33.0f) em = 33.0f;
-        text_c(px, w, h, s, t, em, (float)(hr[0] + 4) + 18.5f, (float)hr[3] - 3.0f, 0xF4F4F4, a);
-        drew = 1;
-    }
-    return drew;
+    img->px = buf[rule];
+    img->gen = want;
+    return 1;
 }
 
 void metro_speed_init(void) {
     g_v = 20; g_fever_boost = 0; g_inited = 0; g_dirty = 0; g_dirty_vb = 0;
     g_song_app = 0; g_song_applied = 0; g_last_sp_state = 0;
-    g_hide_on = 0; g_hud_still = 0;
-    metro_overlay_add(box_draw, box_gen);
+    g_hide_on = 0;
+    psp_render_set_hide_paint(hide_paint);
 }
 #else /* edition without this feature: the options stay accepted and have no effect */
 int metro_speed_respect = 0;
