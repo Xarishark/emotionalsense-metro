@@ -216,7 +216,7 @@ static void metro_android_leave(const char *method) {
 #define MAX_AUTO_SCALE 2       /* what `auto` picks on a phone at most */
 #else
 #define MAX_INTERNAL_SCALE 8
-#define MAX_AUTO_SCALE MAX_INTERNAL_SCALE
+#define MAX_AUTO_SCALE 4       /* a 4K screen would ask for 8x; 5x to 8x stay a manual choice */
 #endif
 
 /* --internal-scale 0: by the screen's resolution. No screen to ask: 1. */

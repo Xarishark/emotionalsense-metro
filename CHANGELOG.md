@@ -27,7 +27,7 @@ numbers): they become the release notes on GitHub. The technical list under
 - **New textures are upscaled between songs with DAT2 too**, not only with avideo4.
 - **Each AI texture model keeps its own pack**, so you can switch between avideo4 and DAT2 and compare them. Picking a model
   with no pack, in the launcher or in the game, offers to build it when you return to the launcher.
-- **Internal resolution is automatic by default** (it follows the screen; at most 2x on Android). If you had 1x
+- **Internal resolution is automatic by default** (it follows the screen, up to 4x; at most 2x on Android). If you had 1x
   saved from before, it becomes automatic once.
 - **One "Frame rate limit" option**, automatic by the screen's refresh rate. The old "FPS limit" did nothing and is gone.
 - **HD textures can be built on the Steam Deck** (and from the AppImage in general): the upscaler crashed there.

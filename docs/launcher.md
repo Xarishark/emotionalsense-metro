@@ -44,7 +44,7 @@ Documentação técnica do launcher (`launcher/`), do pipeline de preparação p
 Apenas opções já suportadas pelo host atual são expostas na CLI e na janela (todas têm linha e dica nas abas Video, Textures, Controls, Rules, Audio e General):
 - `renderer`: `auto` (Vulkan com fallback software), `vulkan`, `software`, `null`
 - `scale`: escala da janela (`0` = auto, `1`..`8`)
-- `internal_scale`: escala interna (`0` = automática, padrão: a menor que cobre a resolução da tela, até 8x, 2x no Android; `1`..`8`). Um `1` salvo por versões antigas vira `0` uma vez (`internal_scale_migrated`)
+- `internal_scale`: escala interna (`0` = automática, padrão: a menor que cobre a resolução da tela, até 4x, 2x no Android; `1`..`8`). Um `1` salvo por versões antigas vira `0` uma vez (`internal_scale_migrated`)
 - `fullscreen`: `auto` (lembra último modo), `0` (janela), `1` (tela cheia)
 - `verbose`: `--verbose` / `EMOTIONALSENSE_METRO_LOG=1`
 - `perf`: `EMOTIONALSENSE_METRO_PERF=1`

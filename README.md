@@ -134,7 +134,7 @@ a restart are applied by **Restart the game**.
 |---|---|
 | Language | launcher and in-game prompts: Automatic, Portuguese (Brazil), English, Spanish, Japanese, Korean |
 | Theme | the launcher's look: follow the system, the light Clazziquai Edition look or the dark Black Square look |
-| Internal resolution | **Automatic** (follows the screen's resolution) or 1x to 8x; 1x is the PSP's 480x272 |
+| Internal resolution | **Automatic** (follows the screen's resolution, up to 4x) or 1x to 8x; 1x is the PSP's 480x272 |
 | Window scale / mode | window size and whether the game starts in a window or full screen |
 | Frame rate limit | **Automatic** follows the screen's refresh rate (75 to 240 Hz draws extra frames between the game's own 60); timing and score do not change |
 | Speed system | **Original**: the PSP speeds. **Respect**: Auto Velocity, steps of 0.1 from 1.0 to 7.0, the same look at any BPM |
