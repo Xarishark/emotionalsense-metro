@@ -34,19 +34,22 @@ def fake_build(src, out, backend, cancelled=lambda: False, **kw):
     return 1
 
 
+REAL_TOOLS_READY = T.tools_ready          # setUp replaces it
+
+
 class Auto(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.data = make_data(Path(self.tmp.name))
         self.cfg = {"tex_pack": "on", "texpack_auto": "on", "tex_model": "avideo4"}
-        p = [mock.patch.object(T, "build_pack", fake_build), mock.patch.object(T, "tools_ready", lambda d: True),
+        p = [mock.patch.object(T, "build_pack", fake_build), mock.patch.object(T, "tools_ready", lambda d, m="avideo4": True),
              mock.patch.object(T, "ensure_tools_present", lambda d: {"realesrgan": Path("x")})]
         for x in p:
             x.start()
             self.addCleanup(x.stop)
         self.addCleanup(self.tmp.cleanup)
 
-    def test_wanted_only_with_pack_on_built_small_model_and_option(self):
+    def test_wanted_only_with_pack_on_built_and_option(self):
         self.assertTrue(T.auto_wanted(self.data, self.cfg))
         self.assertTrue(T.auto_wanted(self.data, {"tex_pack": "on"}))                      # the default is on
         self.assertFalse(T.auto_wanted(self.data, {"tex_pack": "off"}))
@@ -56,7 +59,8 @@ class Auto(unittest.TestCase):
             self.assertFalse(T.auto_wanted(self.data, self.cfg))
         self.assertFalse(T.auto_wanted(Path(self.tmp.name) / "nowhere", self.cfg))
         with tempfile.TemporaryDirectory() as d2:
-            self.assertFalse(T.auto_wanted(make_data(Path(d2) / "x", model="dat2"), dict(self.cfg, tex_model="dat2")))
+            self.assertTrue(T.auto_wanted(make_data(Path(d2) / "x", model="dat2"), dict(self.cfg, tex_model="dat2")))
+            self.assertFalse(T.auto_wanted(self.data, dict(self.cfg, tex_model="dat2")))     # that model has no pack yet
         (self.data / "texpack" / T.COMPLETE_MARKER).write_text(json.dumps({"model": "avideo4", "rules": 0}))   # an old pack is rebuilt, not fed
         self.assertFalse(T.auto_wanted(self.data, self.cfg))
         self.assertEqual(metro_config.CONFIG_DEFAULTS["texpack_auto"], "on")
@@ -180,6 +184,27 @@ class Auto(unittest.TestCase):
             self.assertFalse(u.is_alive())
             self.assertIsNotNone(procs[1].poll())
         self.assertTrue(any("batch interrupted by a song" in l for l in logs))
+
+    def test_dat2_goes_one_file_at_a_time_and_a_song_stops_its_inference(self):
+        u = T.AutoUpscaler(self.data, None, dict(self.cfg, tex_model="dat2"))
+        self.assertEqual(u.batch, 1)
+        u.dat2 = mock.Mock()
+        u.interrupt()
+        u.dat2.interrupt.assert_called_once_with()
+        d = T.Dat2.__new__(T.Dat2)
+        d.running = mock.Mock(terminate=False)
+        d.interrupt()
+        self.assertTrue(d.running.terminate)
+
+    def test_dat2_is_ready_only_with_weights_and_runtime_on_disk(self):
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("METRO_ORT_PATH", None)
+            self.assertFalse(REAL_TOOLS_READY(self.data, "dat2"))
+            T.dl.dat2_weights(self.data).parent.mkdir(parents=True, exist_ok=True)
+            T.dl.dat2_weights(self.data).write_bytes(b"x")
+            self.assertFalse(REAL_TOOLS_READY(self.data, "dat2"))
+            (T.dl.ort_dir(self.data) / "onnxruntime").mkdir(parents=True)
+            self.assertTrue(REAL_TOOLS_READY(self.data, "dat2"))
 
     def test_without_a_scene_file_it_counts_as_outside(self):
         self.assertFalse(T.game_in_match(self.data))

@@ -231,7 +231,7 @@ class Ncnn:
 
 class Dat2:
     """4xTextureDAT2_otf through ONNX Runtime: reflected context, padded to a multiple of 32, overlapping tiles."""
-    def __init__(self, ort, model: Path, tile: int = 512, cancelled: Callable[[], bool] = lambda: False):
+    def __init__(self, ort, model: Path, tile: int = 512, cancelled: Callable[[], bool] = lambda: False, threads: int = 0):
         if sys.platform.startswith("linux"):
             try:   # the worker thread and the pool threads it creates run at low priority
                 os.setpriority(os.PRIO_PROCESS, 0, 19)
@@ -245,7 +245,12 @@ class Dat2:
         ort.set_default_logger_severity(3)   # the ScatterND warnings of the model fire thousands of times
         avail = ort.get_available_providers()
         want = [p for p in ("CUDAExecutionProvider", "ROCMExecutionProvider", "DmlExecutionProvider") if p in avail]
-        self.sess = ort.InferenceSession(str(model), providers=want + ["CPUExecutionProvider"])
+        options = ort.SessionOptions()
+        if threads:                  # beside a game: leave it cores, and no thread spinning while idle
+            options.intra_op_num_threads = threads
+            options.add_session_config_entry("session.intra_op.allow_spinning", "0")
+        self.sess = ort.InferenceSession(str(model), sess_options=options, providers=want + ["CPUExecutionProvider"])
+        self.ort, self.running = ort, None
         self.provider = self.sess.get_providers()[0]
         self.input = self.sess.get_inputs()[0].name
         self.tile, self.cancelled = tile, cancelled
@@ -253,7 +258,10 @@ class Dat2:
     def _forward(self, arr):
         import numpy as np
         t = arr.astype(np.float32).transpose(2, 0, 1)[None] / 255.0
-        o = np.clip(self.sess.run(None, {self.input: t})[0][0].transpose(1, 2, 0), 0, 1)
+        self.running = run = self.ort.RunOptions()
+        if self.cancelled():        # after `running` is set: an interrupt from here on reaches this run
+            raise Cancelled("cancelled")
+        o = np.clip(self.sess.run(None, {self.input: t}, run_options=run)[0][0].transpose(1, 2, 0), 0, 1)
         return (o * 255 + 0.5).astype(np.uint8)
 
     def _padded(self, arr):
@@ -277,6 +285,11 @@ class Dat2:
                 sub = self._padded(arr[ya:yb, xa:xb])
                 out[y0 * s:y1 * s, x0 * s:x1 * s] = sub[(y0 - ya) * s:(y1 - ya) * s, (x0 - xa) * s:(x1 - xa) * s]
         return out
+
+    def interrupt(self) -> None:
+        """From another thread: the inference in hand stops (it raises)."""
+        if self.running is not None:
+            self.running.terminate = True
 
     def __call__(self, imgs: Dict[str, object]) -> Dict[str, object]:
         import numpy as np
@@ -750,16 +763,23 @@ SCENE_FILE, STATUS_FILE = ".scene", ".status"       # inside texqueue/: the game
 
 
 def auto_wanted(edata: Path, cfg: dict) -> bool:
-    """Only with the pack on (a stock folder, never a hand-chosen one) and built, the option on, and the small model chosen: nothing is downloaded in the middle of a game, and dat2 is too heavy to run beside it."""
+    """Only with the pack on (a stock folder, never a hand-chosen one), the chosen model's pack built, and the option on. Either model: nothing runs during a song."""
     v = os.environ.get(AUTO_ENV) or str(cfg.get("texpack_auto", "on"))
     return ("texpack_auto" not in metro_edition.unavailable(cfg.get("edition", metro_edition.DEFAULT)) and v == "on" and cfg.get("tex_pack", "auto") in ("on", "auto")
-            and cfg.get("tex_model", DEFAULT_MODEL) == "avideo4" and pack_built(edata, "avideo4") and not needs_rebuild(edata, "avideo4"))
+            and pack_built(edata, cfg.get("tex_model", DEFAULT_MODEL)) and not needs_rebuild(edata, cfg.get("tex_model", DEFAULT_MODEL)))
 
 
-def tools_ready(edata: Path) -> bool:
+def tools_ready(edata: Path, model: str = DEFAULT_MODEL) -> bool:
+    """Everything the model needs is on disk: the background upscaler never downloads."""
     key = dl.platform_key()
-    return bool(key) and all((Path(edata) / "tools" / t.exe).exists() and (Path(edata) / "tools" / t.models).exists()
-                             for t in dl.tools_for(key, "avideo4"))
+    if not key:
+        return False
+    tools = Path(edata) / "tools"
+    if model == "avideo4":
+        return all((tools / t.exe).exists() and (tools / t.models).exists() for t in dl.tools_for(key, model))
+    if not dl.dat2_weights(edata).is_file():
+        return False
+    return bool(os.environ.get("METRO_ORT_PATH")) or (dl.ort_dir(edata) / "onnxruntime").is_dir()
 
 
 def ensure_tools_present(edata: Path) -> Dict[str, Path]:
@@ -767,9 +787,9 @@ def ensure_tools_present(edata: Path) -> Dict[str, Path]:
     return {t.name: Path(edata) / "tools" / t.exe for t in dl.tools_for(dl.platform_key(), "avideo4")}
 
 
-def bump_added(edata: Path) -> None:
+def bump_added(edata: Path, model: str = DEFAULT_MODEL) -> None:
     """Tell a running game that files were added: the marker's content changes (a counter), written beside it and renamed."""
-    m = pack_dir(edata, "avideo4") / ADDED_MARKER
+    m = pack_dir(edata, model) / ADDED_MARKER
     try:
         n = int(m.read_text().strip() or 0)
     except (OSError, ValueError):
@@ -794,7 +814,7 @@ def game_in_match(edata: Path) -> bool:
 
 class AutoUpscaler(threading.Thread):
     """While the game runs, and only outside a song (the game says so in texqueue/.scene): look at <data>/texqueue and upscale what
-    the game queued, a few files at a time, at low priority, into a staging folder, then move the finished files into the pack
+    the game queued with the chosen model, a few files at a time (dat2, seconds each on a CPU: one, so what is done is kept), at low priority, into a staging folder, then move the finished files into the pack
     (rename: the game never sees half a file) and bump `.added`. A song that starts in the middle of a batch kills the upscaler
     process: the files stay queued, nothing partial enters the pack, and the work resumes when the song is over (at once, not
     after `period`). Progress goes to texqueue/.status for the game's notice (`run <n left> <seq>`, `done <n made> <seq>`,
@@ -809,6 +829,10 @@ class AutoUpscaler(threading.Thread):
         self.abort = threading.Event()                    # a song began: the batch in hand is cut short
         self.lock = threading.Lock()
         self.child: Optional[subprocess.Popen] = None
+        self.model = cfg.get("tex_model", DEFAULT_MODEL)
+        if self.model != "avideo4":
+            self.batch = 1
+        self.dat2: Optional[Dat2] = None
         self.done = 0
         self.seq = 0
         self.was_play = False
@@ -849,9 +873,11 @@ class AutoUpscaler(threading.Thread):
             self.abort.set()
             if self.child is not None and self.child.poll() is None:
                 self.child.kill()
+            if self.dat2 is not None:
+                self.dat2.interrupt()
 
     def pending(self) -> List[Path]:
-        q, pack, now = queue_dir(self.edata), pack_dir(self.edata, "avideo4"), time.time()
+        q, pack, now = queue_dir(self.edata), pack_dir(self.edata, self.model), time.time()
         out = []
         for f in sorted(q.glob("*.png")) if q.is_dir() else []:
             if _in_pack(pack, f.name):
@@ -869,7 +895,7 @@ class AutoUpscaler(threading.Thread):
     def process(self, files: List[Path]) -> int:
         """One batch: upscale into <data>/texstage, move into the pack, bump .added, drop them from the queue.
         Raises Cancelled when a song interrupted it (the files are still queued, the pack untouched)."""
-        stage, batch, pack = self.edata / STAGE_DIR, self.edata / BATCH_DIR, pack_dir(self.edata, "avideo4")
+        stage, batch, pack = self.edata / STAGE_DIR, self.edata / BATCH_DIR, pack_dir(self.edata, self.model)
         for d in (stage, batch):
             shutil.rmtree(d, ignore_errors=True)
         batch.mkdir(parents=True)
@@ -881,11 +907,10 @@ class AutoUpscaler(threading.Thread):
             for f in files:
                 shutil.copy2(f, batch / f.name)
             watcher.start()
-            backend = Ncnn(ensure_tools_present(self.edata)["realesrgan"], self.abort.is_set, self.spawned)
             try:
-                build_pack(batch, stage, backend, self.abort.is_set)
-            except TexPackError:
-                if self.abort.is_set():                    # the tool was killed: not a failure
+                build_pack(batch, stage, self._backend(), self.abort.is_set)
+            except Exception:
+                if self.abort.is_set():                    # the tool was killed or the inference stopped: not a failure
                     raise Cancelled("a song started")
                 raise
             if self.abort.is_set():
@@ -901,11 +926,11 @@ class AutoUpscaler(threading.Thread):
                 f.unlink(missing_ok=True)
             if moved:
                 try:
-                    (pack / COMPLETE_MARKER).write_text(json.dumps({"textures": pack_textures(self.edata, "avideo4"), "model": "avideo4",
-                                                                    "rules": RULES_VERSION}) + "\n")
+                    (pack / COMPLETE_MARKER).write_text(json.dumps({"textures": pack_textures(self.edata, self.model), "model": self.model,
+                                                                    "rules": RULES_VERSION, "own": _pack_own(self.edata, self.model)}) + "\n")
                 except OSError:
                     pass
-                bump_added(self.edata)
+                bump_added(self.edata, self.model)
             return moved
         finally:
             finished.set()
@@ -913,6 +938,14 @@ class AutoUpscaler(threading.Thread):
                 watcher.join(5)
             for d in (stage, batch):
                 shutil.rmtree(d, ignore_errors=True)
+
+    def _backend(self) -> Callable:
+        if self.model == "avideo4":
+            return Ncnn(ensure_tools_present(self.edata)["realesrgan"], self.abort.is_set, self.spawned)
+        if self.dat2 is None:            # kept for the session: loading it takes seconds
+            self.dat2 = Dat2(dl.ensure_ort(self.edata), dl.dat2_weights(self.edata), cancelled=self.abort.is_set,
+                             threads=max(1, (os.cpu_count() or 2) // 2))
+        return self.dat2
 
     def _wait(self, seconds: float) -> None:
         """Sleep up to `seconds` in ticks; return early when the game leaves a song (work may be waiting) or stops."""
@@ -971,7 +1004,7 @@ def start_auto(edata: Path, game_exe: Path, cfg: dict, log: Callable[[str], None
     A scene/status file left by a game that crashed is cleared first (it would say `play` to nobody)."""
     for f in (SCENE_FILE, STATUS_FILE):
         (queue_dir(edata) / f).unlink(missing_ok=True)
-    if not (auto_wanted(edata, cfg) and tools_ready(edata)):
+    if not (auto_wanted(edata, cfg) and tools_ready(edata, cfg.get("tex_model", DEFAULT_MODEL))):
         return None
     shutil.rmtree(Path(edata) / STAGE_DIR, ignore_errors=True)    # a batch cut short by a crash
     shutil.rmtree(Path(edata) / BATCH_DIR, ignore_errors=True)

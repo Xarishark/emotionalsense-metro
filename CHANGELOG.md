@@ -24,6 +24,7 @@ numbers): they become the release notes on GitHub. The technical list under
   once both games are there.
 - **The speed slider no longer shows through** the screen fade, the song's title card or a dialog over the pause screen
   (Respect speed).
+- **New textures are upscaled between songs with DAT2 too**, not only with avideo4.
 - **Each AI texture model keeps its own pack**, so you can switch between avideo4 and DAT2 and compare them. Picking a model
   with no pack, in the launcher or in the game, offers to build it when you return to the launcher.
 - **Internal resolution is automatic by default** (it follows the screen; at most 2x on Android). If you had 1x

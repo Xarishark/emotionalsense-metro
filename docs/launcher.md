@@ -66,7 +66,7 @@ Apenas opções já suportadas pelo host atual são expostas na CLI e na janela 
 - `theme`: `system` (padrão; segue o claro/escuro do sistema), `light` (aparência Clazziquai) ou `dark` (aparência Black Square); `--theme`. Só do launcher: o jogo ignora a chave.
 - `language`: `auto` (padrão; idioma do sistema), `en`, `pt-BR`, `es`, `ja` ou `ko`; `--language`. Só do launcher.
 - `tex_model`: `avideo4` (padrão, BSD-3) ou `dat2` (CC BY 4.0). Cada modelo tem o seu pacote e trocar alterna entre os já criados; também no menu do jogo
-- `texpack_auto`: `on` (padrão) ou `off`; `--texpack-auto` / `EMOTIONALSENSE_METRO_TEXPACK_AUTO` (a env ganha do arquivo). Só do launcher: com o jogo aberto, pack pronto (modelo `avideo4`, regras atuais) e ferramentas já baixadas, amplia em segundo plano as texturas que o jogo enfileirou, **só fora das músicas**; ver [tex-upscale.md](tex-upscale.md#upscaler-automático-durante-o-jogo-rodada-28). Na janela: aba Textures, linha "Upscale while playing".
+- `texpack_auto`: `on` (padrão) ou `off`; `--texpack-auto` / `EMOTIONALSENSE_METRO_TEXPACK_AUTO` (a env ganha do arquivo). Só do launcher: com o jogo aberto, pack do modelo escolhido pronto (os dois modelos; regras atuais) e ferramentas já baixadas, amplia em segundo plano as texturas que o jogo enfileirou, **só fora das músicas**; ver [tex-upscale.md](tex-upscale.md#upscaler-automático-durante-o-jogo-rodada-28). Na janela: aba Textures, linha "Upscale while playing".
 
 ---
 
