@@ -107,7 +107,7 @@ under `editions/bs_kr/`. Nothing is written to the registry, and nothing is sent
 | Keyboard | Controller | PSP |
 |---|---|---|
 | Arrows | D-pad | D-pad |
-| Z / X / A / S | A / B / X / Y | cross / circle / square / triangle |
+| Z / X / A / S | A / B / X / Y | × / ○ / □ / △ |
 | Q / W | LB, LT / RB, RT | L / R |
 | E / R | LT / RT | analog stick left / right |
 | Enter / Backspace | Start / Back | Start / Select |
@@ -138,7 +138,7 @@ a restart are applied by **Restart the game**.
 | Window scale / mode | window size and whether the game starts in a window or full screen |
 | High frame rate | draws extra frames between the game's own 60 per second on a 75 to 240 Hz screen; timing and score do not change |
 | Speed system | **Original**: the PSP speeds. **Respect**: Auto Velocity, steps of 0.1 from 1.0 to 7.0, the same look at any BPM |
-| Fever mode | **Original**: the X button. **Respect**: the Fever starts by itself and the lane keeps your speed (on Black Square, pick a Fever effector with Triangle on song select: with OFF there is no Fever) |
+| Fever mode | **Original**: the × button. **Respect**: the Fever starts by itself and the lane keeps your speed (on Black Square, pick a Fever effector with △ on song select: with OFF there is no Fever) |
 | Scoring system | **Original**: the PSP score. **Respect**: your judgment percentage out of 1,000,000 |
 | Unlock all songs / items | all songs, modes and items; what the game saves while it is on stays unlocked |
 | Black Square: wrong-key judgement | **Original** counts the note; **Strict** makes a wrong key a BREAK, as in Black Square Japan |
