@@ -300,7 +300,9 @@ class Ui:
         def letter(x, s):       # a face button with its letter
             d.ellipse([x, y, x + 20, y + 20], outline=col, width=2)
             im = self.text(s, 13, col, shadow=False)
-            img.alpha_composite(im, (x + 10 - im.width // 2, y + 10 - im.height // 2))
+            l, top, r, b = im.getchannel("A").getbbox()     # centre the letter's ink, not the font's line box
+            im = im.crop((l, top, r, b))
+            img.alpha_composite(im, (x + round((21 - im.width) / 2), y + round((21 - im.height) / 2)))
 
         def glyph(x, action):
             south = (action == "ok") == self.confirm_cross()
