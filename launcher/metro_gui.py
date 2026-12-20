@@ -1128,10 +1128,11 @@ class App:
                 metro_launcher.report_dialogs(e, code, self.crashes_before[e], self.game_started)
             if code == metro_config.GAME_EXIT_UPDATE:
                 self.start_app_update()
+        working = ui.screen == "loading" or (ui.screen == "texpack" and ui.tp_state == "working")
+        # scheduled before drawing: a frame that fails must not stop the queue (progress, "done", the game ending)
+        self.root.after(8 if working else 16 if ui.prev_img is not None else 60, self.tick)
         if not self._anim:
             self.redraw()
-        working = ui.screen == "loading" or (ui.screen == "texpack" and ui.tp_state == "working")
-        self.root.after(8 if working else 16 if ui.prev_img is not None else 60, self.tick)
 
     def run(self):
         self.root.mainloop()

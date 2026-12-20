@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import metro_config  # noqa: E402
 import metro_gui  # noqa: E402
 import metro_pad  # noqa: E402
+import metro_theme  # noqa: E402
 
 
 class Pad:
@@ -70,6 +71,17 @@ class TestPadLibrary(unittest.TestCase):
             dll.write_bytes(b"x")
             with mock.patch.object(sys, "platform", "win32"), mock.patch("ctypes.util.find_library", return_value=None):
                 self.assertEqual(next(iter(metro_pad._candidates(Path(td)))), str(dll))
+
+
+class TestDrawingAnyText(unittest.TestCase):
+    def test_a_log_line_with_line_breaks_is_drawn(self):
+        """The pipeline opens each step with "\\n=== [1/7] ... ===": it froze the loading screen on a Steam Deck."""
+        with tempfile.TemporaryDirectory() as td:
+            ui = metro_gui.Ui(Path(td), system_theme="light")
+            ui.screen, ui.last_log = "loading", "\n=== [1/7] Tools ===\r\n\u2028"
+            ui.message = "failed:\nsecond line"
+            ui.frame()
+            metro_theme.text_image("a\rb\x1cc", metro_theme.font_for("ja", 19), (0, 0, 0))
 
 
 class TestPlayRows(unittest.TestCase):

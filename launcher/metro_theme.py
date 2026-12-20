@@ -326,6 +326,8 @@ class Face:
     def runs(self, text: str):
         cur, font = "", None
         for ch in text:
+            if ch < " " or ch in "\x85\u2028\u2029":     # a line break or a control character makes the text layout fail
+                ch = " "
             f = self.latin if self.cjk is None or ord(ch) < 0x2000 else self.cjk
             if f is not font and cur:
                 yield cur, font
