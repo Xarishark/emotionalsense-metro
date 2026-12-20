@@ -41,6 +41,7 @@ FILLER_MIN = 0.10             # share of opaque #FF00FF that makes it padding, n
 RULES_VERSION = 2             # the sprite/text rules below: a pack made with other rules is rebuilt
 COMPLETE_MARKER = ".metro-complete"   # inside texpack/: the pack finished
 DISABLED_DIR = "texpack-disabled"     # a folder that does not exist: the game then loads no pack
+BUILDING_MARKER = ".metro-building"   # inside texpack/: the builder is (or was interrupted) half way
 PACK_DIR, QUEUE_DIR = "texpack", "texqueue"
 PROFILE_ROUTE = "boot"                # the route run on an empty save; its save is the one the others start from
 
@@ -327,16 +328,35 @@ def pack_rules(edata: Path) -> int:
 
 def needs_rebuild(edata: Path, model: str) -> bool:
     """A finished pack made with another model, or with older sprite/text rules, than now: it is replaced, never mixed."""
-    return pack_built(edata) and (pack_model(edata) != model or pack_rules(edata) != RULES_VERSION)
+    return pack_built(edata) and not _pack_own(edata) and (pack_model(edata) != model or pack_rules(edata) != RULES_VERSION)
+
+
+def _pack_own(edata: Path) -> bool:
+    """The pack holds files the player put there before any build: it is never deleted to be rebuilt."""
+    try:
+        return bool(json.loads((pack_dir(edata) / COMPLETE_MARKER).read_text()).get("own"))
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def pack_building(edata: Path) -> bool:
+    return (pack_dir(edata) / BUILDING_MARKER).exists()
+
+
+def pack_ready(edata: Path, model: str) -> bool:
+    """A pack the game can use now: it has textures (built here or put there by the player) and no build is half way."""
+    return pack_textures(edata) > 0 and not pack_building(edata) and not needs_rebuild(edata, model)
 
 
 def pack_arg(edata: Path, tex_pack: str, model: str) -> str:
-    """The `--tex-pack` value: a pack that is half built, or made with another model, is not loaded (a folder that
-    does not exist instead: the game then loads nothing; the texqueue is still collected)."""
-    if tex_pack != "on":
-        return tex_pack
-    d = pack_dir(edata)
-    if d.exists() and (not pack_built(edata) and any(d.iterdir()) or needs_rebuild(edata, model)):
+    """The `--tex-pack` value. `auto` is on when there is a pack to use. A pack the builder left half way, or made with
+    another model, is not loaded (a folder that does not exist instead: the game then loads nothing; the texqueue is
+    still collected)."""
+    if tex_pack == "auto":
+        if not pack_textures(edata):
+            return "off"
+        tex_pack = "on"
+    if tex_pack == "on" and (pack_building(edata) or needs_rebuild(edata, model)):
         return str(Path(edata) / DISABLED_DIR)
     return tex_pack
 
@@ -651,10 +671,15 @@ class Job:
 
     def _build(self, src: Path, backend: Callable) -> int:
         p = pack_dir(self.edata)
+        # textures already there with no marker of ours were put there by the player
+        own = _pack_own(self.edata) or (not pack_built(self.edata) and not pack_building(self.edata) and pack_textures(self.edata) > 0)
+        p.mkdir(parents=True, exist_ok=True)
+        (p / BUILDING_MARKER).write_text("")
         (p / COMPLETE_MARKER).unlink(missing_ok=True)
         n = build_pack(src, p, backend, self.cancelled, lambda i, t: self._frac("build", i / max(t, 1) * 0.9), log=self.log)
         compress_pack(self.edata, self.game_exe, self.log)
-        (p / COMPLETE_MARKER).write_text(json.dumps({"textures": pack_textures(self.edata), "model": self.model, "rules": RULES_VERSION}) + "\n")
+        (p / COMPLETE_MARKER).write_text(json.dumps({"textures": pack_textures(self.edata), "model": self.model, "rules": RULES_VERSION, "own": own}) + "\n")
+        (p / BUILDING_MARKER).unlink(missing_ok=True)
         return n
 
     def run(self) -> int:
@@ -714,7 +739,7 @@ def auto_wanted(edata: Path, cfg: dict) -> bool:
     """Only with the pack on (the stock folder, never a hand-chosen one) and built, the option on, and the pack's own model the
     small one: nothing is downloaded in the middle of a game, and dat2 is too heavy to run beside it."""
     v = os.environ.get(AUTO_ENV) or str(cfg.get("texpack_auto", "on"))
-    return ("texpack_auto" not in metro_edition.unavailable(cfg.get("edition", metro_edition.DEFAULT)) and v == "on" and cfg.get("tex_pack", "off") == "on" and pack_built(edata)
+    return ("texpack_auto" not in metro_edition.unavailable(cfg.get("edition", metro_edition.DEFAULT)) and v == "on" and cfg.get("tex_pack", "auto") in ("on", "auto") and pack_built(edata)
             and not needs_rebuild(edata, cfg.get("tex_model", DEFAULT_MODEL)) and pack_model(edata) == "avideo4")
 
 

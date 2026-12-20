@@ -239,7 +239,7 @@ class TestOptions(unittest.TestCase):
     def test_every_config_key_has_a_row(self):
         rows = {k for _, keys in metro_gui.OPTION_TABS for k in keys}
         for key in metro_config.CONFIG_DEFAULTS:
-            if key not in ("edition", "calib_prompted"):
+            if key not in ("edition", "calib_prompted", "tex_pack_migrated"):
                 self.assertIn(key, rows, key)
 
     def test_each_option_cycles_and_is_written_to_launcher_json(self):

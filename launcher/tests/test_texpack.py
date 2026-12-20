@@ -268,8 +268,11 @@ class TestMarkersAndEnv(unittest.TestCase):
             self.assertEqual(tp.pack_arg(ed, "off", "avideo4"), "off")
             self.assertEqual(tp.pack_arg(ed, "/my/pack", "avideo4"), "/my/pack")
             (ed / "texpack").mkdir()
-            (ed / "texpack" / "0001.png").write_bytes(b"x")                           # half built
+            (ed / "texpack" / "0001.png").write_bytes(b"x")                           # the player's own file: used
+            self.assertEqual(tp.pack_arg(ed, "on", "avideo4"), "on")
+            (ed / "texpack" / tp.BUILDING_MARKER).write_text("")                      # half built
             self.assertTrue(tp.pack_arg(ed, "on", "avideo4").endswith(tp.DISABLED_DIR))
+            (ed / "texpack" / tp.BUILDING_MARKER).unlink()
             (ed / "texpack" / tp.COMPLETE_MARKER).write_text(json.dumps({"model": "avideo4", "rules": tp.RULES_VERSION}))
             self.assertEqual(tp.pack_arg(ed, "on", "avideo4"), "on")                  # built
             self.assertTrue(tp.needs_rebuild(ed, "dat2"))

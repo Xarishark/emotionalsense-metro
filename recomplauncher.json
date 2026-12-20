@@ -26,7 +26,16 @@
     "args": ["--prepare", "--progress-lines", "--iso={input:game}", "--data", "{data}"],
     "label": "Recompiling the game for this computer from your disc",
     "done": ["{data}/metro_prepared.json"],
-    "keeps_copy": true
+    "keeps_copy": true,
+    "options": [
+      {
+        "id": "ai_pack",
+        "label": "Build the AI texture pack (downloads about 45 MB of tools, takes about 15 minutes)",
+        "note": "Made on this computer from your disc. It is optional and not needed to play; you can also build it later with --build-texpack. Needs Vulkan.",
+        "args": ["--build-texpack"],
+        "license": { "name": "Real-ESRGAN, BSD-3-Clause", "url": "https://github.com/xinntao/Real-ESRGAN/blob/master/LICENSE" }
+      }
+    ]
   },
   "saves": [
     "{data}/ms/PSP/SAVEDATA"
@@ -203,6 +212,16 @@
       "help": "Positive draws the notes earlier, to make up for a slow display. The in-game calibration sets this too.",
       "slider": { "key": "video_offset", "min": -200, "max": 200, "step": 1, "format": "%d" },
       "defaults": { "video_offset": "0" }
+    },
+    {
+      "id": "tex_pack", "label": "AI texture pack", "group": "Video",
+      "help": "The textures in the data folder's texpack folder (built here or your own, named as the game dumps them). Auto: on when there is a pack. Needs Vulkan.",
+      "choices": [
+        { "label": "Automatic", "set": { "tex_pack": "\"auto\"" } },
+        { "label": "On", "set": { "tex_pack": "\"on\"" } },
+        { "label": "Off", "set": { "tex_pack": "\"off\"", "tex_pack_migrated": "true" } }
+      ],
+      "defaults": { "tex_pack": "\"auto\"" }
     },
     {
       "id": "tex_filter", "label": "Texture filter", "group": "Video",

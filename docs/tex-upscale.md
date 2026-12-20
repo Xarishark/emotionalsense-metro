@@ -5,21 +5,29 @@ Nos moldes do EmotionalSense-P3, usando o motor do `psprecomp` (Vulkan). Priorid
 ## Opções
 | Opção | Valores | Padrão | CLI do host | Variável de ambiente | Chave `launcher.json` |
 |---|---|---|---|---|---|
-| Pack de texturas | `off`, `on`, `<dir>` | `off` | `--tex-pack` | `EMOTIONALSENSE_METRO_TEX_PACK` | `tex_pack` |
+| Pack de texturas | `auto`, `on`, `off`, `<dir>` | `auto` | `--tex-pack` | `EMOTIONALSENSE_METRO_TEX_PACK` | `tex_pack` |
 | Filtro em tempo real | `off`, `lanczos` | `off` | `--tex-filter` | `EMOTIONALSENSE_METRO_TEX_FILTER` | `tex_filter` |
 | Dump de texturas | `<dir>` | — | `--tex-dump` | `EMOTIONALSENSE_METRO_TEX_DUMP` | — |
 | Modelo do pack (launcher) | `avideo4`, `dat2` | `avideo4` | `--tex-model` | — | `tex_model` |
 | Upscaler automático (launcher) | `on`, `off` | `on` | `--texpack-auto` (launcher) | `EMOTIONALSENSE_METRO_TEXPACK_AUTO` | `texpack_auto` |
 
+- `auto` (padrão): igual a `on` quando `texpack/` tem `.png`/`.estx` e nenhuma geração ficou pela metade (`.metro-building`); senão, `off`. Um `launcher.json` antigo com `"off"` e sem pack gerado vira `auto` (era só o padrão antigo).
 - `--tex-pack on` carrega texturas de `<data>/texpack/` em threads de fundo e ativa a fila automática `<data>/texqueue/` para capturar chaves ainda ausentes no pack.
 - `--tex-filter lanczos` aplica **Lanczos-3 4×** em thread auxiliar para texturas `>= 8×8` sem entrada no pack.
 - Texturas mapeadas por `game/buttons.c` são ignoradas pelo pack automaticamente no `psprecomp` (`g_pack_glyph_skipped`), preservando os símbolos de botão.
+
+## Pacote próprio (texturas HD feitas à mão)
+
+- Pasta: `<data>/texpack/` (Clazziquai) e `<data>/editions/bs_kr/texpack/` (Black Square).
+- Nomes: os do port, `<16 dígitos hex>.png` (ou `.estx`), como saem de `--tex-dump <pasta>` e de `<data>/texqueue/`.
+- Pacotes no formato do PPSSPP (`textures.ini` e nomes do PPSSPP) **não** são suportados.
+- Basta colocar os arquivos: `auto` os usa. Se o gerador rodar sobre a pasta, ele não sobrescreve os seus arquivos e não apaga o pack ao mudar de regras ou modelo.
 
 ## Pack automático (Rodada 21): `--build-texpack`
 
 Do disco do jogador ao pack, tudo na máquina dele (nada disso entra em pacote). CLI: `python3 -m launcher --data <dir> --build-texpack --tex-model avideo4|dat2`
 (Ctrl-C cancela; rodar de novo retoma). GTK: botão **Build texture pack** (confirma download e tempo estimado, mostra a atribuição, progresso e **Cancel**).
-Depois, `--tex-pack on` (ou a caixa **Tex pack**) liga o pack.
+Com `auto` ele passa a ser usado sozinho. O launcher oferece a geração logo depois de preparar o jogo; no RecompLauncher é a opção `ai_pack` do preparo (`--prepare --build-texpack`).
 
 ```
 tools   launcher/metro_texdl.py: download com sha256 fixado -> <data>/tools (avideo4: realesrgan-ncnn-vulkan + realesr-animevideov3;

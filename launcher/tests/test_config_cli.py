@@ -232,7 +232,7 @@ class TestConfigAndCli(unittest.TestCase):
 
     def test_tex_options(self):
         d = metro_config.validate_config({})
-        self.assertEqual((d["tex_pack"], d["tex_filter"], d["tex_model"]), ("off", "off", "avideo4"))
+        self.assertEqual((d["tex_pack"], d["tex_filter"], d["tex_model"]), ("auto", "off", "avideo4"))
         self.assertNotIn("--tex-pack", metro_config.build_run_cmd(Path("/tmp/m"), d))
         self.assertNotIn("--tex-filter", metro_config.build_run_cmd(Path("/tmp/m"), d))
 

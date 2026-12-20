@@ -129,6 +129,7 @@ class Ui:
         self.trans_t0 = 0.0
         self.dirty = True
         self.cancel_flag = False
+        self.tp_offer, self.tp_edition = False, None    # the offer made right after a preparation, and its edition
         self.tp_state = "confirm"                   # texpack screen: confirm, working, done, failed
         self.tp_text = ""
         self.tp_mode = "build"                      # "build": the whole pack; "queue": only what the game queued
@@ -443,7 +444,8 @@ class Ui:
             lines = [(t("texpack.confirm", model=model), th_.accent)]
             lines += [(ln, th_.text) for ln in self.wrap(t("texpack.body", estimate=metro_texpack.dump_estimate_text(model)), 17, 800)[:5]]
             self._panel(img, 56, 176, 848, 24 + len(lines) * 28, lines)
-            self._items(img, [(t("texpack.go"), True), (t("nav.back"), True)], self.sel["texpack"], y0=190 + 24 + len(lines) * 28 + 34, step=46)
+            no = t("calib.prompt.later") if self.tp_offer else t("nav.back")
+            self._items(img, [(t("texpack.go"), True), (no, True)], self.sel["texpack"], y0=190 + 24 + len(lines) * 28 + 34, step=46)
             self._footer(img)
         elif self.tp_state == "working":
             d = ImageDraw.Draw(img)
@@ -473,6 +475,24 @@ class Ui:
         self._footer(img)
 
     # -- screen changes and input ---------------------------------------------
+
+    def offer_textures(self, edition: str) -> None:
+        """Right after a preparation: offer the AI pack of that edition (when it has none to use), then the calibration."""
+        edata = metro_edition.edition_dir(self.data, edition)
+        if "texpack_build" in metro_edition.unavailable(edition) or metro_texpack.pack_ready(edata, self.tp_model()):
+            self.after_prepare()
+            return
+        self.tp_offer, self.tp_edition, self.tp_mode = True, edition, "build"
+        self.tp_state, self.tp_text, self.sel["texpack"] = "confirm", "", 0
+        self.goto("texpack")
+
+    def after_prepare(self) -> None:
+        self.tp_offer, self.tp_edition = False, None
+        if not self.cfg.get("calib_prompted"):
+            self.sel["calib_prompt"] = 0
+            self.goto("calib_prompt")
+        else:
+            self.goto("play")
 
     def goto(self, screen: str):
         self.prev_img = self.compose()
@@ -527,7 +547,10 @@ class Ui:
                 if k in ("up", "down"):
                     self.sel[s] = 1 - self.sel[s]
                 elif k == "back" or (k == "ok" and self.sel[s] == 1):
-                    self.goto("options")
+                    if self.tp_offer:
+                        self.after_prepare()
+                    else:
+                        self.goto("options")
                 elif k == "ok":
                     self.tp_state, self.tp_text = "working", ""
                     self.progress, self.step, self.cancel_flag = 0.0, "", False
@@ -536,7 +559,9 @@ class Ui:
                 if k == "back":
                     self.cancel_flag = True
             elif k in ("ok", "back"):
-                if self.tp_state == "done" and not self.cfg.get("calib_prompted"):
+                if self.tp_offer:
+                    self.after_prepare()
+                elif self.tp_state == "done" and not self.cfg.get("calib_prompted"):
                     self.sel["calib_prompt"] = 0
                     self.goto("calib_prompt")
                 else:
@@ -626,6 +651,7 @@ class Ui:
             elif not self.game_ready():
                 self.message = t("texpack.no_game")
             else:
+                self.tp_offer, self.tp_edition = False, None
                 self.tp_mode = "build" if key == "texpack_build" else "queue"
                 self.tp_state, self.tp_text, self.sel["texpack"] = "confirm", "", 0
                 if self.tp_mode == "queue":
@@ -808,9 +834,10 @@ class App:
 
     def start_texpack(self):
         ui = self.ui
-        edata = metro_edition.edition_dir(ui.data, ui.cfg["edition"])
+        edition = ui.tp_edition or ui.cfg["edition"]
+        edata = metro_edition.edition_dir(ui.data, edition)
         job = metro_texpack.Job(
-            edata, ui.game_exe(), ui.tp_model(), edition=ui.cfg["edition"], cancelled=lambda: ui.cancel_flag,
+            edata, metro_config.game_binary(ui.data, edition), ui.tp_model(), edition=edition, cancelled=lambda: ui.cancel_flag,
             progress=lambda f: self.q.put(("tp", f)), step=lambda s: self.q.put(("ts", s)), log=lambda m: self.q.put(("ts", m)))
 
         def work():
@@ -910,7 +937,7 @@ class App:
                 elif kind == "tdone":
                     ui.tp_state, ui.tp_text = "done", t("texpack.done", made=v[0], total=v[1])
                     if ui.cfg["tex_pack"] == "off":
-                        ui.cfg["tex_pack"] = "on"
+                        ui.cfg["tex_pack"] = "auto"
                         ui.save()
                 elif kind == "tcancel":
                     ui.tp_state, ui.tp_text = "failed", t("texpack.cancelled")
@@ -919,11 +946,7 @@ class App:
                 elif kind == "done":
                     ui.cfg = metro_config.load_ready(ui.data)      # the only game ready becomes the default; with two, the choice stays
                     ui.message = ""
-                    if not ui.cfg.get("calib_prompted"):
-                        ui.sel["calib_prompt"] = 0
-                        ui.goto("calib_prompt")
-                    else:
-                        ui.goto("play")
+                    ui.offer_textures(ui.iso_edition)
                 elif kind == "rebuilt":
                     ui.goto("play")
                 elif kind == "au_done":

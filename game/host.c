@@ -203,6 +203,7 @@ static void metro_android_leave(const char *method) {
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <dirent.h>
 #include <time.h>
 
 #ifdef __ANDROID__
@@ -226,6 +227,23 @@ static void default_data_dir(char *out, size_t cap) {
 static int is_file(const char *p) {
     struct stat st;
     return stat(p, &st) == 0 && S_ISREG(st.st_mode);
+}
+
+/* A texture file in <data>/texpack and no half-made build (launcher/metro_texpack.py pack_ready). */
+static int metro_pack_ready(const char *data) {
+    char path[1300];
+    snprintf(path, sizeof path, "%s/texpack/.metro-building", data);
+    if (is_file(path)) return 0;
+    snprintf(path, sizeof path, "%s/texpack", data);
+    DIR *d = opendir(path);
+    if (!d) return 0;
+    int found = 0;
+    for (struct dirent *e; !found && (e = readdir(d));) {
+        const char *x = strrchr(e->d_name, '.');
+        found = x && (!strcmp(x, ".png") || !strcmp(x, ".estx"));
+    }
+    closedir(d);
+    return found;
 }
 
 /* Bridge EMOTIONALSENSE_METRO_* env vars to the EMOTIONALSENSE_* names that
@@ -742,6 +760,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     int tex_filter = 0;
     static char hfps_str[32];       /* the high_fps text the game started with, for the options dialog */
     static char tex_pack_val[1024] = "off";
+    static char tex_pack_json[8];
     static char audio_buf_val[32] = "auto";
     hfps_str[0] = 0; snprintf(tex_pack_val, sizeof tex_pack_val, "off"); snprintf(audio_buf_val, sizeof audio_buf_val, "auto");
     {
@@ -768,6 +787,8 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
         } else if (jval[0]) snprintf(hfps_str, sizeof hfps_str, "%s", jval);
         if (es_json_get(cfgdir, "tex_pack", jval, (int)sizeof jval) && jval[0]) {
             snprintf(tex_pack_val, sizeof tex_pack_val, "%s", jval);
+            if (!strcmp(jval, "auto") || !strcmp(jval, "on") || !strcmp(jval, "off"))
+                snprintf(tex_pack_json, sizeof tex_pack_json, "%s", jval);
         }
         if (es_json_get(cfgdir, "tex_filter", jval, (int)sizeof jval)) parse_tex_filter(jval, "launcher.json:tex_filter", &tex_filter);
         if (es_json_get(cfgdir, "audio_buf", jval, (int)sizeof jval) && jval[0]) {
@@ -818,6 +839,9 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
         host_mkdir(tex_dump_arg);
         env_set_if_unset("EMOTIONALSENSE_TEX_DUMP", tex_dump_arg);
     }
+    /* "auto": the pack is used when <data>/texpack has textures and no build was left half way */
+    if (!strcmp(tex_pack_val, "auto"))
+        snprintf(tex_pack_val, sizeof tex_pack_val, "%s", metro_pack_ready(data) ? "on" : "off");
     {
         static char pack_dir[1200], queue_dir[1200];
         if (!strcmp(tex_pack_val, "off") || !strcmp(tex_pack_val, "0")) {
@@ -1015,7 +1039,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     metro_dialog_seed("key_match", metro_bs_key_strict ? "strict" : "original");
     metro_dialog_seed("green_notes", metro_bs_green_normal ? "normal" : "original");
     metro_dialog_seed("high_fps", hfps_str);
-    metro_dialog_seed("tex_pack", (!strcmp(tex_pack_val, "off") || !strcmp(tex_pack_val, "0")) ? "off" : "on");
+    metro_dialog_seed("tex_pack", tex_pack_json[0] ? tex_pack_json : (!strcmp(tex_pack_val, "off") || !strcmp(tex_pack_val, "0")) ? "off" : "on");
     metro_dialog_seed("tex_filter", psp_render_tex_upscale ? "lanczos" : "off");
     metro_dialog_seed("audio_buf", audio_buf_val);
     double t0 = host_monotonic_seconds();

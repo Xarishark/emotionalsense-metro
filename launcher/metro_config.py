@@ -35,7 +35,7 @@ BS_PLAY = {"key_match": ("original", "strict"), "green_notes": ("original", "nor
 BUTTONS_VALUES = ("auto", "playstation", "xbox", "steamdeck", "nintendo", "keyboard")
 CONFIRM_VALUES = ("original", "cross")
 HIGH_FPS_VALUES = ("auto", "off", "on", "75", "90", "120", "144", "240")
-TEX_PACK_VALUES = ("off", "on")
+TEX_PACK_VALUES = ("auto", "on", "off")
 TEX_FILTER_VALUES = ("off", "lanczos")
 TEX_MODEL_VALUES = ("avideo4", "dat2")
 THEME_VALUES = ("system", "light", "dark")
@@ -108,7 +108,8 @@ CONFIG_DEFAULTS: dict = {
     "buttons": "auto",        # auto | playstation | xbox | steamdeck | nintendo | keyboard
     "confirm": "original",    # original (Circle) | cross (Cross confirms outside song)
     "high_fps": "auto",       # auto | off | on | 75 | 90 | 120 | 144 | ...
-    "tex_pack": "off",        # off | on | <custom path>
+    "tex_pack": "auto",       # auto (on when there is a pack) | on | off | <custom path>
+    "tex_pack_migrated": True,  # absent in a launcher.json from before `auto`: its "off" was only the old default
     "tex_filter": "off",      # off | lanczos (real-time 4x filter)
     "tex_model": "avideo4",   # avideo4 | dat2 (AI pack upscaler model)
     "texpack_auto": "on",     # on | off: upscale the textures the game queues while it runs, never during a song (launcher-side only)
@@ -200,7 +201,7 @@ def validate_config(raw: Mapping) -> dict:
         cfg["high_fps"] = str(raw["high_fps"]).strip().lower()
     if "tex_pack" in raw:
         v = str(raw["tex_pack"]).strip()
-        if v in TEX_PACK_VALUES or (v and v not in ("auto",)):
+        if v:
             cfg["tex_pack"] = v
     if "tex_filter" in raw and str(raw["tex_filter"]) in TEX_FILTER_VALUES:
         cfg["tex_filter"] = str(raw["tex_filter"])
@@ -222,10 +223,15 @@ def validate_config(raw: Mapping) -> dict:
         cfg["theme"] = str(raw["theme"])
     if "language" in raw and str(raw["language"]) in LANGUAGE_VALUES:
         cfg["language"] = str(raw["language"])
-    for bkey in ("verbose", "perf", "trace_audio", "calib_prompted"):
+    for bkey in ("verbose", "perf", "trace_audio", "calib_prompted", "tex_pack_migrated"):
         if bkey in raw:
             cfg[bkey] = bool(raw[bkey])
     return cfg
+
+
+def _any_pack_built(data_dir: Path) -> bool:
+    """With a built pack, an old "off" was the player's own choice."""
+    return any(metro_texpack.pack_built(metro_edition.edition_dir(data_dir, k)) for k in metro_edition.EDITIONS)
 
 
 def load_config(data_dir: Path) -> dict:
@@ -233,6 +239,8 @@ def load_config(data_dir: Path) -> dict:
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
         if isinstance(raw, dict):
+            if raw.get("tex_pack") == "off" and "tex_pack_migrated" not in raw and not _any_pack_built(Path(data_dir)):
+                raw = {**raw, "tex_pack": "auto"}
             return validate_config(raw)
     except (OSError, ValueError):
         pass
@@ -371,8 +379,9 @@ def build_launch_cmd(data_dir: Path, cfg: Mapping, extra_args: Optional[list[str
         edata = metro_edition.edition_dir(d, k)
         cmd += ["--game", f"{s}={game_lib(d, k)}{SEP}{edata}{SEP}{ms}", "--save", f"{s}={edition_save(d, k)}", "--game-arg", f"{s}=--edition",
                 "--game-arg", f"{s}={k}"]
-        if norm["tex_pack"] != "off" and "tex_pack" not in metro_edition.unavailable(k):
-            cmd += ["--game-arg", f"{s}=--tex-pack", "--game-arg", f"{s}={metro_texpack.pack_arg(edata, norm['tex_pack'], norm['tex_model'])}"]
+        pack = _pack_arg(edata, norm, k)
+        if pack != "off":
+            cmd += ["--game-arg", f"{s}=--tex-pack", "--game-arg", f"{s}={pack}"]
     return cmd + ["--"] + _game_options(norm, None, all_editions=True) + list(extra_args or [])
 
 
@@ -388,6 +397,13 @@ def build_run_cmd(data_dir: Path, cfg: Mapping, extra_args: Optional[list[str]] 
     if extra_args:
         cmd.extend(extra_args)
     return cmd
+
+
+def _pack_arg(edata: Path, norm: Mapping, edition: str) -> str:
+    """"off" is not passed: the game reads launcher.json itself and comes to the same."""
+    if "tex_pack" in metro_edition.unavailable(edition):
+        return "off"
+    return metro_texpack.pack_arg(edata, norm["tex_pack"], norm["tex_model"])
 
 
 def _game_options(norm: Mapping, edata: Optional[Path], all_editions: bool = False) -> list[str]:
@@ -417,8 +433,9 @@ def _game_options(norm: Mapping, edata: Optional[Path], all_editions: bool = Fal
         cmd += ["--confirm", norm["confirm"]]
     if norm["high_fps"] != "auto":
         cmd += ["--high-fps", norm["high_fps"]]
-    if edata is not None and norm["tex_pack"] != "off" and "tex_pack" not in metro_edition.unavailable(norm["edition"]):
-        cmd += ["--tex-pack", metro_texpack.pack_arg(edata, norm["tex_pack"], norm["tex_model"])]
+    pack = _pack_arg(edata, norm, norm["edition"]) if edata is not None else "off"
+    if pack != "off":
+        cmd += ["--tex-pack", pack]
     if norm["tex_filter"] != "off":
         cmd += ["--tex-filter", norm["tex_filter"]]
     if norm["audio_buf"] != "auto":

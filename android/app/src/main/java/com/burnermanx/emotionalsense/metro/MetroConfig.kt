@@ -38,7 +38,8 @@ object MetroConfig {
         "buttons" to "auto",
         "confirm" to "original",
         "high_fps" to "auto",
-        "tex_pack" to "off",
+        "tex_pack" to "auto",
+        "tex_pack_migrated" to true,
         "tex_filter" to "off",
         "tex_model" to "avideo4",
         "texpack_auto" to "on",
@@ -64,14 +65,14 @@ object MetroConfig {
     val BUTTONS_VALUES = listOf("auto", "playstation", "xbox", "steamdeck", "nintendo", "keyboard")
     val CONFIRM_VALUES = listOf("original", "cross")
     val HIGH_FPS_VALUES = listOf("auto", "off", "on", "75", "90", "120", "144", "240")
-    val TEX_PACK_VALUES = listOf("off", "on")
+    val TEX_PACK_VALUES = listOf("auto", "on", "off")
     val TEX_FILTER_VALUES = listOf("off", "lanczos")
     val TEX_MODEL_VALUES = listOf("avideo4", "dat2")
     val THEME_VALUES = listOf("system", "light", "dark")
     val LANGUAGE_VALUES = listOf("auto", "en", "pt-BR", "es", "ja", "ko")
     val AUDIO_BUF_VALUES = listOf("auto", "low", "normal", "high", "16", "24", "32", "40", "60")
     val FPS_CHOICES = listOf("0", "30", "60", "75", "90", "120", "144", "165", "240")
-    val BOOLEAN_KEYS = setOf("verbose", "perf", "trace_audio", "calib_prompted")
+    val BOOLEAN_KEYS = setOf("verbose", "perf", "trace_audio", "calib_prompted", "tex_pack_migrated")
     // Options that only one edition has (metro_edition.EDITION_ONLY).
     val EDITION_ONLY: Map<String, String> = mapOf("key_match" to "bs_kr", "green_notes" to "bs_kr")
 
@@ -215,7 +216,7 @@ object MetroConfig {
         }
         textOf(raw.opt("tex_pack"))?.let {
             val v = it.trim()
-            if (v in TEX_PACK_VALUES || (v.isNotEmpty() && v != "auto")) cfg["tex_pack"] = v
+            if (v.isNotEmpty()) cfg["tex_pack"] = v
         }
         textOf(raw.opt("tex_filter"))?.let { if (it in TEX_FILTER_VALUES) cfg["tex_filter"] = it }
         textOf(raw.opt("tex_model"))?.let { if (it in TEX_MODEL_VALUES) cfg["tex_model"] = it }
@@ -235,7 +236,12 @@ object MetroConfig {
         val f = File(root, "launcher.json")
         try {
             val text = f.readText(Charsets.UTF_8)
-            return validate(JSONObject(text))
+            val raw = JSONObject(text)
+            // before `auto`, "off" was only the default (metro_config.load_config)
+            if (raw.optString("tex_pack") == "off" && !raw.has("tex_pack_migrated") && !File(root, "texpack/.metro-complete").exists()) {
+                raw.put("tex_pack", "auto")
+            }
+            return validate(raw)
         } catch (_: Exception) {
             return CONFIG_DEFAULTS.toMutableMap()
         }

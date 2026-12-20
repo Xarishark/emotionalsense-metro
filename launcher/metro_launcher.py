@@ -269,6 +269,38 @@ def run_game(data_dir: Path, cfg: dict, extra_args: list, call=subprocess.call, 
         cmd_extra = []
 
 
+def _texpack(data_dir: Path, args, progress=None) -> int:
+    """`--build-texpack` / `--process-texqueue`. With `progress` (a frontend's preparation) stdout is left to its lines."""
+    out = sys.stderr if progress else sys.stdout
+    cfg = _apply_cli_overrides(metro_config.load_config(data_dir), args)
+    edata = metro_edition.edition_dir(data_dir, args.edition)
+    exe = metro_config.game_binary(data_dir, args.edition)
+    if not exe.is_file():
+        print(f"error: game binary not found at {exe}; run with --iso <image> --prepare first", file=sys.stderr)
+        return 1
+    stop = threading.Event()
+    signal.signal(signal.SIGINT, lambda *_: stop.set())   # Ctrl-C cancels at the next step; finished work is kept
+    try:
+        job = metro_texpack.Job(edata, exe, cfg["tex_model"], progress=progress or (lambda f: print(f"[{f * 100:3.0f}%]", file=out, flush=True)),
+                                step=lambda s: print(f"== {s}", file=out, flush=True), cancelled=stop.is_set,
+                                log=lambda s: print(s, file=out, flush=True), edition=args.edition)
+    except metro_texpack.TexPackError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    print(f"{cfg['tex_model']}: {metro_texpack.dump_estimate_text(cfg['tex_model'])}", file=out)
+    print(metro_texdl.ATTRIBUTION, file=out)
+    try:
+        n = job.run() if args.build_texpack else job.run_queue()
+        print(json.dumps({"textures": n, "pack": metro_texpack.pack_textures(edata), "model": cfg["tex_model"]}), file=out)
+        return 0
+    except metro_texdl.Cancelled:
+        print("cancelled (finished steps are kept; run again to resume)", file=sys.stderr)
+        return 130
+    except Exception as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="emotionalsense-metro-launcher",
@@ -433,39 +465,18 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(json.dumps(info, indent=2, sort_keys=True))
         return 0
 
-    if args.process_texqueue or args.build_texpack:
-        cfg = _apply_cli_overrides(metro_config.load_config(data_dir), args)
-        edata = metro_edition.edition_dir(data_dir, args.edition)
-        exe = metro_config.game_binary(data_dir, args.edition)
-        if not exe.is_file():
-            print(f"error: game binary not found at {exe}; run with --iso <image> --prepare first", file=sys.stderr)
-            return 1
-        stop = threading.Event()
-        signal.signal(signal.SIGINT, lambda *_: stop.set())   # Ctrl-C cancels at the next step; finished work is kept
-        try:
-            job = metro_texpack.Job(edata, exe, cfg["tex_model"], progress=lambda f: print(f"[{f * 100:3.0f}%]", flush=True),
-                                    step=lambda s: print(f"== {s}", flush=True), cancelled=stop.is_set,
-                                    log=lambda s: print(s, flush=True), edition=args.edition)
-        except metro_texpack.TexPackError as e:
-            print(f"error: {e}", file=sys.stderr)
-            return 1
-        print(f"{cfg['tex_model']}: {metro_texpack.dump_estimate_text(cfg['tex_model'])}")
-        print(metro_texdl.ATTRIBUTION)
-        try:
-            n = job.run() if args.build_texpack else job.run_queue()
-            print(json.dumps({"textures": n, "pack": metro_texpack.pack_textures(edata), "model": cfg["tex_model"]}))
-            return 0
-        except metro_texdl.Cancelled:
-            print("cancelled (finished steps are kept; run again to resume)", file=sys.stderr)
-            return 130
-        except Exception as e:
-            print(f"error: {e}", file=sys.stderr)
-            return 1
+    if (args.process_texqueue or args.build_texpack) and not args.prepare:    # with --prepare it runs after it
+        return _texpack(data_dir, args)
 
     if args.prepare:
         import metro_i18n
         metro_i18n.set_language(args.language or metro_config.load_config(data_dir)["language"])
-        lines = ProgressLines() if args.progress_lines else None
+        lines = ProgressLines(hi=0.5 if args.build_texpack else 1.0) if args.progress_lines else None
+
+        def textures() -> None:     # optional: a failure is reported and never fails the preparation
+            if args.build_texpack:
+                _texpack(data_dir, args, ProgressLines(lo=0.5).progress if lines else None)
+
         log = (lambda s: print(s, file=sys.stderr)) if lines else print
         prog = lines.progress if lines else (lambda f, s: None)
         if args.iso is None:
@@ -482,6 +493,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                 metro_config.mark_prepared(data_dir, args.edition, done=True)
                 if lines:
                     lines.emit(1.0, "done")
+                textures()
                 if not args.run:
                     return 0
             else:
@@ -521,6 +533,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                 cfg["edition"] = args.edition
             metro_config.save_config(data_dir, cfg)
             print(f"Prepared: {exe}", file=sys.stderr if lines else sys.stdout)
+            textures()
             if not args.run:
                 return 0
 
