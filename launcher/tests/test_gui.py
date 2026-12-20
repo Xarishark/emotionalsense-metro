@@ -234,7 +234,7 @@ class TestI18n(unittest.TestCase):
                 for ch in s:
                     if ord(ch) < 0x20:
                         continue
-                    cm = cmaps["en"] if ord(ch) < 0x2000 or cjk is None else cjk
+                    cm = cmaps["en"] if ord(ch) < 0x2000 or cjk is None or ch in th.LATIN_ONLY else cjk
                     self.assertIn(ord(ch), cm, f"{code} {key}: U+{ord(ch):04X} {ch!r}")
 
 

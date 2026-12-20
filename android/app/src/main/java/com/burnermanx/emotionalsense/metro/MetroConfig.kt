@@ -36,7 +36,7 @@ object MetroConfig {
         "green_notes" to "normal",
         "link_charts" to "on",
         "buttons" to "auto",
-        "confirm" to "original",
+        "confirm" to "auto",
         "high_fps" to "auto",
         "vrr" to "auto",
         "tex_pack" to "auto",
@@ -64,7 +64,7 @@ object MetroConfig {
         "green_notes" to listOf("original", "normal"),
     )
     val BUTTONS_VALUES = listOf("auto", "playstation", "xbox", "steamdeck", "nintendo", "keyboard")
-    val CONFIRM_VALUES = listOf("original", "cross")
+    val CONFIRM_VALUES = listOf("auto", "cross", "circle")
     val HIGH_FPS_VALUES = listOf("auto", "off", "on", "75", "90", "120", "144", "240")
     val TEX_PACK_VALUES = listOf("auto", "on", "off")
     val TEX_FILTER_VALUES = listOf("off", "lanczos")

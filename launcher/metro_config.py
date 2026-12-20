@@ -33,7 +33,7 @@ UNLOCK_VALUES = ("on", "off")
 # Black Square play options: key -> (CLI/env/launcher.json name suffix is the key; values: original first, then the alternative)
 BS_PLAY = {"key_match": ("original", "strict"), "green_notes": ("original", "normal")}
 BUTTONS_VALUES = ("auto", "playstation", "xbox", "steamdeck", "nintendo", "keyboard")
-CONFIRM_VALUES = ("original", "cross")
+CONFIRM_VALUES = ("auto", "cross", "circle")
 HIGH_FPS_VALUES = ("auto", "off", "on", "75", "90", "120", "144", "240")
 VRR_VALUES = ("auto", "on", "off")
 TEX_PACK_VALUES = ("auto", "on", "off")
@@ -107,7 +107,7 @@ CONFIG_DEFAULTS: dict = {
     "green_notes": "normal",   # original | normal (green notes are ordinary and never mute the music) (Black Square)
     "link_charts": "on",         # on | off: Link Disc charts on the Clazziquai Edition (needs the Black Square disc prepared)
     "buttons": "auto",        # auto | playstation | xbox | steamdeck | nintendo | keyboard
-    "confirm": "original",    # original (Circle) | cross (Cross confirms outside song)
+    "confirm": "auto",        # auto (cross; circle on a Nintendo pad) | cross | circle. An old "original" reads as auto
     "high_fps": "auto",       # auto | off | on | 75 | 90 | 120 | 144 | ...
     "vrr": "auto",            # variable refresh (G-Sync, FreeSync): auto (detected where the system says) | on | off
     "tex_pack": "auto",       # auto (on when there is a pack) | on | off | <custom path>
@@ -467,7 +467,7 @@ def _game_options(norm: Mapping, edata: Optional[Path], all_editions: bool = Fal
             cmd += ["--" + bkey.replace("_", "-"), norm[bkey]]
     if norm["buttons"] != "auto":
         cmd += ["--buttons", norm["buttons"]]
-    if norm["confirm"] != "original":
+    if norm["confirm"] != "auto":
         cmd += ["--confirm", norm["confirm"]]
     if norm["high_fps"] != "auto":
         cmd += ["--high-fps", norm["high_fps"]]
@@ -508,7 +508,7 @@ def build_run_env(cfg: Mapping, base: Optional[Mapping[str, str]] = None, calibr
         env["EMOTIONALSENSE_METRO_LINK_CHARTS"] = "0"
     if norm["buttons"] != "auto":
         env["EMOTIONALSENSE_METRO_BUTTONS"] = norm["buttons"]
-    if norm["confirm"] != "original":
+    if norm["confirm"] != "auto":
         env["EMOTIONALSENSE_METRO_CONFIRM"] = norm["confirm"]
     if norm["high_fps"] != "auto":
         env["EMOTIONALSENSE_METRO_HIGH_FPS"] = norm["high_fps"]

@@ -175,6 +175,7 @@ class Ui:
         self.iso: Optional[Path] = None
         self.iso_edition = metro_edition.DEFAULT    # the edition of the chosen disc (set_iso)
         self.iso_status = ("", "")                  # (kind ok|err|"", text)
+        self.pad_kind = "xbox"                      # the controller in use (the window keeps it up to date)
         self.setup_back = False                     # the setup screen was opened from PLAY: back returns there
         self.browse_dir: Optional[Path] = None      # the file browser's folder (None: the places), kept for the next disc
         self.browse_rows: list = []                 # (label, path)
@@ -276,8 +277,16 @@ class Ui:
             img.alpha_composite(self.text(ln, size, col), (x + 20, yy))
             yy += size + 9
 
+    def pad_style(self) -> str:
+        """The family whose button symbols to show: the option, or the controller in use."""
+        v = self.cfg.get("buttons", "auto")
+        if v != "auto":
+            return v
+        return "steamdeck" if self.pad_kind == "xbox" and os.environ.get("SteamDeck") else self.pad_kind
+
     def confirm_cross(self) -> bool:
-        return self.cfg.get("confirm") == "cross"
+        mode = self.cfg.get("confirm")
+        return mode == "cross" or (mode != "circle" and self.pad_style() != "nintendo")
 
     def _footer(self, img, back=True, ok=True, move=True):
         d = ImageDraw.Draw(img)
@@ -285,9 +294,19 @@ class Ui:
         col = tuple(self.theme.text)
         label = lambda s: self.text(s, 17, col)  # noqa: E731
 
+        style = self.pad_style()
+        nintendo = style == "nintendo"
+
+        def letter(x, s):       # a face button with its letter
+            d.ellipse([x, y, x + 20, y + 20], outline=col, width=2)
+            im = self.text(s, 13, col, shadow=False)
+            img.alpha_composite(im, (x + 10 - im.width // 2, y + 10 - im.height // 2))
+
         def glyph(x, action):
-            circle = (action == "ok") != self.confirm_cross()
-            if circle:
+            south = (action == "ok") == self.confirm_cross()
+            if style not in ("playstation", "keyboard"):    # the letters on the pad
+                letter(x, ("B" if nintendo else "A") if south else ("A" if nintendo else "B"))
+            elif not south:
                 d.ellipse([x, y, x + 20, y + 20], outline=col, width=3)
             else:
                 d.line([x + 2, y + 2, x + 18, y + 18], fill=col, width=3)
@@ -304,7 +323,14 @@ class Ui:
             im = label(t("nav.move"))
             img.alpha_composite(im, (x + 28, y - 3))
             x += 28 + im.width + 26
-        img.alpha_composite(label(t("nav.theme") + "  Y  Tab"), (x, y - 3))
+        im = label(t("nav.theme"))
+        img.alpha_composite(im, (x, y - 3))
+        x += im.width + 8
+        if style == "playstation":          # the top button: triangle
+            d.polygon([(x + 10, y + 1), (x + 1, y + 18), (x + 19, y + 18)], outline=col, width=2)
+        else:
+            letter(x, "X" if nintendo else "Y")
+        img.alpha_composite(label("Tab"), (x + 28, y - 3))
 
     def item_window(self, n, sel, y0, step):
         """(first row, rows drawn): the rows end above the footer; more than fit scroll with the selection."""
@@ -878,7 +904,7 @@ class App:
         import metro_kit
         self.pad = metro_pad.Pad(metro_kit.default_kit_dir())     # on Windows the kit's SDL2.dll is the only one there is
         self.from_pad = False
-        self.pad.confirm_cross = ui.confirm_cross()
+        self.pad.confirm, self.pad.style = ui.cfg["confirm"], ui.cfg["buttons"]
         self.tick()
         if self.pad.available:
             self.pad_tick()
@@ -887,8 +913,6 @@ class App:
         if not k:
             return
         self.from_pad = from_pad
-        if k in ("ok", "back") and self.pad.confirm_cross != self.ui.confirm_cross():
-            self.pad.confirm_cross = self.ui.confirm_cross()
         self.ui.key(k, self)
         self.ui.dirty = True
         self.root.after_idle(self.redraw)
@@ -911,7 +935,13 @@ class App:
         self.redraw()
 
     def pad_tick(self):
+        options = (self.ui.cfg["confirm"], self.ui.cfg["buttons"])
+        if (self.pad.confirm, self.pad.style) != options:
+            self.pad.confirm, self.pad.style = options
+            self.pad.rearm()            # what is held does not change meaning under the player's thumb
         keys = self.pad.poll()
+        if self.pad.kind != self.ui.pad_kind:
+            self.ui.pad_kind, self.ui.dirty = self.pad.kind, True
         if not self.ui.running and not self.modal:
             for k in keys:
                 self.press(k, True)

@@ -23,6 +23,8 @@ from typing import Callable, Mapping, Optional, Tuple
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
+import metro_env
+
 W, H = 960, 540
 THEME_VALUES = ("system", "light", "dark")
 Color = Tuple[int, int, int]
@@ -60,7 +62,7 @@ def theme_named(name: str) -> Theme:
 
 def _run(cmd: list) -> str:
     try:
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=3).stdout
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=3, env=metro_env.child_env()).stdout
     except (OSError, subprocess.SubprocessError):
         return ""
 
@@ -311,6 +313,7 @@ def _render_panel(theme: Theme, w: int, h: int) -> Image.Image:
 # type
 # ---------------------------------------------------------------------------
 
+LATIN_ONLY = "○□"   # button symbols the CJK subsets lack: drawn with the Latin face in every language
 _font_cache: dict = {}
 FONT_FILES = {"en": "lato/Lato-Bold.ttf", "light": "lato/Lato-Light.ttf",
               "ja": "noto/NotoSansCJKjp-Regular-sub.otf", "ko": "noto/NotoSansCJKkr-Regular-sub.otf"}
@@ -328,7 +331,7 @@ class Face:
         for ch in text:
             if ch < " " or ch in "\x85\u2028\u2029":     # a line break or a control character makes the text layout fail
                 ch = " "
-            f = self.latin if self.cjk is None or ord(ch) < 0x2000 else self.cjk
+            f = self.latin if self.cjk is None or ord(ch) < 0x2000 or ch in LATIN_ONLY else self.cjk
             if f is not font and cur:
                 yield cur, font
                 cur = ""

@@ -25,6 +25,8 @@ numbers): they become the release notes on GitHub. The technical list under
 - **The loading screen no longer freezes** while the game is rebuilt after an update.
 - **A VRR option** (G-Sync / FreeSync) in the launcher, the in-game menu and RecompLauncher. On Windows, turn it
   on by hand.
+- **× / A now confirms and ○ / B cancels** by default (on a Nintendo controller, A confirms and B cancels), and the
+  button symbols start as Xbox's, changing to PlayStation's for a PS3, PS4 or PS5 pad. The option can still keep ○.
 
 ### Changed
 

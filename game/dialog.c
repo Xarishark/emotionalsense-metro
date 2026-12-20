@@ -80,7 +80,7 @@ static const opt_def k_opt[] = {
     { "check_update", "Check for updates", 0, LIVE_YES, 1, { "open" }, { "Check >" } },
     { "buttons", "Button symbols", 1, LIVE_NO, 6, { "auto", "playstation", "xbox", "steamdeck", "nintendo", "keyboard" },
       { "Auto", "PlayStation", "Xbox", "Steam Deck", "Nintendo", "Keyboard" } },
-    { "confirm", "Confirm button", 1, LIVE_NO, 2, { "original", "cross" }, { "Circle (original)", "Cross" } },
+    { "confirm", "Confirm button", 1, LIVE_NO, 3, { "auto", "cross", "circle" }, { "Auto", "\xC3\x97", "\xE2\x97\x8B" } },   /* x and o */
 #ifdef __ANDROID__
     { "touch_haptics", "Touch haptics", 1, LIVE_YES, 4,
       { "off", "low", "medium", "high" }, { "Off", "Low", "Medium", "High" } },
@@ -718,7 +718,11 @@ static void draw_options(uint32_t *px, int w, int h) {
             snprintf(avs, sizeof avs, "A:%+d V:%+d ms", metro_audio_offset_ms, metro_video_offset_ms);
             text_c(px, w, h, avs, 0, 10.0f, S, colv + 55.0f * S, ry, col, 1.0f);
         } else {
-            text_c(px, w, h, d->str[g_val[g_vis[vi]]], 0, 11.0f, S, colv + 55.0f * S, ry, col, 1.0f);
+            const char *v = d->str[g_val[g_vis[vi]]];
+            if (!strcmp(v, "\xE2\x97\x8B"))       /* the circle button: the menu's font has no such glyph */
+                ring_rrect(px, w, h, colv + 55.0f * S, ry, 3.6f * S, 3.6f * S, 3.6f * S, 0.9f * S, col);
+            else
+                text_c(px, w, h, v, 0, strcmp(v, "\xC3\x97") ? 11.0f : 16.0f, S, colv + 55.0f * S, ry, col, 1.0f);   /* a lone x reads small */
             if (on && d->n > 1) {   /* an action row has no arrows */
                 draw_tri(px, w, h, colv - 4.0f * S, ry, 5.0f * S, -1, DLG_ON);
                 draw_tri(px, w, h, colv + 114.0f * S, ry, 5.0f * S, 1, DLG_ON);

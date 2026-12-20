@@ -278,6 +278,12 @@ static void env_set_if_unset(const char *k, const char *v) {
     env_own(k);
 }
 static void bridge_psprecomp_env(void) {
+    /* face buttons by position, even under Steam (which asks SDL to go by label): "confirm auto" decides by the controller's family */
+#ifdef _WIN32
+    _putenv_s("SDL_GAMECONTROLLER_USE_BUTTON_LABELS", "0");
+#else
+    setenv("SDL_GAMECONTROLLER_USE_BUTTON_LABELS", "0", 1);
+#endif
     for (size_t i = 0; i < sizeof g_bridge_map / sizeof *g_bridge_map; i++) {
         const char *v = getenv(g_bridge_map[i].metro);
         if (v && *v) env_set_if_unset(g_bridge_map[i].psp, v);
@@ -591,9 +597,11 @@ static int parse_alt(const char *v, const char *opt_name, const char *alt, int *
 
 static int parse_confirm_mode(const char *v, const char *opt_name, int *out) {
     if (!v || !*v) return 0;
-    if (!strcmp(v, "original")) { *out = 0; return 1; }
-    if (!strcmp(v, "cross"))    { *out = 1; return 1; }
-    psp_log("emotionalsense-metro: ignoring invalid %s value '%s' (expected original|cross)\n", opt_name, v);
+    if (!strcmp(v, "circle")) { *out = 0; return 1; }
+    if (!strcmp(v, "cross"))  { *out = 1; return 1; }
+    /* "original" was the default an older launcher saved: it is not a choice of the player's */
+    if (!strcmp(v, "auto") || !strcmp(v, "original")) { *out = 2; return 1; }
+    psp_log("emotionalsense-metro: ignoring invalid %s value '%s' (expected auto|cross|circle)\n", opt_name, v);
     return 0;
 }
 
@@ -733,7 +741,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
                    "[--renderer vulkan|software|null] [--fps N] [--frames N] [--capture file.ppm] "
                    "[--fullscreen 1|0|auto] [--speed original|respect] [--fever original|respect] "
                    "[--score original|respect] [--judgment original|portable3|respect] [--unlock-all on|off] "
-                   "[--buttons auto|playstation|xbox|steamdeck|nintendo|keyboard] [--confirm original|cross] "
+                   "[--buttons auto|playstation|xbox|steamdeck|nintendo|keyboard] [--confirm auto|cross|circle] "
                    "[--analog-intro original|skip] [--key-match original|strict] [--green-notes original|normal] (Black Square) "
                    "[--high-fps auto|off|on|75|90|120|144|...] [--vrr auto|on|off] "
                    "[--tex-pack off|on|dir] [--tex-dump dir] [--tex-filter off|lanczos] [--compress-textures <dir>] "
@@ -776,7 +784,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
         metro_judgment = 0;
         metro_unlock_all = 1;
         metro_buttons_style = METRO_BTN_AUTO;
-        metro_confirm_cross = 0;
+        metro_confirm_mode = 2;
         metro_bs_analog_skip = metro_bs_key_strict = metro_bs_green_normal = 0;
         if (es_json_get(cfgdir, "speed", jval, (int)sizeof jval)) parse_mode_respect(jval, "launcher.json:speed", &metro_speed_respect);
         if (es_json_get(cfgdir, "fever", jval, (int)sizeof jval)) parse_mode_respect(jval, "launcher.json:fever", &metro_fever_respect);
@@ -784,7 +792,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
         if (es_json_get(cfgdir, "judgment", jval, (int)sizeof jval)) parse_judgment(jval, "launcher.json:judgment", &metro_judgment);
         if (es_json_get(cfgdir, "unlock_all", jval, (int)sizeof jval)) parse_on_off(jval, "launcher.json:unlock_all", &metro_unlock_all);
         if (es_json_get(cfgdir, "buttons", jval, (int)sizeof jval)) parse_button_style(jval, "launcher.json:buttons", &metro_buttons_style);
-        if (es_json_get(cfgdir, "confirm", jval, (int)sizeof jval)) parse_confirm_mode(jval, "launcher.json:confirm", &metro_confirm_cross);
+        if (es_json_get(cfgdir, "confirm", jval, (int)sizeof jval)) parse_confirm_mode(jval, "launcher.json:confirm", &metro_confirm_mode);
         if (es_json_get(cfgdir, "key_match", jval, (int)sizeof jval)) parse_alt(jval, "launcher.json:key_match", "strict", &metro_bs_key_strict);
         if (es_json_get(cfgdir, "green_notes", jval, (int)sizeof jval)) parse_alt(jval, "launcher.json:green_notes", "normal", &metro_bs_green_normal);
         if (es_json_get(cfgdir, "high_fps", jval, (int)sizeof jval) && !metro_hfps_parse(jval, &hfps_mode, &hfps_rate)) {
@@ -806,7 +814,8 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
         parse_judgment(judgment_arg, "--judgment", &metro_judgment);
         parse_on_off(unlock_arg, "--unlock-all", &metro_unlock_all);
         parse_button_style(buttons_arg, "--buttons", &metro_buttons_style);
-        parse_confirm_mode(confirm_arg, "--confirm", &metro_confirm_cross);
+        parse_confirm_mode(confirm_arg, "--confirm", &metro_confirm_mode);
+        metro_confirm_cross = metro_confirm_mode != 0;    /* auto: until the controller is known (buttons.c) */
         /* shortcut: the analog-opening skip is hidden until stable (Round 44): only the CLI/env test aid, never launcher.json or the dialog */
         parse_alt(analog_arg, "--analog-intro", "skip", &metro_bs_analog_skip);
         parse_alt(keymatch_arg, "--key-match", "strict", &metro_bs_key_strict);
@@ -1020,7 +1029,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
             metro_score_respect ? "respect" : "original",
             metro_unlock_all ? "on" : "off",
             metro_buttons_style_name(metro_buttons_style),
-            metro_confirm_cross ? "cross" : "original",
+            metro_confirm_mode == 2 ? "auto" : metro_confirm_mode ? "cross" : "circle",
             psp_render_high_fps > 0 ? "on" : "off",
             (!strcmp(tex_pack_val, "off") || !strcmp(tex_pack_val, "0")) ? "off" : tex_pack_val,
             psp_render_tex_upscale ? "lanczos" : "off",
@@ -1049,7 +1058,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     metro_dialog_seed("judgment", judgment_names[metro_judgment]);
     metro_dialog_seed("unlock_all", metro_unlock_all ? "on" : "off");
     metro_dialog_seed("buttons", metro_buttons_style_name(metro_buttons_style));
-    metro_dialog_seed("confirm", metro_confirm_cross ? "cross" : "original");
+    metro_dialog_seed("confirm", metro_confirm_mode == 2 ? "auto" : metro_confirm_mode ? "cross" : "circle");
     metro_dialog_seed("key_match", metro_bs_key_strict ? "strict" : "original");
     metro_dialog_seed("green_notes", metro_bs_green_normal ? "normal" : "original");
     metro_dialog_seed("high_fps", hfps_str);

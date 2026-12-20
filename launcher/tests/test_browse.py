@@ -73,6 +73,22 @@ class TestPadLibrary(unittest.TestCase):
                 self.assertEqual(next(iter(metro_pad._candidates(Path(td)))), str(dll))
 
 
+class TestConfirmButton(unittest.TestCase):
+    """South (cross/A) confirms; on a Nintendo pad east does (its A). An explicit choice wins."""
+
+    def test_rule(self):
+        pad = metro_pad.Pad.__new__(metro_pad.Pad)
+        pad.gcs, pad._axis = [object()], {}
+        pad.sdl = type("S", (), {"SDL_GameControllerGetButton": staticmethod(lambda g, n: n == metro_pad.BTN_A),
+                                 "SDL_GameControllerGetAxis": staticmethod(lambda g, n: 0)})()
+        for confirm, style, kind, south_is in (("auto", "auto", "xbox", "ok"), ("auto", "auto", "playstation", "ok"),
+                                               ("auto", "auto", "nintendo", "back"), ("auto", "nintendo", "xbox", "back"),
+                                               ("cross", "auto", "nintendo", "ok"), ("circle", "auto", "xbox", "back")):
+            pad.confirm, pad.style, pad.kinds = confirm, style, [kind]
+            st = pad._state()
+            self.assertEqual([k for k in ("ok", "back") if st[(0, k)]], [south_is], (confirm, style, kind))
+
+
 class TestDrawingAnyText(unittest.TestCase):
     def test_a_log_line_with_line_breaks_is_drawn(self):
         """The pipeline opens each step with "\\n=== [1/7] ... ===": it froze the loading screen on a Steam Deck."""

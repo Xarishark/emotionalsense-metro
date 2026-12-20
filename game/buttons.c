@@ -17,7 +17,8 @@
 #include <string.h>
 
 int metro_buttons_style = METRO_BTN_AUTO;
-int metro_confirm_cross = 0;
+int metro_confirm_cross = 1;
+int metro_confirm_mode = 2;
 
 static int g_cur_map_id = -1;
 
@@ -58,7 +59,11 @@ static int pad_kind(void) {
     return kind;
 }
 
-int metro_buttons_auto = METRO_BTN_PLAYSTATION;   /* what `auto` resolved to last */
+#ifdef __ANDROID__
+int metro_buttons_auto = METRO_BTN_PLAYSTATION;   /* what `auto` resolved to last; the touch buttons are the PSP's */
+#else
+int metro_buttons_auto = METRO_BTN_XBOX;          /* what `auto` resolved to last; Xbox until a controller says otherwise */
+#endif
 
 int metro_buttons_effective_style(void) {
     if (metro_buttons_style != METRO_BTN_AUTO) return metro_buttons_style;
@@ -73,6 +78,8 @@ int metro_buttons_effective_style(void) {
 }
 
 int metro_buttons_swap_now(void) {
+    /* resolved at the moment of use: the first press on a Nintendo pad must already see its kind */
+    metro_confirm_cross = metro_confirm_mode == 2 ? metro_buttons_effective_style() != METRO_BTN_NINTENDO : metro_confirm_mode;
     if (!metro_confirm_cross) return 0;
     if (metro_calibrate_active() >= 2) return 0;
     uint32_t scene = psp_read32(METRO_SCENE_WORD);
@@ -151,7 +158,7 @@ char metro_buttons_cancel_face(int *shape) {
 void metro_buttons_init(void) {
     int n = (int)(sizeof k_glyph_rules / sizeof k_glyph_rules[0]);
     psp_render_set_glyph_rules(k_glyph_rules, n);
-    psp_ctrl_set_face_swap(metro_confirm_cross, metro_buttons_swap_now);
+    psp_ctrl_set_face_swap(metro_confirm_mode != 0, metro_buttons_swap_now);
     g_cur_map_id = -1;
     metro_buttons_tick();
 }
@@ -174,12 +181,13 @@ void metro_buttons_tick(void) {
     }
     psp_render_set_glyph_map(&m);
     psp_log("buttons: style=%s confirm=%s (map=%d)\n",
-            metro_buttons_style_name(style), swap ? "cross" : "original", id);
+            metro_buttons_style_name(style), swap ? "cross" : "circle", id);
     g_cur_map_id = id;
 }
 #else /* edition without this feature: the options stay accepted and have no effect */
 int metro_buttons_style = METRO_BTN_AUTO;
 int metro_confirm_cross = 0;
+int metro_confirm_mode = 2;
 const char *metro_buttons_style_name(int style) { (void)style; return "auto"; }
 int metro_buttons_effective_style(void) { return METRO_BTN_PLAYSTATION; }
 int metro_buttons_swap_now(void) { return 0; }

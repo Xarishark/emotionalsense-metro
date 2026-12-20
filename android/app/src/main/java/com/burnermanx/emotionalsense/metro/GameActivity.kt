@@ -178,7 +178,11 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
                     "steamdeck" -> TouchControlsOverlay.BTN_STEAMDECK
                     else -> TouchControlsOverlay.BTN_PLAYSTATION
                 }
-                val initialSwap = (cfg["confirm"] as? String) == "cross"
+                val initialSwap = when (cfg["confirm"] as? String) {
+                    "circle" -> false
+                    "cross" -> true
+                    else -> cfg["buttons"] != "nintendo"    // auto
+                }
                 val initialHapticsLevel = when (touchHaptics) {
                     "off" -> 0
                     "low" -> 1

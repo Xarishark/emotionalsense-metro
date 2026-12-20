@@ -176,7 +176,8 @@ class TestConfigAndCli(unittest.TestCase):
 
     def test_buttons_and_confirm_options(self):
         d = metro_config.validate_config({})
-        self.assertEqual((d["buttons"], d["confirm"]), ("auto", "original"))
+        self.assertEqual((d["buttons"], d["confirm"]), ("auto", "auto"))
+        self.assertEqual(metro_config.validate_config({"confirm": "original"})["confirm"], "auto")   # the old saved default
         self.assertNotIn("--buttons", metro_config.build_run_cmd(Path("/tmp/m"), d))
         self.assertNotIn("--confirm", metro_config.build_run_cmd(Path("/tmp/m"), d))
 

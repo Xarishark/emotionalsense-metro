@@ -22,6 +22,7 @@ set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 routes_dir="$root/scripts/routes"
+export EMOTIONALSENSE_METRO_CONFIRM=circle   # the routes press CIRCLE to confirm (a route that tests the swap passes --confirm cross)
 
 data="${METRO_CHECK_DATA:-}"
 if [ -z "$data" ]; then
@@ -374,11 +375,11 @@ for r in $routes; do
             fi
             opt_args=""
             if [ "$r" = buttons_xbox ]; then
-                grep -q "options: .*buttons=xbox confirm=original" "$log" || {
+                grep -q "options: .*buttons=xbox confirm=circle" "$log" || {
                     echo "FAIL [$r]: host did not report buttons=xbox" >&2
                     exit 1
                 }
-                grep -q "buttons: style=xbox confirm=original" "$log" || {
+                grep -q "buttons: style=xbox confirm=circle" "$log" || {
                     echo "FAIL [$r]: buttons hook did not apply" >&2
                     exit 1
                 }
@@ -614,7 +615,7 @@ for r in $routes; do
                 ln -s "$ce_abs/disc" "$sc/link/disc"; cp "$ce_abs/disc_lba.txt" "$sc/link/disc_lba.txt"
                 ln -s "$abs_data/disc" "$sc/link/editions/bs_kr/disc"; ln -s "$abs_data/module" "$sc/link/editions/bs_kr/module"
                 cp "$abs_data/disc_lba.txt" "$sc/link/editions/bs_kr/disc_lba.txt"
-                opt_args="--ms $sc/ms --confirm original"; run_route bs_link_disc 3400 "$sc/link/editions/bs_kr" ""; opt_args=""
+                opt_args="--ms $sc/ms --confirm circle"; run_route bs_link_disc 3400 "$sc/link/editions/bs_kr" ""; opt_args=""
                 log="$tmp/bs_link_disc.log"
                 grep -q '^link disc: disc0: is now the Clazziquai disc$' "$log" || { echo "FAIL [bs_link_disc]: the disc was not swapped" >&2; grep '^scene:' "$log" >&2; exit 1; }
                 grep -q '^scene: vb=[0-9]* [0-9]* -> 25 ' "$log" || { echo "FAIL [bs_link_disc]: no song started in Link Disc mode" >&2; grep '^scene:' "$log" >&2; exit 1; }
@@ -837,7 +838,7 @@ for r in $routes; do
                 # Club Tour map and the club's music select with the Xbox symbols (R34: rules of game/editions/bs_kr_glyphs.inc); the repaint is Vulkan only
                 opt_args="--buttons xbox"; run_route bs_buttons_xbox 780 "$sc" ""; opt_args=""
                 log="$tmp/bs_buttons_xbox.log"
-                grep -q "buttons: style=xbox confirm=original" "$log" || { echo "FAIL [bs_buttons_xbox]: buttons hook did not apply" >&2; exit 1; }
+                grep -q "buttons: style=xbox confirm=circle" "$log" || { echo "FAIL [bs_buttons_xbox]: buttons hook did not apply" >&2; exit 1; }
                 grep -q "^scene: vb=[0-9]* [0-9]* -> 17 " "$log" || { echo "FAIL [bs_buttons_xbox]: did not reach the club's music select (17)" >&2; grep "^scene:" "$log" >&2; exit 1; }
                 if [ "$renderer" = vulkan ]; then
                     grep -q "glyph repaint: n=" "$log" || { echo "FAIL [bs_buttons_xbox]: no glyph repaint in the log" >&2; exit 1; }
@@ -902,7 +903,7 @@ PY
                 log="$tmp/bs_buttons_cross.log"
                 grep -q "^scene: vb=[0-9]* [0-9]* -> 25 " "$log" || { echo "FAIL [bs_buttons_cross]: CROSS did not confirm (no song)" >&2; grep "^scene:" "$log" >&2; exit 1; }
                 seq=$(grep "^buttons: style=xbox" "$log" | sed 's/.*confirm=\([a-z]*\).*/\1/' | tr '\n' ' ')
-                [ "$seq" = "cross original cross original " ] || { echo "FAIL [bs_buttons_cross]: swap sequence '$seq', expected 'cross original cross original' (menus, song, pause, song)" >&2; exit 1; }
+                [ "$seq" = "cross circle cross circle " ] || { echo "FAIL [bs_buttons_cross]: swap sequence '$seq', expected 'cross circle cross circle' (menus, song, pause, song)" >&2; exit 1; }
                 echo "PASS [bs_buttons_cross]: confirm swap: menus on, song off, pause on, song off"
                 ;;
             esac

@@ -75,7 +75,7 @@
     },
     {
       "id": "fever", "label": "Fever mode", "group": "Gameplay",
-      "help": "Respect starts Fever by itself and keeps your speed; Original uses the X button, as on the PSP. Club Tour always uses Original. Black Square needs a Fever effector on the song select screen.",
+      "help": "Respect starts Fever by itself and keeps your speed; Original uses the × button, as on the PSP. Club Tour always uses Original. Black Square needs a Fever effector on the song select screen.",
       "choices": [
         { "label": "Original", "set": { "fever": "\"original\"" } },
         { "label": "Respect", "set": { "fever": "\"respect\"" } }
@@ -139,16 +139,17 @@
     },
     {
       "id": "confirm", "label": "Confirm button", "group": "Controls",
-      "help": "Which button confirms in the menus outside a song: Original (circle) or Cross.",
+      "help": "Which button confirms in the menus outside a song. Automatic: × (A on an Xbox pad), and ○ (A) on a Nintendo controller.",
       "choices": [
-        { "label": "Original (circle)", "set": { "confirm": "\"original\"" } },
-        { "label": "Cross", "set": { "confirm": "\"cross\"" } }
+        { "label": "Automatic", "set": { "confirm": "\"auto\"" } },
+        { "label": "×", "set": { "confirm": "\"cross\"" } },
+        { "label": "○", "set": { "confirm": "\"circle\"" } }
       ],
-      "defaults": { "confirm": "\"original\"" }
+      "defaults": { "confirm": "\"auto\"" }
     },
     {
       "id": "buttons", "label": "Button symbols", "group": "Controls",
-      "help": "The button symbols the game draws: Auto follows the controller used last, or choose a family.",
+      "help": "The button symbols the game draws: Auto follows the controller used last (Xbox until one is seen), or choose a family.",
       "choices": [
         { "label": "Auto", "set": { "buttons": "\"auto\"" } },
         { "label": "PlayStation", "set": { "buttons": "\"playstation\"" } },
