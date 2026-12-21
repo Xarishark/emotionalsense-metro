@@ -183,6 +183,9 @@ no disc content and no environment variables, and your home folder appears as `~
   to the launcher. Do not separate them.
 - **No picture or a very slow game**: the game uses Vulkan; update the graphics
   driver. Choose the software renderer as a fallback.
+- **Steam Deck: the falling notes shake**: set the screen's refresh rate to 60 Hz (**⋯** button, Performance).
+  At 90 Hz the extra frames make the notes shake; turning them off (**Frame rate limit**: 60) stops the shaking, but
+  the notes look less smooth because 60 frames do not divide evenly into 90.
 - **Choppy or late sound**: run **Calibrate audio & video** from the launcher or in-game Options to measure
   audio and display latency, and tune **Audio buffer**; see [`docs/diagnostics.md`](docs/diagnostics.md).
 - **Free space / prepare time**: the extracted disc, generated C and game need
