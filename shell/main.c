@@ -101,7 +101,7 @@ static int count_dir(const char *path) {
     if (!d) return -1;
     for (struct dirent *e; (e = readdir(d));) if (e->d_name[0] != '.') n++;
     closedir(d);
-    return n - 1 < 0 ? 0 : n;   /* the fd of this very listing is one of them */
+    return n > 0 ? n - 1 : 0;   /* the fd of this very listing is one of them */
 }
 
 /* What the threads of this process are called (the leaks of a cycle show up here). */
