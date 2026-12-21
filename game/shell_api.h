@@ -2,6 +2,14 @@
  * everything else and is unloaded when it returns. */
 #pragma once
 
+/* The one symbol a game library exports. On Windows, one dllexport also stops the linker from exporting every other symbol (the generated code has far more
+ * than the 65535 a DLL can hold). */
+#ifdef _WIN32
+#  define METRO_EXPORT __declspec(dllexport)
+#else
+#  define METRO_EXPORT
+#endif
+
 typedef struct {
     void *window;           /* SDL_Window*, made by the shell with SDL_WINDOW_VULKAN; the game never destroys it */
     int   title_hold;       /* > 0: return METRO_RUN_TITLE this many vblanks after the title scene appears (for tests) */
