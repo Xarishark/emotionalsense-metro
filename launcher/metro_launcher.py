@@ -604,7 +604,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     if args.run or args.calibrate:
         cfg = _apply_cli_overrides(metro_config.load_config(data_dir), args)
         exe = metro_config.game_binary(data_dir, cfg["edition"])
-        if not exe.is_file():
+        if not exe.is_file() and cfg["edition"] not in stale_editions(data_dir):   # an older build is rebuilt by run_game, not asked for again
             if _open_window(data_dir, args.jobs):
                 return 0
             print(f"error: game binary not found at {exe}; run with --iso <image> --prepare first", file=sys.stderr)

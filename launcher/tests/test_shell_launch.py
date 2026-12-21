@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -138,6 +139,16 @@ class TestOlderBuilds(unittest.TestCase):
             self.assertEqual(metro_launcher.stale_editions(d), [])
             self.mark(d, "bs_kr", "0.0.1")
             self.assertEqual(metro_launcher.stale_editions(d), ["bs_kr"])
+
+    def test_run_rebuilds_an_old_build_instead_of_asking_for_the_disc(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            touch(metro_edition.edition_dir(d, "ce_kr") / "game" / metro_config.GAME_BIN)
+            self.mark(d, "ce_kr", metro_pipeline.VERSION)
+            with mock.patch.object(metro_launcher, "run_game", return_value=0) as run, \
+                    mock.patch.object(metro_launcher, "_open_window", side_effect=AssertionError("asked for the disc")):
+                self.assertEqual(metro_launcher.main(["--data", td, "--run"]), 0)
+            self.assertTrue(run.called)
 
     def test_nothing_built_is_not_stale(self):
         with tempfile.TemporaryDirectory() as td:
