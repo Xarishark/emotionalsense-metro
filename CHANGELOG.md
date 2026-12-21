@@ -14,6 +14,8 @@ numbers): they become the release notes on GitHub. The technical list under
 
 ## [Unreleased]
 
+- **On a Steam Deck, lower the screen's refresh rate to sixty hertz.** At the higher rate the falling notes
+  shake; this is a known issue.
 - **Your data now lives beside the program.** The first start moves it from the old user folder; if the same
   save is in both places, the one beside the program stays and the other is kept in `save-backup/`. This also
   stops RecompLauncher installs from asking for the game twice.

@@ -164,7 +164,7 @@ if [ "$#" -gt 0 ]; then
     routes="$*"
 else
     routes="boot_title unlock_off arcade_2b_play speed_pause season2_smoke respect_original respect_respect respect_fever buttons_xbox buttons_auto hfps_120 ce_gameover_pace ce_pause_eq_pace tex_upscale exit_dialog options_dialog options_restart"
-    [ -n "$bs_data" ] && routes="$routes link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_bga_end bs_fever bs_link_disc"
+    [ -n "$bs_data" ] && routes="$routes link_nobs link_off link_4b_mx link_4b_hd link_5b_mx link_5b_rd link_6b_mx link_6b_hd link_fx_hd link_season2 bs_boot_title bs_arcade_2b_play bs_speed_pause bs_shared_ms bs_exit_dialog bs_option_cancel bs_options_dialog bs_audio_offset bs_supersonic bs_buttons_xbox bs_buttons_footer bs_buttons_cross bs_analog_intro bs_key_match bs_green_notes bs_opening_hit bs_sos_full bs_sos_full_free bs_bga_end bs_fever bs_link_disc"
 fi
 
 # Keep the SD.BIN produced by boot_title so subsequent routes test save reload
@@ -598,7 +598,7 @@ for r in $routes; do
             fi
             abs_data="$ce_abs"; game="$ce_game"
             ;;
-        bs_exit_dialog|bs_options_dialog|bs_audio_offset|bs_supersonic|bs_speed_pause|bs_buttons_xbox|bs_buttons_footer|bs_buttons_cross|bs_analog_intro|bs_key_match|bs_green_notes|bs_opening_hit|bs_sos_full|bs_sos_full_free|bs_bga_end|bs_fever|bs_link_disc)
+        bs_exit_dialog|bs_options_dialog|bs_audio_offset|bs_supersonic|bs_speed_pause|bs_buttons_xbox|bs_buttons_footer|bs_buttons_cross|bs_analog_intro|bs_key_match|bs_green_notes|bs_opening_hit|bs_sos_full|bs_sos_full_free|bs_bga_end|bs_fever|bs_link_disc|bs_option_cancel)
             [ -n "$bs_data" ] || { echo "error: route $r needs METRO_CHECK_BS_DATA (a prepared bs_kr directory)" >&2; exit 2; }
             ce_abs="$abs_data"; ce_game="$game"; abs_data="$bs_abs"; game="$bs_game"
             sc="$tmp/sc_$r"
@@ -632,6 +632,12 @@ for r in $routes; do
                 run_route bs_exit_dialog 800 "$sc" "" exit_dialog
                 grep -q '^exit: yes, closing the game$' "$tmp/bs_exit_dialog.log" || { echo "FAIL [bs_exit_dialog]: the game did not close by itself" >&2; exit 1; }
                 echo "PASS [bs_exit_dialog]: Black Square title -> quit box -> exit code 0"
+                ;;
+            bs_option_cancel)
+                # the game's own OPTION screen runs inside the title scene: its back must not open our quit box (one box only, from the carousel)
+                run_route bs_option_cancel 900 "$sc" "" bs_option_cancel
+                [ "$(grep -c '^exit: confirmation opened' "$tmp/bs_option_cancel.log")" -eq 1 ] || { echo "FAIL [bs_option_cancel]: expected one quit box (carousel only)" >&2; grep '^exit:\|^title:' "$tmp/bs_option_cancel.log" >&2; exit 1; }
+                echo "PASS [bs_option_cancel]: OPTION screen levels did not open the quit box; the carousel cancel off OPTION did"
                 ;;
             bs_options_dialog)
                 run_route bs_options_dialog 1100 "$sc" "" options_dialog

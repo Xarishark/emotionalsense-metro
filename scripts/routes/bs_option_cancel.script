@@ -1,0 +1,24 @@
+# Route: bs_option_cancel (title -> carousel to OPTION -> START opens the game's own OPTION screen -> DOWN, CIRCLE opens a level -> CROSS back one
+# level -> CROSS back to the carousel: none of these may open our "Quit the game?" box -> LEFT leaves OPTION, CROSS asks).
+# Masks: 0008=START, 0020=RIGHT, 0040=DOWN, 0080=LEFT, 2000=CIRCLE, 4000=CROSS
+
+# Skip the opening and reach the title
+120:0008:6
+160:2000:6
+
+# CLUB TOUR -> BS -> NETWORK BATTLE -> Collection -> OPTION (4 x RIGHT), START: the OPTION screen
+240:0020:4
+280:0020:4
+320:0020:4
+360:0020:4
+440:0008:6
+
+# one level in and back, then out to the carousel
+480:0040:4
+520:2000:6
+600:4000:6
+680:4000:6
+
+# off OPTION, CROSS: the box (the only one)
+740:0080:4
+800:4000:6

@@ -500,7 +500,15 @@ static uint32_t dialog_filter(uint32_t btns) {
             return btns & ~(uint32_t)PAD_SELECT;
         }
         prev_select = sel;
-        if (title_reads >= ARM_FRAMES && ((cancel && !prev_cancel) || esc)) {
+#ifdef METRO_TITLE_ITEM_LINK
+        /* The game's own OPTION screen (the carousel entry before Link Disc) runs inside the title scene and leaves no readable sign of its
+         * level, but the carousel item stays OPTION in every level: its cancel is the game's, so no quit box while OPTION is selected.
+         * shortcut: Esc still asks; with OPTION highlighted a pad cancel does not, move the carousel first. */
+        const int on_option = title && psp_read32(psp_read32(METRO_APP_PTR) + METRO_TITLE_ITEM_OFF) == METRO_TITLE_ITEM_LINK - 3u;
+#else
+        const int on_option = 0;
+#endif
+        if (title_reads >= ARM_FRAMES && ((cancel && !prev_cancel && !on_option) || esc)) {
             open_dialog(0);
             prev_cancel = cancel != 0; prev_dir = dir;
             return btns & ~(uint32_t)PAD_CANCEL;
