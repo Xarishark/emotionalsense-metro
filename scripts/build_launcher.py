@@ -90,6 +90,7 @@ def main() -> int:
     ap.add_argument("--appimage", action="store_true")
     ap.add_argument("--archive", action="store_true", help="also write the .tar.gz (Linux) / .zip (Windows)")
     ap.add_argument("--appimagetool", type=Path)
+    ap.add_argument("--appimage-runtime", type=Path, help="pinned type2 runtime (else appimagetool downloads one)")
     ap.add_argument("--update-info", help="AppImage update information (default: this project's latest "
                     "GitHub release, gh-releases-zsync); an empty string leaves it out")
     a = ap.parse_args()
@@ -184,7 +185,8 @@ def main() -> int:
         img = out / f"{DISPLAY}-{project_version()}-{a.target}.AppImage"
         env = dict(os.environ, ARCH=arch, APPIMAGE_EXTRACT_AND_RUN="1")
         info = update_info(a.target) if a.update_info is None else a.update_info
-        sh(tool, "--no-appstream", *(["-u", info] if info else []), appdir, img, env=env, cwd=out)
+        runtime = ["--runtime-file", a.appimage_runtime.resolve()] if a.appimage_runtime else []
+        sh(tool, "--no-appstream", *runtime, *(["-u", info] if info else []), appdir, img, env=env, cwd=out)
         print(f"AppImage: {img} ({img.stat().st_size >> 20} MiB)")
         if info:
             zs = img.with_name(img.name + ".zsync")

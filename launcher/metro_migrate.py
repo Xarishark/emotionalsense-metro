@@ -1,7 +1,8 @@
 """Move what older versions kept in the user's folder (%LOCALAPPDATA%, ~/.local/share) next to the program.
 
 The new folder wins: a save that exists in both places stays as it is in the new one and the old one goes to
-`<data>/save-backup/<time>/`. Nothing is deleted. The big folders (disc, built game) are only ever renamed, never copied:
+`<data>/save-backup/<time>/`. Nothing is deleted. A move that fails stops the launcher (MigrateError): starting the
+game without the save would make a new profile that then wins over the real one. The big folders (disc, built game) are only ever renamed, never copied:
 they hold links to themselves."""
 
 from __future__ import annotations
@@ -19,6 +20,13 @@ import metro_edition
 RECORDS = ("metro_scores.json", "metro_speed.json")     # per edition, beside the save
 BACKUP = "save-backup"
 moved_to: List[Path] = []      # set by a move, for the window to say so
+backed_up: List[Path] = []     # the save-backup folders that got an old save
+
+
+class MigrateError(OSError):
+    def __init__(self, src: Path, cause: OSError):
+        super().__init__(str(cause))
+        self.src = src
 
 
 def old_dirs(data: Path) -> List[Path]:
@@ -95,6 +103,7 @@ def migrate(data: Path, log: Callable[[str], None] = print) -> bool:
                 moved_to.append(data)
         except OSError as e:
             log(f"error: could not move everything from {src}: {e} (it stays there)")
+            raise MigrateError(src, e) from e
     return moved
 
 
@@ -108,6 +117,8 @@ def _merge(src: Path, data: Path, backup: Path, log) -> bool:
             return
         to = b if not b.exists() else backup / rel
         _move_file(a, to)
+        if to != b and backup not in backed_up:
+            backed_up.append(backup)
         log(f"moved {a} -> {to}")
         moved = True
 

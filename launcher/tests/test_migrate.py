@@ -113,12 +113,26 @@ class TestMove(Base):
         self.assertFalse((new / "disc").exists())
 
 
+class TestFailure(Base):
+    def test_a_save_that_cannot_be_moved_stops_the_launcher(self):
+        new = self.app / "recompdata"
+        put(new / "launcher.json", "{}")
+        save = self.old / "ms/PSP/SAVEDATA/ULKS46190A/SD.BIN"
+        put(save, "real")
+        with mock.patch.object(metro_migrate, "_move_file", side_effect=OSError(28, "no space")):
+            with self.assertRaises(metro_migrate.MigrateError):
+                metro_migrate.migrate(new, log=lambda s: None)
+            self.assertFalse(metro_launcher._settle_data(new, quiet=True))
+        self.assertEqual(save.read_text(), "real")
+        self.assertFalse((new / "ms").exists())
+
+
 class TestNotice(Base):
     def test_the_note_survives_the_screens_clearing_their_message(self):
         import metro_gui
         data = self.root / "data"
         data.mkdir()
-        with mock.patch.object(metro_migrate, "moved_to", [data]):
+        with mock.patch.object(metro_migrate, "moved_to", [data]), mock.patch.object(metro_migrate, "backed_up", []):
             ui = metro_gui.Ui(data)
             ui.message = ""                             # what the rebuild after an update does
             self.assertEqual(ui.notice(), metro_gui.t("data.moved"))

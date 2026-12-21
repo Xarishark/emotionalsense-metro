@@ -488,7 +488,12 @@ class Ui:
 
     def notice(self) -> str:
         """The screen's message; failing one, that the data moved (apart from `message`: the rebuild after an update clears it)."""
-        return self.message or (t("data.moved") if metro_migrate.moved_to else "")
+        if self.message or not metro_migrate.moved_to:
+            return self.message
+        note = t("data.moved")
+        if metro_migrate.backed_up:
+            note += " " + t("data.backup", path=str(metro_migrate.backed_up[0]))
+        return note
 
     def draw_play(self, img):
         self._title(img, "PLAY", "EMOTIONALSENSE-", "METRO")

@@ -332,7 +332,10 @@ def _settle_data(data_dir: Path, quiet: bool) -> bool:
             pass
     except OSError as e:
         import metro_i18n
-        text = metro_i18n.t("data.not_writable", path=str(data_dir), error=str(e))
+        if isinstance(e, metro_migrate.MigrateError):
+            text = metro_i18n.t("data.move_failed", old=str(e.src), path=str(data_dir), error=str(e))
+        else:
+            text = metro_i18n.t("data.not_writable", path=str(data_dir), error=str(e))
         print(f"error: {text}", file=sys.stderr)
         if not quiet:
             try:

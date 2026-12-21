@@ -23,7 +23,7 @@ on:
         required: false
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   # the tag on a release; a fixed name on a dry run (the branch name may hold a "/")
@@ -48,6 +48,11 @@ env:
   SDL2_MINGW_SHA256: b188d165dc4a0372042bff3d0c18e9bb90772581e92a7b8b47b521b47714f75c
   # GPL-3.0: built and shipped as a separate program, with its source attached.
   PSPDECRYPT_REV: c156627db7634d395c380c0a9589130f603307fc
+  # AppImage builder and the runtime it embeds: tagged releases, checksummed
+  APPIMAGETOOL: "1.9.1"
+  APPIMAGETOOL_SHA256: ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+  APPIMAGE_RUNTIME: "20251108"
+  APPIMAGE_RUNTIME_SHA256: 2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
   # BSD-3-Clause: the CHD reader (libchdr, as used by PPSSPP and RetroArch), built
   # as a shared library per target and loaded by the launcher. A git revision is
   # content-addressed (SHA-1), so the checkout below is the pin; its bundled
@@ -221,7 +226,10 @@ jobs:
           get ffmpeg-linux.tar.xz "$FFMPEG_LINUX_SHA256" \
             "https://github.com/burnermanx/emotionalsense-metro/releases/download/deps-ffmpeg-${FFMPEG_BUILD}/ffmpeg-${FFMPEG_BUILD}-linux64-lgpl-shared-8.1.tar.xz" \
             "https://github.com/BtbN/FFmpeg-Builds/releases/download/${FFMPEG_TAG}/ffmpeg-${FFMPEG_BUILD}-linux64-lgpl-shared-8.1.tar.xz"
-          curl -fsSL -o appimagetool "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
+          get appimagetool "$APPIMAGETOOL_SHA256" \
+            "https://github.com/AppImage/appimagetool/releases/download/${APPIMAGETOOL}/appimagetool-x86_64.AppImage"
+          get appimage-runtime "$APPIMAGE_RUNTIME_SHA256" \
+            "https://github.com/AppImage/type2-runtime/releases/download/${APPIMAGE_RUNTIME}/runtime-x86_64"
           chmod +x appimagetool
           tar xf zig.tar.xz; tar xf ffmpeg-linux.tar.xz
 
@@ -246,7 +254,7 @@ jobs:
       - name: Launcher (PyInstaller, AppImage, tar.gz)
         run: |
           python scripts/build_launcher.py --kit kit --out dist --target linux-x86_64 \
-            --appimage --archive --appimagetool "$PWD/dl/appimagetool"
+            --appimage --archive --appimagetool "$PWD/dl/appimagetool" --appimage-runtime "$PWD/dl/appimage-runtime"
           dist/EmotionalSense-Metro/EmotionalSense-Metro --selftest --kit dist/EmotionalSense-Metro/kit
 
       - name: Guard
@@ -479,6 +487,8 @@ jobs:
   publish:
     needs: [source, linux, windows, android]
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write      # only this job writes: it creates the draft release
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
