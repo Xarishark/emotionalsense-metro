@@ -27,7 +27,7 @@ static const char *str_end(const char *p) {
     return NULL;
 }
 
-static int parse(const char *s, pair *out) {
+static int parse1(const char *s, pair *out) {
     int n = 0;
     s = ws(s);
     if (*s++ != '{') return -1;
@@ -67,6 +67,14 @@ static int parse(const char *s, pair *out) {
         if (*s == '}') return ws(s + 1)[0] ? -1 : n;
         return -1;
     }
+}
+
+/* A malformed file: the pairs already read are freed here, so no caller has to (out has MAXK entries at least). */
+static int parse(const char *s, pair *out) {
+    for (int i = 0; i < MAXK; i++) out[i].k = out[i].v = NULL;
+    const int n = parse1(s, out);
+    if (n < 0) for (int i = 0; i < MAXK; i++) { free(out[i].k); free(out[i].v); out[i].k = out[i].v = NULL; }
+    return n;
 }
 
 static char *dupn_s(const char *s) { return dupn(s, strlen(s)); }

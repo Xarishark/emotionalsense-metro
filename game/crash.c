@@ -362,13 +362,13 @@ typedef struct { int rd, saved; int is_err; } tee_t;
 static tee_t g_tee[2];
 
 static void log_line(const char *s, size_t n) {
-    unsigned idx = g_log_n % LOG_LINES;
+    /* stdout's and stderr's tee threads and the game's log hook all come here: each takes its own slot. */
+    unsigned idx = __sync_fetch_and_add(&g_log_n, 1) % LOG_LINES;
     if (n >= LOG_COLS) n = LOG_COLS - 1;
     memcpy(g_log[idx], s, n);
     g_log[idx][n] = 0;
-    g_log_n++;
     static const char gpu_tag[] = "render: Vulkan backend initialized on ";
-    if (!strncmp(s, gpu_tag, sizeof gpu_tag - 1) && !g_gpu[0]) {
+    if (n >= sizeof gpu_tag - 1 && !strncmp(s, gpu_tag, sizeof gpu_tag - 1) && !g_gpu[0]) {
         size_t m = n - (sizeof gpu_tag - 1);
         if (m >= sizeof g_gpu) m = sizeof g_gpu - 1;
         memcpy(g_gpu, s + sizeof gpu_tag - 1, m);
@@ -430,12 +430,12 @@ static void tee_start(int fd, int idx) {
 #ifdef _WIN32
     if (_pipe(p, 1 << 16, _O_BINARY) != 0) return;
     g_tee[idx].saved = _dup(fd);
-    if (g_tee[idx].saved < 0 || _dup2(p[1], fd) != 0) return;
+    if (g_tee[idx].saved < 0 || _dup2(p[1], fd) != 0) { _close(p[0]); _close(p[1]); if (g_tee[idx].saved >= 0) _close(g_tee[idx].saved); return; }
     _close(p[1]);
 #else
     if (pipe(p) != 0) return;
     g_tee[idx].saved = dup(fd);
-    if (g_tee[idx].saved < 0 || dup2(p[1], fd) < 0) return;
+    if (g_tee[idx].saved < 0 || dup2(p[1], fd) < 0) { close(p[0]); close(p[1]); if (g_tee[idx].saved >= 0) close(g_tee[idx].saved); return; }
     close(p[1]);
 #endif
     g_tee[idx].rd = p[0];
