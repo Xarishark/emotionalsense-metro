@@ -113,7 +113,7 @@ no pre-generated masks.
   shell runs the same edition again in the same process and window. The launcher's old command line and `EMOTIONALSENSE_METRO_*`
   values for the options of this dialog are dropped for the restarted game (the dialog's `launcher.json` is the truth), and both
   editions read and write the launcher's root `launcher.json` (`--config <root>`, the host's `cfgdir`), not the edition folder's.
-  Outside the shell (plain executable, Windows) nothing changes: code 76 for the launcher.
+  Outside the shell (`--nowindow`, tools and routes; an old plain executable) nothing changes: code 76 for the launcher.
 - **On the title**, bottom left: "Press [SELECT] for options" (the symbol follows `--buttons`: the pill with the word, the View
   button for Xbox, the minus for Nintendo), bottom right: the version. Both are drawn dark with a white halo: the game's title
   is a light picture.
