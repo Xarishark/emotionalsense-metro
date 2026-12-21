@@ -449,7 +449,22 @@ static uint32_t dialog_filter(uint32_t btns) {
             btns &= ~(uint32_t)(PAD_CANCEL | PAD_CONFIRM | PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT | PAD_SELECT);
             if (hold_mask) btns &= ~(uint32_t)hold_mask;
         }
-        const int title = on_title() && g_enabled;
+        const int on = on_title() && g_enabled;
+#ifdef METRO_TITLE_ITEM_LINK
+        /* The game's own OPTION screen (the carousel entry before Link Disc) runs inside the title scene and changes nothing we can read, so it
+         * is tracked by hand: START/confirm on that entry enters it; its cancel (or a move of the carousel) leaves it. Its cancel is the
+         * game's, not ours. shortcut: leaving through its EXIT row with confirm is not seen, the next cancel or carousel move clears it. */
+        static int in_option, prev_enter;
+        static uint32_t prev_item;
+        const uint32_t item = on ? psp_read32(psp_read32(METRO_APP_PTR) + METRO_TITLE_ITEM_OFF) : 0u;
+        const int enter = (btns & (PAD_START | PAD_CONFIRM)) != 0;
+        if (!on || item != prev_item || (in_option && cancel && !prev_cancel)) in_option = 0;
+        else if (enter && !prev_enter && title_reads >= ARM_FRAMES && item == METRO_TITLE_ITEM_LINK - 3u) in_option = 1;
+        prev_item = item; prev_enter = enter;
+        const int title = on && !in_option;
+#else
+        const int title = on;
+#endif
         if (title != atomic_load(&g_on_title)) psp_log("title: %s at vblank %llu\n", title ? "shown" : "left", (unsigned long long)psp_display_vblanks());
         atomic_store(&g_on_title, title);
         title_reads = title ? title_reads + 1 : 0;

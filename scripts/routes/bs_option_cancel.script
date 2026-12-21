@@ -1,0 +1,19 @@
+# Route: bs_option_cancel (Black Square title -> carousel to OPTION -> START opens the game's own OPTION screen -> CROSS (its back) must
+# NOT open our "Quit the game?" box -> CROSS on the carousel opens it). Masks: 0008=START, 0020=RIGHT, 2000=CIRCLE, 4000=CROSS
+
+# Skip the opening and reach the title
+120:0008:6
+160:2000:6
+
+# CLUB TOUR -> BS -> NETWORK BATTLE -> Collection -> OPTION (4 x RIGHT), START: the OPTION screen
+240:0020:4
+280:0020:4
+320:0020:4
+360:0020:4
+440:0008:6
+
+# CROSS in the OPTION screen: the game goes back by itself, no box
+620:4000:6
+
+# CROSS on the carousel: the box
+720:4000:6
