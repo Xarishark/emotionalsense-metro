@@ -414,10 +414,10 @@ static void *tee_thread(void *arg)
 
 static int pipe_pending(int rd) {
 #ifdef _WIN32
-    DWORD avail = 0;
-    HANDLE h = (HANDLE)_get_osfhandle(rd);
-    if (!PeekNamedPipe(h, NULL, 0, NULL, &avail, NULL)) return 0;
-    return (int)avail;
+    /* PeekNamedPipe on a synchronous pipe blocks for as long as the tee thread sits in its read, and that is nearly always:
+       the game never exited. So only the sleep in wait_tee gives the tee thread time to drain. */
+    (void)rd;
+    return 0;
 #else
     int avail = 0;
     if (ioctl(rd, FIONREAD, &avail) != 0) return 0;

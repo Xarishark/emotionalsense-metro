@@ -16,6 +16,8 @@ numbers): they become the release notes on GitHub. The technical list under
 
 - **On a Steam Deck, lower the screen's refresh rate to sixty hertz.** At the higher rate the falling notes
   shake; this is a known issue.
+- **On Windows the game now closes when you quit it.** The crash-report logger could wait forever for itself on the
+  way out, leaving the game running in the background with no window.
 - **Your data now lives beside the program.** The first start moves it from the old user folder; if the same
   save is in both places, the one beside the program stays and the other is kept in `save-backup/`. This also
   stops RecompLauncher installs from asking for the game twice.
