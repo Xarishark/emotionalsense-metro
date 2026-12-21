@@ -34,7 +34,7 @@ FORBIDDEN_NAMES = [
     "icon0.png", "icon1.pmf", "pic0.png", "pic1.png",
     "param.sfo", "umd_data.bin", "sd.bin", "data.tpa", "stream.tpa", "snd0.at3",
     "emotionalsense-metro-game", "emotionalsense-metro-game.exe",
-    "libmetro_game_*.so", "libemotionalsense_metro_game*.so", "libpsprecomp.a",
+    "libmetro_game_*.so", "metro_game_*.dll", "libemotionalsense_metro_game*.so", "libpsprecomp.a",
     "prepared.json", "disc_lba.txt",
     "tex_classes.txt", "tex_class_overrides.txt", "glyph_keys.txt", "*.estx",
 ]

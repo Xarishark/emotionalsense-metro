@@ -42,7 +42,10 @@ class KitManifest(unittest.TestCase):
         self.assertEqual(metro_config.GAME_BIN,
                          "EmotionalSense-Metro-game.exe" if sys.platform.startswith("win")
                          else "EmotionalSense-Metro-game")
-        self.assertEqual(make_kit.SHELL_EXE, metro_env.SHELL_BIN)
+        self.assertEqual(make_kit.SHELL_EXE, metro_env.shell_name("linux"))
+        self.assertEqual(make_kit.SHELL_EXE + ".exe", metro_env.shell_name("win32"))
+        for system, platform in (("linux", "linux"), ("windows", "win32")):
+            self.assertEqual(make_kit.LIB_FORMAT[system] % "bs_kr", metro_env.game_lib_name("bs_kr", platform))
 
     def test_the_link_roles_have_a_place_in_the_target(self):
         for role in self.m["link_roles"]:

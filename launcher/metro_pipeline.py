@@ -668,7 +668,7 @@ class Pipeline:
              "-j", str(self.o.jobs)],
             quiet=True,
         )
-        built = self.game_build / "game" / (f"libmetro_game_{self.o.edition}.so" if shell else metro_config.GAME_BIN)
+        built = self.game_build / "game" / (self.game_exe.name if shell else metro_config.GAME_BIN)
         if not built.is_file():
             raise PipelineError(f"Expected game binary not found at {built}")
         outs = [(built, self.game_exe)]
@@ -685,6 +685,8 @@ class Pipeline:
         self.log(f"{'library' if shell else 'executable'}: {self.game_exe} ({self.game_exe.stat().st_size >> 20} MiB) built in {time.monotonic() - t0:.0f} s")
 
     def _write_prepared(self) -> None:
+        if self.game_exe.name != metro_config.GAME_BIN:      # the library replaced an older build's executable (Windows before the shell)
+            (self.game_exe.parent / metro_config.GAME_BIN).unlink(missing_ok=True)
         st = self.o.iso.stat() if self.o.iso.is_file() else None
         old = {}
         if not st:          # rebuilt without the image (after an update): keep what is known about it

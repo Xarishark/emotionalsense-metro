@@ -372,21 +372,21 @@ game_cmd = metro_env.game_cmd
 
 
 def on_shell(platform: str = sys.platform) -> bool:
-    """Linux runs every game through the shell (the game is only a library); Windows (and the rest) keep the executable."""
-    return platform.startswith("linux")
+    """Linux and Windows run every game through the shell (the game is only a library); the rest keep the executable."""
+    return platform.startswith(("linux", "win"))
 
 
 def shell_binary(data_dir: Path) -> Path:
     return Path(data_dir) / "shell" / SHELL_BIN
 
 
-def game_lib(data_dir: Path, edition: str) -> Path:
+def game_lib(data_dir: Path, edition: str, platform: str = sys.platform) -> Path:
     """The edition's game as a shared library (what the shell loads), next to where the executable would be."""
-    return metro_edition.edition_dir(Path(data_dir), edition) / "game" / f"libmetro_game_{edition}.so"
+    return metro_edition.edition_dir(Path(data_dir), edition) / "game" / metro_env.game_lib_name(edition, platform)
 
 
 def game_binary(data_dir: Path, edition: str = metro_edition.DEFAULT) -> Path:
-    """What preparing an edition leaves: the library on Linux, the executable elsewhere."""
+    """What preparing an edition leaves: the library on Linux and Windows, the executable elsewhere."""
     if on_shell():
         return game_lib(data_dir, edition)
     return metro_edition.edition_dir(Path(data_dir), edition) / "game" / GAME_BIN
@@ -398,15 +398,15 @@ def edition_save(data_dir: Path, edition: str) -> Path:
 
 def shell_editions(data_dir: Path, cfg: Mapping, platform: str = sys.platform) -> list[str]:
     """The editions the shell opens: every ready one with its library (one is enough; the L/R switch needs two and both saves, which the
-    shell checks itself). [] off Linux, where the executable is the way."""
+    shell checks itself). [] where the executable is the way (neither Linux nor Windows)."""
     d = Path(data_dir)
     if not on_shell(platform):
         return []
-    return [k for k in ready_editions(d) if game_lib(d, k).is_file() and k.split("_")[0] in ("ce", "bs")]
+    return [k for k in ready_editions(d) if game_lib(d, k, platform).is_file() and k.split("_")[0] in ("ce", "bs")]
 
 
 def build_launch_cmd(data_dir: Path, cfg: Mapping, extra_args: Optional[list[str]] = None) -> list[str]:
-    """What "Play" runs: the shell with every ready edition (Linux) or the plain game (Windows)."""
+    """What "Play" runs: the shell with every ready edition, or the plain game where there is no shell."""
     norm = validate_config(cfg)
     eds = shell_editions(data_dir, norm)
     if not eds:

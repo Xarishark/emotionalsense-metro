@@ -1,4 +1,5 @@
-"""R47: on Linux "Play" always opens the shell (the game is only a library), with one edition or two, saves or not; Windows keeps the executable."""
+"""R47/R81: on Linux and Windows "Play" always opens the shell (the game is only a library: .so, DLL), with one edition or two, saves or not."""
+import json
 import sys
 import tempfile
 import unittest
@@ -8,6 +9,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import metro_config  # noqa: E402
 import metro_edition  # noqa: E402
+import metro_env  # noqa: E402
+import metro_launcher  # noqa: E402
+import metro_pipeline  # noqa: E402
 import metro_texpack  # noqa: E402
 
 
@@ -36,13 +40,29 @@ class TestShellChoice(unittest.TestCase):
     def test_both_ready_uses_the_shell(self):
         self.assertEqual(self.pick(), ["ce_kr", "bs_kr"])
 
-    def test_one_edition_no_save_or_other_renderer_still_use_the_shell_win32_the_executable(self):
+    def test_one_edition_no_save_or_other_renderer_still_use_the_shell(self):
         self.assertEqual(self.pick(editions=("bs_kr",)), ["bs_kr"])
         self.assertEqual(self.pick(saves=()), ["ce_kr", "bs_kr"])
         self.assertEqual(self.pick({"renderer": "software"}), ["ce_kr", "bs_kr"])
         with tempfile.TemporaryDirectory() as td:
             stage(Path(td))
-            self.assertEqual(metro_config.shell_editions(Path(td), {"edition": "ce_kr"}, platform="win32"), [])
+            self.assertEqual(metro_config.shell_editions(Path(td), {"edition": "ce_kr"}, platform="darwin"), [])   # no shell there: the executable
+
+    def test_windows_runs_the_shell_with_a_dll_per_edition(self):
+        self.assertEqual(metro_env.game_lib_name("ce_kr", "win32"), "metro_game_ce_kr.dll")
+        self.assertEqual(metro_env.game_lib_name("bs_kr", "linux"), "libmetro_game_bs_kr.so")
+        self.assertEqual(metro_env.shell_name("win32"), "emotionalsense-metro-shell.exe")
+        self.assertEqual(metro_env.shell_name("linux"), "emotionalsense-metro-shell")
+        self.assertTrue(metro_config.on_shell("win32") and metro_config.on_shell("linux") and not metro_config.on_shell("darwin"))
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            stage(d)
+            for k in ("ce_kr", "bs_kr"):
+                touch(metro_config.game_lib(d, k, "win32"))
+            self.assertEqual(metro_config.shell_editions(d, {"edition": "ce_kr"}, platform="win32"), ["ce_kr", "bs_kr"])
+            cmd = metro_config.game_cmd(metro_config.game_lib(d, "bs_kr", "win32"), ["--frames", "9"])   # a DLL is never run itself
+            self.assertEqual(cmd[1], "--nowindow")
+            self.assertEqual(cmd[-3:], ["--", "--frames", "9"])
 
     def test_command_starts_at_the_chosen_edition_with_the_same_options(self):
         with tempfile.TemporaryDirectory() as td:
@@ -96,6 +116,33 @@ class TestShellChoice(unittest.TestCase):
     def test_save_path_is_the_shared_memory_stick(self):
         d = Path("/d")
         self.assertEqual(metro_config.edition_save(d, "bs_kr"), d / "ms/PSP/SAVEDATA" / metro_edition.EDITIONS["bs_kr"].disc_id / "SD.BIN")
+
+
+class TestOlderBuilds(unittest.TestCase):
+    """An edition built by the program before the shell (Windows: EmotionalSense-Metro-game.exe) is rebuilt from the extracted disc, no image asked."""
+
+    def mark(self, d: Path, k: str, version: str) -> None:
+        p = metro_edition.edition_dir(d, k) / "prepared.json"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps({"version": version, "edition": k}), encoding="utf-8")
+
+    def test_old_executable_is_stale_a_current_library_is_not(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            touch(metro_edition.edition_dir(d, "ce_kr") / "game" / metro_config.GAME_BIN)
+            self.mark(d, "ce_kr", metro_pipeline.VERSION)
+            touch(metro_config.game_lib(d, "bs_kr"))
+            self.mark(d, "bs_kr", metro_pipeline.VERSION)
+            self.assertEqual(metro_launcher.stale_editions(d), ["ce_kr"])
+            touch(metro_config.game_lib(d, "ce_kr"))
+            self.assertEqual(metro_launcher.stale_editions(d), [])
+            self.mark(d, "bs_kr", "0.0.1")
+            self.assertEqual(metro_launcher.stale_editions(d), ["bs_kr"])
+
+    def test_nothing_built_is_not_stale(self):
+        with tempfile.TemporaryDirectory() as td:
+            self.mark(Path(td), "ce_kr", "0.0.1")
+            self.assertEqual(metro_launcher.stale_editions(Path(td)), [])
 
 
 if __name__ == "__main__":

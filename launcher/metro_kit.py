@@ -7,8 +7,8 @@ No CMake, no system compiler, no -dev packages. The kit is a directory:
     kit/runtime/...           psprecomp, game and shell sources
     kit/compiler/, deps/, bin/
 
-Linux builds the game as a shared library per edition and the shell that loads
-it. Windows builds the game executable. Compilation is parallel and
+Linux and Windows build the game as a shared library per edition (a .so, a DLL)
+and the shell that loads it. Compilation is parallel and
 incremental: an object is rebuilt only when the hash of its source, of the
 command line, or of the headers it can see changed. Nothing here knows what
 the generated code is; it only globs metro_*.c in the directory it is given.
@@ -281,7 +281,7 @@ def build_game(kit: Kit, gen_dir: Path, out_dir: Path, jobs: int,
     suffix = Path(t["exe"]).suffix
     if mode == "game":
         if t.get("shared"):
-            primary = out_dir / "game" / f"libmetro_game_{edition}.so"
+            primary = out_dir / "game" / (t.get("lib_format", "libmetro_game_%s.so") % edition)
             primary.parent.mkdir(parents=True, exist_ok=True)
         else:
             primary = out_dir / t["exe"]
@@ -302,7 +302,8 @@ def build_game(kit: Kit, gen_dir: Path, out_dir: Path, jobs: int,
     # A shared game library is loaded by the shell, not the main executable: its RUNPATH
     # only resolves its direct dependencies, so every library it carries must be a
     # NEEDED entry (libswresample is a dependency of libavcodec, not referenced directly).
-    shared_flags = ["-shared", "-Wl,-Bsymbolic", "-Wl,--no-as-needed"] \
+    # Windows (target.json "shared_ldflags") has no such options: a PE DLL imports what it uses.
+    shared_flags = t.get("shared_ldflags", ["-shared", "-Wl,-Bsymbolic", "-Wl,--no-as-needed"]) \
         if mode == "game" and t.get("shared") else []
     link = (cc + ["-O3"] + shared_flags + wrap + [str(o) for o in other] + extra
             + ["-o", out_name, str(lib)] + libs + t.get("ldflags", []))
