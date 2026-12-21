@@ -19,6 +19,8 @@ numbers): they become the release notes on GitHub. The technical list under
 - **Your data now lives beside the program.** The first start moves it from the old user folder; if the same
   save is in both places, the one beside the program stays and the other is kept in `save-backup/`. This also
   stops RecompLauncher installs from asking for the game twice.
+- **Do not delete the program's folder when you update by hand:** your saves are inside it now.
+- **If your saves cannot be moved there, the launcher now stops and says why** instead of starting without them.
 - **HD textures turn on by themselves** when there is a pack, including one you made, and the launcher offers to
   build it right after preparing the game.
 - **The launcher works with a controller alone.** On a Steam Deck or another handheld it has its own file browser

@@ -95,6 +95,8 @@ launcher's options. Under RecompLauncher or Quiver it never runs: they update th
   folder you can write to. Installed by RecompLauncher or Quiver Launcher, it is their `recompdata/` in the
   same folder. What earlier versions kept in `~/.local/share` or `%LOCALAPPDATA%` is moved there on the first
   start; nothing is deleted.
+- **Updating by hand (zip or tar.gz):** your saves are inside the program's folder. Do not delete the old folder:
+  extract the new version over it, or move `EmotionalSense-Metro-data/` to the new one first.
 - **Android:** the app's private data folder; the disc is extracted there after you pick it with the system file picker.
 
 `--data <folder>` chooses another folder. The folder holds the extracted disc, the generated C, the built game,

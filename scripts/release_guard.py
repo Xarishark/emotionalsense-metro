@@ -41,7 +41,8 @@ FORBIDDEN_NAMES = [
 
 FORBIDDEN_DIRS = [
     "disc", "module", "ms", "gen", "savedata", "psp_game", "psp-files",
-    "textures", "textures-dump", "texqueue",
+    "textures", "textures-dump", "texqueue", "texdump", "texpack",
+    "save-backup", "emotionalsense-metro-data", "recompdata",
     "ulks46190", "ulks46189", "uljm06034",
     "ulks46190dat", "ulks46189dat", "ulks46189link",
 ]
@@ -125,7 +126,7 @@ def violations(names) -> list[tuple[str, str]]:
         else:
             for d in parts[:-1]:
                 dl = d.lower()
-                if dl in FORBIDDEN_DIRS or dl.startswith("textures-dump-"):
+                if dl in FORBIDDEN_DIRS or dl.startswith(("textures-dump-", "texpack-")):
                     bad.append((n, f"inside a '{d}' folder"))
                     break
     return bad
