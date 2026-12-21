@@ -187,6 +187,10 @@ static volatile int g_wt_state, g_wt_stop;   /* 0 starting, 1 window made, -1 fa
 static SDL_Window *g_wt_win;
 static int window_owner(void *unused) {
     (void)unused;
+    /* What window_main (psprecomp) sets before its own SDL_Init: here the video starts first, and without it Windows scales and blurs the window. */
+#ifdef SDL_HINT_WINDOWS_DPI_AWARENESS
+    SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
+#endif
     if (SDL_Init(SDL_INIT_VIDEO) != 0) { fprintf(stderr, "SDL_Init: %s\n", SDL_GetError()); g_wt_state = -1; return 1; }
     g_wt_win = make_window();
     g_wt_state = g_wt_win ? 1 : -1;
