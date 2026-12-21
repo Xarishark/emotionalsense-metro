@@ -635,9 +635,9 @@ for r in $routes; do
                 ;;
             bs_option_cancel)
                 # the game's own OPTION screen runs inside the title scene: its back must not open our quit box (one box only, from the carousel)
-                run_route bs_option_cancel 800 "$sc" "" bs_option_cancel
+                run_route bs_option_cancel 900 "$sc" "" bs_option_cancel
                 [ "$(grep -c '^exit: confirmation opened' "$tmp/bs_option_cancel.log")" -eq 1 ] || { echo "FAIL [bs_option_cancel]: expected one quit box (carousel only)" >&2; grep '^exit:\|^title:' "$tmp/bs_option_cancel.log" >&2; exit 1; }
-                echo "PASS [bs_option_cancel]: OPTION screen back did not open the quit box; the carousel cancel did"
+                echo "PASS [bs_option_cancel]: OPTION screen levels did not open the quit box; the carousel cancel off OPTION did"
                 ;;
             bs_options_dialog)
                 run_route bs_options_dialog 1100 "$sc" "" options_dialog
