@@ -6,7 +6,8 @@ declare `usleep` and `strcasestr`; the Windows kit (release.yml) compiles the
 same sources with llvm-mingw, whose headers do not. This runs
 `clang --target=x86_64-w64-mingw32 -fsyntax-only` over every source the kit
 builds (runtime_sources + game_sources of the manifest: psprecomp/src,
-psprecomp/src/hle, game/), with the kit's defines and flags. The generated code
+psprecomp/src/hle, game/; the game again with -DMETRO_SHELL_LIB=1, and
+shell_sources: shell/), with the kit's defines and flags. The generated code
 is not here (no game in CI).
 
   check_win_syntax.py [--cache DIR] [--root DIR] [--deps DIR]
@@ -88,22 +89,25 @@ def main() -> int:
         data = (root / src).read_bytes()
         (gen / Path(dest).name).write_text(
             "".join(f"0x{b:02x}," for b in data), encoding="ascii")
-    srcs = m["runtime_sources"] + m["game_sources"]
+    # the kit builds the game as a library for the shell (-DMETRO_SHELL_LIB=1, target.json "shared") and the shell with the same flags
+    srcs = [(s, []) for s in m["runtime_sources"] + m["game_sources"]]
+    srcs += [(s, ["-DMETRO_SHELL_LIB=1"]) for s in m["game_sources"]] + [(s, []) for s in m["shell_sources"]]
     triple = "x86_64-w64-mingw32"
     base = [str(llvm / "bin" / f"{triple}-clang"), "-fsyntax-only"] + [f"-D{d}" for d in m["defines"]]
     base += ["-I" + str(root / d) for d in m["include_dirs"]] + ["-I" + str(gen)]
     base += ["-isystem" + str(p) for p in (sdl / "SDL2", sdl, ff)] + m["cflags"] + m["runtime_warnings"]
 
-    def one(s):
-        r = subprocess.run(base + [str(root / s)], capture_output=True, text=True, errors="replace")
-        return s, r.returncode, r.stderr
+    def one(job):
+        s, extra = job
+        r = subprocess.run(base + extra + [str(root / s)], capture_output=True, text=True, errors="replace")
+        return s + (" (library)" if extra else ""), r.returncode, r.stderr
 
     with ThreadPoolExecutor(max_workers=os.cpu_count() or 2) as ex:
         res = list(ex.map(one, srcs))
     fails = [r for r in res if r[1]]
     for s, _, err in fails:
         print(f"FAIL {triple} {s}\n{err[-1500:]}", file=sys.stderr)
-    print(f"{triple}: {len(res) - len(fails)} of {len(res)} sources compile with llvm-mingw {ver}")
+    print(f"{triple}: {len(res) - len(fails)} of {len(res)} sources compile with llvm-mingw {ver} (runtime, game, game as a library, shell)")
     return 1 if fails else 0
 
 

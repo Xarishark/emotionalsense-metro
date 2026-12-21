@@ -12,7 +12,16 @@ import sys
 from pathlib import Path
 from typing import Mapping, Optional
 
-SHELL_BIN = "emotionalsense-metro-shell"
+def shell_name(platform: str = sys.platform) -> str:
+    return "emotionalsense-metro-shell" + (".exe" if platform.startswith("win") else "")
+
+
+def game_lib_name(edition: str, platform: str = sys.platform) -> str:
+    """The edition's game as a shared library: a DLL on Windows (CMake and the kit make no "lib" prefix there), a shared object elsewhere."""
+    return f"metro_game_{edition}.dll" if platform.startswith("win") else f"libmetro_game_{edition}.so"
+
+
+SHELL_BIN = shell_name()
 SEP = "\x1f"   # the shell's --game separator: a path may hold a comma
 
 PATH_VARS = ("LD_LIBRARY_PATH", "LIBPATH", "DYLD_LIBRARY_PATH", "SHLIB_PATH")
@@ -96,10 +105,10 @@ def game_env(base: Optional[Mapping[str, str]] = None) -> dict[str, str]:
 
 def game_cmd(artifact: Path, args: list) -> list:
     """The command that runs a prepared game with `args` and no window of the shell's (tools, routes, the texture dump): on Linux the
-    shell with --nowindow loads the library, which opens its own window as the executable did; elsewhere the executable itself.
+    shell with --nowindow loads the library, which opens its own window as the executable did; an executable (an older build) runs itself.
     The shell is the one under the data folder that holds the artifact (<data>/[editions/<k>/]game/<artifact>)."""
     artifact = Path(artifact)
-    if artifact.suffix != ".so":
+    if artifact.suffix not in (".so", ".dll"):
         return [str(artifact), *args]
     shell = next((p / "shell" / SHELL_BIN for p in artifact.parents if (p / "shell" / SHELL_BIN).is_file()), Path(SHELL_BIN))
     edata = artifact.parent.parent

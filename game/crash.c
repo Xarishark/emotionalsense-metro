@@ -585,7 +585,12 @@ static int wd_sleep(void) {
     return stop;
 }
 #else
-static int wd_sleep(void) { sleep_ms(1000); return 0; }
+static HANDLE g_wd_th, g_wd_ev;   /* the watchdog thread and the event that cuts its one-second wait short (es_crash_shutdown) */
+static int wd_sleep(void) { return WaitForSingleObject(g_wd_ev, 1000) == WAIT_OBJECT_0; }
+/* What es_crash_init replaced, put back by es_crash_shutdown: none of it may point into a library that is unloaded. */
+static LPTOP_LEVEL_EXCEPTION_FILTER g_prev_filter;
+static void (*g_prev_abort)(int);
+static int g_prev_abort_behavior;
 #endif
 static int g_test_hang;
 
@@ -628,7 +633,7 @@ static void *watchdog(void *arg)
 #endif
 }
 
-void es_crash_init(const char *data) {
+void es_crash_init(const char *data, int library) {
     const char *home =
 #ifdef _WIN32
         getenv("USERPROFILE");
@@ -646,6 +651,13 @@ void es_crash_init(const char *data) {
     if (off && !strcmp(off, "0")) return;
 
     const char *t = getenv("EMOTIONALSENSE_METRO_TEE");
+    /* shortcut: no tee on Windows inside the shell (the pipe EOF/join of the tee thread is unproven there, see wait_tee); the log lines still reach
+     * the report through the psprecomp hook. Revisit when the shell has run on a real Windows. */
+#ifdef _WIN32
+    if (library) t = "0";
+#else
+    (void)library;
+#endif
     if (!(t && !strcmp(t, "0"))) {
         tee_start(1, 0);
         tee_start(2, 1);
@@ -659,11 +671,11 @@ void es_crash_init(const char *data) {
     if (ct && !strcmp(ct, "hang")) { g_test_hang = 1; if (!(hs && atoi(hs) > 0)) g_hang_s = 3; }
 
 #ifdef _WIN32
-    SetUnhandledExceptionFilter(win_filter);
-    signal(SIGABRT, win_abort);
-    _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
-    HANDLE wt = CreateThread(NULL, 0, watchdog, NULL, 0, NULL);
-    if (wt) CloseHandle(wt);
+    g_prev_filter = SetUnhandledExceptionFilter(win_filter);
+    g_prev_abort = signal(SIGABRT, win_abort);
+    g_prev_abort_behavior = (int)_set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+    g_wd_ev = CreateEventA(NULL, TRUE, FALSE, NULL);
+    g_wd_th = g_wd_ev ? CreateThread(NULL, 0, watchdog, NULL, 0, NULL) : NULL;
 #else
     dl_iterate_phdr(phdr_cb, NULL);
 #if defined(__GLIBC__) && !defined(__ANDROID__)
@@ -734,5 +746,21 @@ void es_crash_shutdown(void) {
         g_tee[i].started = 0;
     }
     g_tee_on = 0;
+#else
+    if (g_wd_th) {
+        SetEvent(g_wd_ev);
+        WaitForSingleObject(g_wd_th, 10000);
+        CloseHandle(g_wd_th);
+        g_wd_th = NULL;
+    }
+    if (g_wd_ev) { CloseHandle(g_wd_ev); g_wd_ev = NULL; }
+    if (!psp_hle_trace_hook) return;   /* es_crash_init was cut short (EMOTIONALSENSE_METRO_CRASH=0) */
+    SetUnhandledExceptionFilter(g_prev_filter);
+    signal(SIGABRT, g_prev_abort == SIG_ERR ? SIG_DFL : g_prev_abort);
+    _set_abort_behavior((unsigned)g_prev_abort_behavior, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+    psp_log_set_line_hook(NULL);
+    psp_hle_trace_hook = NULL;
+    psp_set_miss_handler(NULL);
+    /* The tee (stdout/stderr through a pipe) is never started in library mode on Windows: nothing to give back. */
 #endif
 }

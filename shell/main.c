@@ -1,4 +1,4 @@
-/* EmotionalSense-Metro shell (round 36 prototype, Linux): one window for the whole session, each game a library that is loaded, run and
+/* EmotionalSense-Metro shell (round 36 prototype; Linux, Windows since round 81): one window for the whole session, each game a library that is loaded, run and
  * unloaded. The shell makes the SDL window (Vulkan-capable); a game borrows it (game/shell_api.h) and gives it back.
  *
  *   emotionalsense-metro-shell --game KEY=LIB,DATA[,MS] [--game ...] [--save KEY=FILE ...] [--switch] [--start KEY]
@@ -10,30 +10,83 @@
  * --seq runs the games one after the other, each ended --hold vblanks after its title (a test of load/unload cycles).
  * --auto-switch LOOPS is the test of the switch: it presses R (the switch button in both games) by script and counts LOOPS round trips.
  * Per run it prints what the process looks like (rss, threads, fds) and how long each phase took. */
+#ifdef _WIN32
+#  define SDL_MAIN_HANDLED   /* the kit links no SDL2main: main() stays ours */
+#endif
 #include "shell_api.h"
 #include "app_icon.h"
 
 #include <SDL.h>
-#include <dlfcn.h>
-#include <malloc.h>
-#include <mcheck.h>
-#include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+#ifdef _WIN32
+#  include <windows.h>
+#else
+#  include <dlfcn.h>
+#  include <dirent.h>
+#endif
+#ifdef __GLIBC__
+#  include <malloc.h>
+#  include <mcheck.h>
+#endif
 
 #define MAX_GAMES 4
 #define MAX_STEPS 64
 static struct { char key[32], lib[1024], data[1024], ms[1024], save[1024], *arg[24]; int narg; } g_game[MAX_GAMES];
 static int g_ngames;
 
+/* The game stamps start_s/title_s/stop_s with its own clock (host_monotonic_seconds, game/host_compat.h): this one must be the same. */
+#ifdef _WIN32
+static double now_s(void) {
+    LARGE_INTEGER f, c;
+    QueryPerformanceFrequency(&f);
+    QueryPerformanceCounter(&c);
+    return (double)c.QuadPart / (double)f.QuadPart;
+}
+
+/* The game library: a DLL here, a shared object elsewhere. */
+typedef HMODULE lib_t;
+static lib_t lib_open(const char *path, char *err, size_t n) {
+    char full[1100];
+    const DWORD k = GetFullPathNameA(path, sizeof full, full, NULL);
+    /* The altered search path looks in the DLL's own folder first (FFmpeg and winpthreads sit beside it); SDL2.dll is already loaded by the
+     * shell and the loader reuses a loaded module of the same name, so there is one SDL for the whole process. */
+    lib_t h = LoadLibraryExA(k && k < sizeof full ? full : path, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
+    if (!h) snprintf(err, n, "LoadLibrary failed (error %lu)", (unsigned long)GetLastError());
+    return h;
+}
+static void *lib_sym(lib_t h, const char *name) { return (void *)GetProcAddress(h, name); }
+static void lib_close(lib_t h) { FreeLibrary(h); }
+/* Is the DLL still loaded (the proof FreeLibrary really unloaded it)? */
+static int still_mapped(const char *lib) {
+    char full[1100];
+    const DWORD k = GetFullPathNameA(lib, sizeof full, full, NULL);
+    return k && k < sizeof full ? GetModuleHandleA(full) != NULL : -1;
+}
+static long rss_kb(void) { return 0; }                    /* the leak counters below are Linux diagnostics */
+static int count_dir(const char *path) { (void)path; return -1; }
+static void list_threads(void) {}
+static void list_fds(void) {}
+#define setenv(k, v, o) _putenv_s((k), (v))               /* every call here overwrites */
+#define unsetenv(k) _putenv_s((k), "")                    /* an empty value removes the variable */
+#else
 static double now_s(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (double)ts.tv_sec + ts.tv_nsec / 1e9;
 }
+
+typedef void *lib_t;
+static lib_t lib_open(const char *path, char *err, size_t n) {
+    lib_t h = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+    if (!h) snprintf(err, n, "%s", dlerror());
+    return h;
+}
+static void *lib_sym(lib_t h, const char *name) { return dlsym(h, name); }
+static void lib_close(lib_t h) { dlclose(h); }
 
 static long rss_kb(void) {
     long pages = 0, res = 0;
@@ -91,6 +144,18 @@ static int still_mapped(const char *lib) {
     fclose(f);
     return n;
 }
+#endif   /* _WIN32 */
+
+/* glibc's own count of the heap (malloc in use, mmapped); 0 elsewhere. */
+static size_t heap_kb(int mmapped) {
+#ifdef __GLIBC__
+    struct mallinfo2 mi = mallinfo2();
+    return (mmapped ? mi.hblkhd : mi.uordblks) / 1024;
+#else
+    (void)mmapped;
+    return 0;
+#endif
+}
 
 /* SDL_Delay with the events pumped, so the window answers between games. Returns 1 if the user closed it. */
 static int g_quit;
@@ -99,6 +164,42 @@ static void pump(void) {
     SDL_PumpEvents();
     while (SDL_PeepEvents(&e, 1, SDL_GETEVENT, SDL_QUIT, SDL_QUIT) > 0) g_quit = 1;
 }
+
+/* The shell's window: a Vulkan one if asked and possible, else an ordinary one. */
+static struct { int w, h, want_vk; Uint32 flags; } g_ws;
+static SDL_Window *make_window(void) {
+    SDL_Window *win = NULL;
+    if (g_ws.want_vk) win = SDL_CreateWindow("EmotionalSense-Metro", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, g_ws.w, g_ws.h, g_ws.flags | SDL_WINDOW_VULKAN);
+    if (!win) win = SDL_CreateWindow("EmotionalSense-Metro", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, g_ws.w, g_ws.h, g_ws.flags);
+    if (!win) { fprintf(stderr, "window: %s\n", SDL_GetError()); return NULL; }
+    SDL_Surface *ico = SDL_CreateRGBSurfaceWithFormatFrom(
+        (void *)k_app_icon_rgba, APP_ICON_W, APP_ICON_H, 32, APP_ICON_W * 4, SDL_PIXELFORMAT_ABGR8888);
+    if (ico) { SDL_SetWindowIcon(win, ico); SDL_FreeSurface(ico); }
+    return win;
+}
+
+#ifdef _WIN32
+/* A Win32 window belongs to the thread that made it, and changing it from another thread (the game's window thread sets the title, the full
+ * screen state, ...) is a message sent to the owner, which must be pumping. The shell's main thread is not: it runs the game and then waits in
+ * psp_window_start, so a window made there deadlocks the game at start (seen under Wine: stuck in SDL_SetWindowTitle). A thread of the shell's own
+ * makes the window, pumps it for the whole session and destroys it; the game's threads read the events from SDL's queue as before. */
+static volatile int g_wt_state, g_wt_stop;   /* 0 starting, 1 window made, -1 failed */
+static SDL_Window *g_wt_win;
+static int window_owner(void *unused) {
+    (void)unused;
+    /* What window_main (psprecomp) sets before its own SDL_Init: here the video starts first, and without it Windows scales and blurs the window. */
+#ifdef SDL_HINT_WINDOWS_DPI_AWARENESS
+    SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
+#endif
+    if (SDL_Init(SDL_INIT_VIDEO) != 0) { fprintf(stderr, "SDL_Init: %s\n", SDL_GetError()); g_wt_state = -1; return 1; }
+    g_wt_win = make_window();
+    g_wt_state = g_wt_win ? 1 : -1;
+    while (!g_wt_stop) { SDL_PumpEvents(); SDL_Delay(2); }
+    if (g_wt_win) SDL_DestroyWindow(g_wt_win);
+    SDL_Quit();
+    return 0;
+}
+#endif
 
 /* The flags the in-game options dialog can change, with their environment variables: after "Restart the game" the launcher.json the dialog wrote
  * is the truth, so these are no longer passed (the host's precedence is CLI > env > launcher.json). */
@@ -174,27 +275,37 @@ int main(int argc, char **argv) {
     }
     if (want_switch && g_ngames < 2) printf("shell: switching is off, one game only\n");
 
+#ifdef __GLIBC__
     if (getenv("MALLOC_TRACE")) mtrace();   /* with LD_PRELOAD=libc_malloc_debug.so.0: a leak hunt */
-#if defined(__GLIBC__)
     mallopt(M_ARENA_MAX, 4);   /* each library load creates threads: 20 switches kept ~29 MB of glibc arenas alive */
 #endif
+#ifdef _WIN32
+    SDL_SetMainReady();
+#endif
+#ifndef _WIN32
     if (!nowindow && SDL_Init(SDL_INIT_VIDEO) != 0) { fprintf(stderr, "SDL_Init: %s\n", SDL_GetError()); return 1; }
+#endif
     /* A Vulkan window only for a renderer that draws with Vulkan; software and null get an ordinary one (the game's SDL renderer shows it).
      * If SDL cannot make a Vulkan window (no driver, the dummy video driver) an ordinary one is made, as the executable did. */
     const char *rend = getenv("EMOTIONALSENSE_METRO_RENDERER");
     for (int i = 0; i < nextra - 1; i++) if (!strcmp(extra[i], "--renderer")) rend = extra[i + 1];
-    const int want_vk = !(rend && (!strcmp(rend, "software") || !strcmp(rend, "null")));
-    const Uint32 wf = SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI |
+    g_ws.w = ww; g_ws.h = wh;
+    g_ws.want_vk = !(rend && (!strcmp(rend, "software") || !strcmp(rend, "null")));
+    g_ws.flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI |
                       (!strcmp(fullscreen, "on") || (!strcmp(fullscreen, "auto") && getenv("GAMESCOPE_WAYLAND_DISPLAY")) ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
     SDL_Window *win = NULL;
+#ifdef _WIN32
+    SDL_Thread *owner = NULL;
     if (!nowindow) {
-        if (want_vk) win = SDL_CreateWindow("EmotionalSense-Metro", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ww, wh, wf | SDL_WINDOW_VULKAN);
-        if (!win) win = SDL_CreateWindow("EmotionalSense-Metro", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ww, wh, wf);
-        if (!win) { fprintf(stderr, "window: %s\n", SDL_GetError()); return 1; }
-        SDL_Surface *ico = SDL_CreateRGBSurfaceWithFormatFrom(
-            (void *)k_app_icon_rgba, APP_ICON_W, APP_ICON_H, 32, APP_ICON_W * 4, SDL_PIXELFORMAT_ABGR8888);
-        if (ico) { SDL_SetWindowIcon(win, ico); SDL_FreeSurface(ico); }
+        owner = SDL_CreateThread(window_owner, "shell_window", NULL);
+        if (!owner) { fprintf(stderr, "window thread: %s\n", SDL_GetError()); return 1; }
+        while (!g_wt_state) SDL_Delay(1);
+        if (g_wt_state < 0) return 1;
+        win = g_wt_win;
     }
+#else
+    if (!nowindow && !(win = make_window())) return 1;
+#endif
     printf("shell: pid %d, baseline rss %ld kB, threads %d, fds %d\n", getpid(), rss_kb(), count_dir("/proc/self/task"), count_dir("/proc/self/fd"));
 
     char *steps[MAX_STEPS];
@@ -223,10 +334,11 @@ int main(int argc, char **argv) {
         else if (*sc) setenv("EMOTIONALSENSE_METRO_SCRIPT", sc, 1); else if (env_script) setenv("EMOTIONALSENSE_METRO_SCRIPT", env_script, 1); else unsetenv("EMOTIONALSENSE_METRO_SCRIPT");   /* a script the caller (a test through the launcher) set stays */
 
         const double t0 = now_s();
-        void *h = dlopen(g_game[gi].lib, RTLD_NOW | RTLD_LOCAL);
-        if (!h) { fprintf(stderr, "dlopen: %s\n", dlerror()); return 1; }
-        metro_game_run_fn run = (metro_game_run_fn)dlsym(h, "metro_game_run");
-        if (!run) { fprintf(stderr, "dlsym: %s\n", dlerror()); return 1; }
+        char lerr[256] = "";
+        lib_t h = lib_open(g_game[gi].lib, lerr, sizeof lerr);
+        if (!h) { fprintf(stderr, "load %s: %s\n", g_game[gi].lib, lerr); return 1; }
+        metro_game_run_fn run = (metro_game_run_fn)lib_sym(h, "metro_game_run");
+        if (!run) { fprintf(stderr, "metro_game_run not found in %s\n", g_game[gi].lib); return 1; }
         const double t_open = now_s();
 
         char fr[16];
@@ -251,7 +363,7 @@ int main(int argc, char **argv) {
         }
         if (api.pad_style > 0) pad_style = api.pad_style;   /* the next game starts with the symbols of the pad in use */
         const double t_ret = now_s();
-        if (!getenv("SHELL_NO_DLCLOSE")) dlclose(h);
+        if (!getenv("SHELL_NO_DLCLOSE")) lib_close(h);
         const double t_close = now_s();
         const int mapped = still_mapped(g_game[gi].lib);
         const int threads = count_dir("/proc/self/task"), fds = count_dir("/proc/self/fd");
@@ -263,7 +375,7 @@ int main(int argc, char **argv) {
                n + 1, cur, rc, (t_open - t0) * 1e3, api.title_s ? (api.title_s - api.start_s) * 1e3 : -1.0,
                (t_ret - api.stop_s) * 1e3, (t_close - t_ret) * 1e3,
                (arrived_by_switch || (seq && n > 0)) && api.title_s && prev_stop > 0 ? (api.title_s - prev_stop) * 1e3 : -1.0,
-               rss_kb(), mallinfo2().uordblks / 1024, mallinfo2().hblkhd / 1024, threads, fds, mapped, api.video_frames, ok ? "ok" : "FAIL");
+               rss_kb(), heap_kb(0), heap_kb(1), threads, fds, mapped, api.video_frames, ok ? "ok" : "FAIL");
         if (getenv("SHELL_LIST_THREADS")) list_threads();
         if (getenv("SHELL_LIST_FDS")) list_fds();
         fflush(stdout);
@@ -294,8 +406,12 @@ int main(int argc, char **argv) {
             }
         } else prev_stop = api.stop_s;
     }
+#ifdef _WIN32
+    if (owner) { g_wt_stop = 1; SDL_WaitThread(owner, NULL); }
+#else
     if (win) SDL_DestroyWindow(win);
     if (!nowindow) SDL_Quit();
+#endif
     printf("shell: %d switch(es), %d restart(s), %d failed run(s)\n", switches, restarts, fails);
     return nowindow ? (last_rc == METRO_RUN_FRAMES || last_rc == METRO_RUN_TITLE ? 0 : last_rc) : passthru ? passthru : fails ? 1 : 0;   /* --nowindow: the game's exit code as the executable gave it (--frames reached is 0) */
 }

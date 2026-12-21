@@ -28,6 +28,7 @@ class TestReleaseGuardAndDelaySlots(unittest.TestCase):
             "disc_lba.txt",
             "game/EmotionalSense-Metro-game.exe",
             "game/libmetro_game_ce_kr.so",
+            "game/metro_game_bs_kr.dll",
         ]
         for s in bad_samples:
             self.assertTrue(release_guard.violations([s]), f"expected violation for {s}")

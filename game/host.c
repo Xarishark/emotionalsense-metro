@@ -348,7 +348,7 @@ static void bridge_psprecomp_env(void) {
 /* Library mode: undo only the variables this host set, so another game starts clean without dropping the user's environment. */
 #ifdef METRO_SHELL_LIB
 static void host_unsetenv_bridged(void) {
-    for (int i = 0; i < g_env_owned_n; i++) unsetenv(g_env_owned[i]);
+    for (int i = 0; i < g_env_owned_n; i++) host_unsetenv(g_env_owned[i]);
     g_env_owned_n = 0;
 }
 #endif
@@ -686,7 +686,7 @@ static int keep_png_skip(uint64_t key) {
 }
 
 #ifdef METRO_SHELL_LIB
-int metro_game_run(metro_shell_api *shell, int argc, char **argv) {
+METRO_EXPORT int metro_game_run(metro_shell_api *shell, int argc, char **argv) {
 #else
 static int metro_run(metro_shell_api *shell, int argc, char **argv);
 int main(int argc, char **argv) { return metro_run(NULL, argc, argv); }
@@ -985,7 +985,7 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
         snprintf(pp, sizeof pp, "%s/perf.log", pd);
         psp_perf_start(pp, verbose_flag);
     }
-    es_crash_init(data);
+    es_crash_init(data, shell != NULL);
 
     if (psp_mem_init() != 0) { psp_fatal("memory init failed\n"); return 1; }
     psp_module m;

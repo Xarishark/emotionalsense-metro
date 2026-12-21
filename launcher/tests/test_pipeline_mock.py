@@ -68,6 +68,9 @@ class TestPipelineMocked(unittest.TestCase):
                     allegrexrecomp=fake_recomp,
                 )
                 progress = []
+                old_exe = data_dir / "game" / metro_config.GAME_BIN      # an older build's executable (Windows before the shell)
+                old_exe.parent.mkdir(parents=True, exist_ok=True)
+                old_exe.write_bytes(b"old")
                 pipe = metro_pipeline.Pipeline(opts, log=lambda _m: None, progress=lambda f, _: progress.append(f))
                 commands: list[list[str]] = []
 
@@ -82,7 +85,7 @@ class TestPipelineMocked(unittest.TestCase):
                         (out_dir / "metro_register.c").write_text("void psp_recomp_register(void){}\n")
                         return "2 files generated."
                     elif s[0] == "cmake" and "--build" in s:
-                        built = pipe.game_build / "game" / (f"libmetro_game_{pipe.o.edition}.so" if metro_config.on_shell() else metro_config.GAME_BIN)
+                        built = pipe.game_build / "game" / (pipe.game_exe.name if metro_config.on_shell() else metro_config.GAME_BIN)
                         if metro_config.on_shell():
                             sh = pipe.game_build / "shell" / metro_config.SHELL_BIN
                             sh.parent.mkdir(parents=True, exist_ok=True)
@@ -98,6 +101,7 @@ class TestPipelineMocked(unittest.TestCase):
                 self.assertEqual(progress, sorted(progress))
                 self.assertTrue(any(5 / 7 < f < 6 / 7 for f in progress), "no progress during recomp")
                 self.assertTrue(exe.is_file())
+                self.assertEqual(old_exe.exists(), exe.name == metro_config.GAME_BIN)    # replaced by the library, not left beside it
                 self.assertTrue((data_dir / "disc" / "PSP_GAME" / "PARAM.SFO").is_file())
                 self.assertTrue((data_dir / "disc_lba.txt").is_file())
                 self.assertTrue((data_dir / "module" / "eboot.elf").is_file())

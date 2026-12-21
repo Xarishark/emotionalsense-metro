@@ -15,7 +15,7 @@ the target architecture (the release workflow uses native runners), so the
 compiler in it runs where the kit is used.
 
 Compilers: Linux = zig 0.17.1 (`zig cc`, ELF), Windows = llvm-mingw UCRT (clang
-+ lld, PE). The kit holds no game data. FFmpeg must be an LGPL build (no
++ lld, PE). Both build the game as a library and the shell that loads it. The kit holds no game data. FFmpeg must be an LGPL build (no
 --enable-gpl); the script refuses a build whose configuration says otherwise.
 """
 
@@ -29,7 +29,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 GAME_EXE = "EmotionalSense-Metro-game"  # must match launcher/metro_config.py
-SHELL_EXE = "emotionalsense-metro-shell"  # must match launcher/metro_env.py
+SHELL_EXE = "emotionalsense-metro-shell"  # must match launcher/metro_env.py (+ ".exe" on Windows)
+LIB_FORMAT = {"linux": "libmetro_game_%s.so", "windows": "metro_game_%s.dll"}   # must match launcher/metro_env.py game_lib_name
 GLIBC = "2.35"       # the shell uses mallinfo2 (glibc 2.33+); matches the AppImage runner's glibc
 
 # xinput9_1_0 keeps Windows 7 working on x86-64.
@@ -219,6 +220,7 @@ def main() -> int:
         target = {
             "name": a.target,
             "shared": True,
+            "lib_format": LIB_FORMAT["linux"],
             "cc": ["compiler/zig", "cc", "-target", f"{zig_triple}.{GLIBC}"],
             "ar": ["compiler/zig", "ar"],
             "exe": GAME_EXE,
@@ -258,11 +260,13 @@ def main() -> int:
                      deps / "lib" / "libwinpthread-1.dll")
         target = {
             "name": a.target,
-            "shared": False,
+            "shared": True,
+            "lib_format": LIB_FORMAT["windows"],
+            "shared_ldflags": ["-shared"],     # no -Bsymbolic / --no-as-needed: a PE DLL imports what it uses
             "cc": [f"compiler/bin/{mingw}-clang"],
             "ar": ["compiler/bin/llvm-ar"],
             "exe": GAME_EXE + ".exe",
-            "shell_exe": None,
+            "shell_exe": SHELL_EXE + ".exe",
             "include": ["deps/include", "deps/include/SDL2"],
             "wrap_format": "-Wl,--wrap=%s",
             "libs": {

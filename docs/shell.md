@@ -1,11 +1,11 @@
-# Shell de janela única, jogo como biblioteca (rodadas 36 e 37, protótipo Linux)
+# Shell de janela única, jogo como biblioteca (rodadas 36 e 37, Linux; Windows na rodada 81)
 
 O `emotionalsense-metro-shell` (`shell/main.c`) abre **uma** janela SDL (com `SDL_WINDOW_VULKAN`) e carrega, com `dlopen`, a
 biblioteca de cada edição (`libmetro_game_<edição>.so`). A biblioteca é o jogo inteiro com o runtime do `psprecomp` dentro;
 `metro_game_run(api, argc, argv)` roda o jogo e **devolve** ao terminar (`game/shell_api.h`). Descarregar a biblioteca
 (`dlclose`) zera o "console" daquele jogo: todo o estado estático (guest, GE, renderer, áudio, opções do host) some junto.
 
-No Linux o shell é o **único** caminho (Rodada 47): o launcher compila só a biblioteca e o shell (uma compilação por edição) e "Jogar" abre o shell. No Windows o executável de sempre (`emotionalsense-metro`) segue; o P3 também.
+No Linux e no Windows o shell é o **único** caminho (Rodadas 47 e 81): o launcher compila só a biblioteca e o shell (uma compilação por edição) e "Jogar" abre o shell. O P3 segue com o executável. No Windows a biblioteca é `metro_game_<edição>.dll` e o shell `emotionalsense-metro-shell.exe` (ver "Windows" no fim).
 
 ## Como compilar e rodar
 
@@ -41,16 +41,13 @@ No lado do jogo (`game/`): `metro_game_run` no lugar de `main` (com `METRO_SHELL
 watchdog que sobrevivam à biblioteca), variáveis de ambiente que o host põe com `setenv(..., 0)` são removidas ao fim,
 decodificadores FFmpeg abertos pelo jogo são fechados (`metro_hle_shutdown`; as threads de fatia do FFmpeg não saíam).
 
-## O que ainda impede (anotado para Windows e Android, que esta rodada não tocou)
+## O que ainda impede (anotado para o Android, que estas rodadas não tocaram)
 
-- **Windows:** `LoadLibrary`/`FreeLibrary` valem a mesma ideia; `window.c` no ramo `PSPRECOMP_SDL2` é o mesmo, mas o `crash.c`
-  usa `SetUnhandledExceptionFilter` e uma thread de watchdog que precisam de um "desligar". O áudio é o mesmo SDL.
 - **Android:** o jogo já é `SHARED` (`game/CMakeLists.txt`), mas a atividade/SDL é dona da janela e do ciclo de vida; o shell seria a
   atividade e a troca seria `dlclose`/`dlopen` dentro dela. O `psp_render_direct_suspend` já tem o caminho de perder a superfície.
 - O áudio **fecha e reabre** a cada jogo (cerca de 10 ms de silêncio); deixá-lo do shell pede um callback indireto.
 - O Vulkan também é recriado por jogo (instância e device). Manter instância/device no shell reduziria o tempo da troca, mas
   exige que os objetos do jogo sejam todos destruídos antes (o `vk_track.h` já os conhece).
-- `crash.c` (relatório de falhas) fica desligado dentro do shell até ganhar `es_crash_shutdown`.
 
 ## Medidas (PC Linux, RTX 3060, Wayland, janela real; CE e BS KR com save)
 
@@ -147,3 +144,27 @@ diretórios do guest, `/dev/null` do log e três threads de fatia do FFmpeg no d
 - **Tick do host e arenas.** O **host do Metro** define `EMOTIONALSENSE_HOST_TICK_US=2000` quando o usuário não definiu (400 µs continua sendo o padrão do `psprecomp`, para o P3 não mudar; a variável aceita 400..5000), ~0,4 p.p. de CPU a menos; o shell limita as arenas do glibc a 4 (`mallopt(M_ARENA_MAX, 4)`), levando o patamar do `--auto-switch 10` de ~108 para ~73 MB com 3 repetições.
 - **`--game KEY=LIB<US>DATA[<US>MS]`:** o separador é `\x1f` se aparecer em LIB (o launcher sempre o usa), senão a vírgula de antes.
 - **Devbridge** (Steam Deck): `push` leva `bin/libmetro_game_<ed>.so` e `bin/emotionalsense-metro-shell`; o `run-dev.sh` abre o shell com `--fullscreen auto` e as opções depois de `--`.
+
+## Windows (rodada 81)
+
+Mesma ideia do Linux; o que mudou, e o que **não vale** do mecanismo do Linux:
+
+- **Biblioteca e shell.** `game/CMakeLists.txt` (`METRO_SHELL_LIB`) e o alvo `shared` do kit (`make_kit.py`: `lib_format` `metro_game_%s.dll`, `shared_ldflags` só `-shared`, sem `-Bsymbolic` nem
+  `--no-as-needed`, que são do ELF) geram a DLL e o shell. A DLL exporta **só** `metro_game_run` (`METRO_EXPORT` em `game/shell_api.h`): com um `dllexport` o linker
+  deixa de exportar todo o resto (o código gerado tem milhares de símbolos, o limite da DLL é 65535). SDL2, FFmpeg e winpthreads são DLLs compartilhadas: uma instância por processo.
+- **Camada do shell** (`shell/main.c`): `LoadLibraryExA(caminho absoluto, LOAD_WITH_ALTERED_SEARCH_PATH)` procura as DLLs vizinhas (FFmpeg, winpthreads) na pasta da própria DLL do jogo;
+  o `SDL2.dll` já carregado pelo shell é reaproveitado pelo carregador (mesmo nome). `FreeLibrary` descarrega; "mapped" usa `GetModuleHandleA` (0 depois de descarregar). O relógio é o
+  `QueryPerformanceCounter`, o mesmo de `host_monotonic_seconds` (o jogo carimba `start_s`/`stop_s` com ele). `setenv`/`unsetenv` viram `_putenv_s` (a CRT é a UCRT compartilhada, o jogo vê o mesmo ambiente).
+  Contadores de RSS, threads, fds e `mallinfo2` são do Linux: no Windows imprimem 0/-1.
+- **O que não vale do Linux: a janela feita pela thread principal do shell.** Uma janela Win32 pertence à thread que a criou, e mudá-la de outra thread (a thread de janela do jogo põe o
+  título e o estado de tela cheia da janela adotada: `SDL_SetWindowTitle`, `SDL_SetWindowFullscreen`) é uma mensagem enviada à dona, que precisa estar bombeando mensagens. A thread principal do
+  shell roda o jogo e depois fica em `psp_window_start` (`SDL_Delay`), sem bombear: o jogo travava antes do primeiro vblank. **Evidência (Wine 11, `x86_64-w64-mingw32` UCRT, DLL e shell feitos pelo kit
+  do Windows):** com a janela criada pela thread principal, `EMOTIONALSENSE_METRO_LOG` e `fprintf(stderr)` temporários em `window_main` pararam em `SDL_SetWindowTitle` (driver `windows`) e o
+  relatório de hang (`crashes/`) saiu aos 20 s com `vblank: 0`; com `--nowindow` (o jogo faz a própria janela) funciona. Correção só no shell: no Windows uma thread do shell (`window_owner`) faz o
+  `SDL_Init`, cria a janela, bombeia (`SDL_PumpEvents` a cada 2 ms) durante toda a sessão e a destrói; as threads do jogo continuam lendo os eventos da fila do SDL. Sem mudança no `psprecomp`.
+- **Relatório de falhas** (`game/crash.c`): `es_crash_shutdown` no Windows devolve o `SetUnhandledExceptionFilter`, o `signal(SIGABRT)` e o `_set_abort_behavior` anteriores e termina a thread de watchdog
+  (um evento no lugar do `Sleep`, `SetEvent` + `WaitForSingleObject`). O **tee** de stdout/stderr **não** é iniciado dentro do shell no Windows (o EOF do pipe e o `join` da thread do tee não foram provados lá;
+  o PR #24 foi justamente um travamento ali); as linhas do log do `psprecomp` continuam entrando no relatório pelo gancho, só o texto solto do `printf` fica de fora. `PeekNamedPipe` não volta.
+- **Medido no Wine, não no Windows** (`--auto-switch 10`, Z: com a pasta de dados copiada, renderers `null` e `vulkan` pela `winevulkan`): 21 execuções e 20 trocas CE <-> BS sem falha, `mapped 0` em todas, troca inteira
+  cerca de 0,8 a 1,0 s; "Reiniciar o jogo" (código 14) dentro do shell, com as opções novas lidas do `launcher.json` na segunda execução. Wine não é Windows: a VM continua sendo o teste.
+

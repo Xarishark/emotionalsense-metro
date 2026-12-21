@@ -40,6 +40,8 @@ static void host_setenv_if_unset(const char *k, const char *v) {
     if (getenv(k)) return;
     _putenv_s(k, v);
 }
+
+static void host_unsetenv(const char *k) { _putenv_s(k, ""); }   /* an empty value removes the variable */
 #else
 #  include <sys/stat.h>
 #  include <time.h>
@@ -66,6 +68,8 @@ static void host_setenv_if_unset(const char *k, const char *v) {
     if (!v || !*v) return;
     setenv(k, v, 0);
 }
+
+static void host_unsetenv(const char *k) { unsetenv(k); }
 #endif
 
 #endif

@@ -202,15 +202,22 @@ REBUILD_STEPS = ("check", "decrypt", "toolkit", "recomp", "compile")   # from th
 
 
 def stale_editions(data_dir: Path) -> list:
-    """Built editions whose build is another version's (the program was updated): rebuilt before they run."""
+    """Built editions whose build is another version's (the program was updated), or an older kind of build (the executable that
+    Windows ran before the shell): rebuilt before they run, from the disc already extracted."""
     out = []
-    for k in metro_config.ready_editions(data_dir):
+    for k, e in metro_edition.EDITIONS.items():
+        if not e.supported:
+            continue
+        built = metro_config.game_binary(data_dir, k).is_file()
+        old_exe = (metro_edition.edition_dir(Path(data_dir), k) / "game" / metro_config.GAME_BIN).is_file()
+        if not (built or old_exe):
+            continue
         opts = metro_pipeline.PipelineOptions(iso=Path("."), data_dir=data_dir, edition=k)
         try:
             meta = json.loads(metro_pipeline.Pipeline(opts).prepared_file.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        if meta.get("version") != metro_pipeline.VERSION:
+        if not built or meta.get("version") != metro_pipeline.VERSION:
             out.append(k)
     return out
 
@@ -597,7 +604,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     if args.run or args.calibrate:
         cfg = _apply_cli_overrides(metro_config.load_config(data_dir), args)
         exe = metro_config.game_binary(data_dir, cfg["edition"])
-        if not exe.is_file():
+        if not exe.is_file() and cfg["edition"] not in stale_editions(data_dir):   # an older build is rebuilt by run_game, not asked for again
             if _open_window(data_dir, args.jobs):
                 return 0
             print(f"error: game binary not found at {exe}; run with --iso <image> --prepare first", file=sys.stderr)

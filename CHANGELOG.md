@@ -14,6 +14,10 @@ numbers): they become the release notes on GitHub. The technical list under
 
 ## [Unreleased]
 
+- **On Windows the two games now switch inside the same window, as on Linux.** Press the switch button on the title
+  screen to go from Clazziquai to Black Square and back (when both discs and both saves exist); Link Disc,
+  "Restart the game" and "Open the launcher" work the same way. The game is prepared once per disc as before; the
+  first start after updating rebuilds a game made by an earlier version, without asking for the disc again.
 - **On a Steam Deck, lower the screen's refresh rate to sixty hertz.** At the higher rate the falling notes
   shake; this is a known issue.
 - **On Windows the game now closes when you quit it.** The crash-report logger could wait forever for itself on the
@@ -45,6 +49,14 @@ numbers): they become the release notes on GitHub. The technical list under
 
 ### Changed
 
+- Windows plays through the shell (`shell/main.c`): each edition is `metro_game_<edition>.dll` (it exports only `metro_game_run`), loaded
+  with `LoadLibraryEx` and freed with `FreeLibrary`; the shell is `emotionalsense-metro-shell.exe`. The Windows kit builds the DLL and the shell
+  (`shared`, `lib_format`, `shared_ldflags` in `target.json`), `release_guard.py` refuses `metro_game_*.dll`, and `check_win_syntax.py` also
+  checks the game as a library and the shell. A thread of the shell makes and pumps the window on Windows: made by the main thread, the
+  game's window thread deadlocked in `SDL_SetWindowTitle` (a Win32 window answers cross-thread calls only from its owner thread). Run
+  under Wine (null and Vulkan renderers), not yet on a real Windows.
+- `es_crash_shutdown` on Windows (exception filter, SIGABRT handler and abort behaviour put back, watchdog ended); the stdout/stderr tee is
+  not started inside the shell on Windows.
 - `tex_pack` is `auto` by default (`on`, `off` as before); RecompLauncher shows it and can build the pack while
   preparing.
 - New `vrr` setting and `--vrr` / `EMOTIONALSENSE_METRO_VRR`.
