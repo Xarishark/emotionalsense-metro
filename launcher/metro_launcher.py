@@ -592,9 +592,10 @@ def main(argv: Optional[list[str]] = None) -> int:
             except Exception as e:
                 print(f"error: {e}", file=sys.stderr)
                 return 1
-            cfg = _apply_cli_overrides(metro_config.load_config(data_dir), args)
-            if len(metro_config.ready_editions(data_dir)) == 1:      # the only game ready is the default; with two, the saved choice stays
-                cfg["edition"] = args.edition
+            saved = metro_config.load_config(data_dir)
+            cfg = _apply_cli_overrides(saved, args)
+            # the only game ready is the default; with two, the saved choice stays
+            cfg["edition"] = args.edition if len(metro_config.ready_editions(data_dir)) == 1 else saved["edition"]
             metro_config.save_config(data_dir, cfg)
             print(f"Prepared: {exe}", file=sys.stderr if lines else sys.stdout)
             textures()

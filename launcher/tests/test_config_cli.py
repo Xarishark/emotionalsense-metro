@@ -416,6 +416,10 @@ class TestEditionsCli(unittest.TestCase):
             metro_config.game_binary(d, "ce_kr").parent.mkdir(parents=True)
             metro_config.game_binary(d, "ce_kr").write_bytes(b"")
             self.assertEqual(metro_config.settle_edition(d, {"edition": "bs_kr"})["edition"], "bs_kr")   # two ready: the choice stays
+            metro_config.save_config(d, {"edition": "ce_kr"})
+            with mock.patch.object(metro_pipeline, "Pipeline", Fake):
+                self.assertEqual(metro_launcher.main(["--data", td, "--iso", str(iso), "--prepare"]), 0)
+            self.assertEqual(metro_config.load_config(d)["edition"], "ce_kr")      # preparing the second game does not switch
 
     def test_build_texpack_refused_where_an_edition_lacks_it(self):
         lacking = {"bs_kr": frozenset({"texpack_build"})}
