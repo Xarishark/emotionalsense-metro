@@ -390,7 +390,7 @@ class TestScreens(unittest.TestCase):
     def test_every_screen_in_every_theme_and_language(self):
         with tempfile.TemporaryDirectory() as td, tempfile.TemporaryDirectory() as out:
             files = metro_gui.shots(Path(out), Path(td), langs=metro_i18n.LANGS)
-            self.assertEqual(len(files), len(metro_i18n.LANGS) * 2 * (7 + len(metro_gui.OPTION_TABS)))
+            self.assertEqual(len(files), len(metro_i18n.LANGS) * 2 * (8 + len(metro_gui.OPTION_TABS)))
             from PIL import Image
             for f in files[:: 7]:
                 with Image.open(f) as im:

@@ -1081,6 +1081,12 @@ static int metro_run(metro_shell_api *shell, int argc, char **argv) {
     }
 
     psp_out("render: %s, internal scale %d\n", psp_render_current()->name, psp_render_scale);
+    {   /* after the window: a key's name is read with the player's layout. Always set, so a reused library starts clean */
+        char keys[1100];
+        es_json_get(cfgdir, "keymap", keys, (int)sizeof keys);
+        const int bad = psp_window_set_keymap(keys);
+        if (keys[0]) psp_log("keymap: '%s' (%d refused)\n", keys, bad);
+    }
     psp_out("options: speed=%s fever=%s score=%s unlock_all=%s buttons=%s confirm=%s high_fps=%s tex_pack=%s tex_filter=%s audio_buf=%s audio_offset=%d video_offset=%d analog_intro=%s key_match=%s green_notes=%s\n",
             metro_speed_respect ? "respect" : "original",
             metro_fever_respect ? "respect" : "original",

@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Mapping, Optional
 
 import metro_edition
+import metro_keymap
 import metro_env
 import metro_texpack
 
@@ -107,6 +108,7 @@ CONFIG_DEFAULTS: dict = {
     "green_notes": "normal",   # original | normal (green notes are ordinary and never mute the music) (Black Square)
     "link_charts": "on",         # on | off: Link Disc charts on the Clazziquai Edition (needs the Black Square disc prepared)
     "buttons": "auto",        # auto | playstation | xbox | steamdeck | nintendo | keyboard
+    "keymap": "",             # keyboard keys that differ from the default: "cross=z,circle=x" (metro_keymap)
     "confirm": "auto",        # auto (cross; circle on a Nintendo pad) | cross | circle. An old "original" reads as auto
     "high_fps": "auto",       # auto | off | on | 75 | 90 | 120 | 144 | ...
     "vrr": "auto",            # variable refresh (G-Sync, FreeSync): auto (detected where the system says) | on | off
@@ -230,6 +232,8 @@ def validate_config(raw: Mapping) -> dict:
         cfg["buttons"] = str(raw["buttons"])
     if "confirm" in raw and str(raw["confirm"]) in CONFIRM_VALUES:
         cfg["confirm"] = str(raw["confirm"])
+    if "keymap" in raw:
+        cfg["keymap"] = metro_keymap.normalize(str(raw["keymap"]))
     if "high_fps" in raw and is_valid_high_fps(raw["high_fps"]):
         cfg["high_fps"] = str(raw["high_fps"]).strip().lower()
     if str(raw.get("vrr")) in VRR_VALUES:

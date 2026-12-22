@@ -36,6 +36,7 @@ object MetroConfig {
         "green_notes" to "normal",
         "link_charts" to "on",
         "buttons" to "auto",
+        "keymap" to "",
         "confirm" to "auto",
         "high_fps" to "auto",
         "vrr" to "auto",
@@ -212,6 +213,7 @@ object MetroConfig {
             textOf(raw.opt(k))?.let { v -> onOff(v)?.let { cfg[k] = it } }
         }
         textOf(raw.opt("buttons"))?.let { if (it in BUTTONS_VALUES) cfg["buttons"] = it }
+        textOf(raw.opt("keymap"))?.let { cfg["keymap"] = it }   // no keyboard screen here: kept as written
         textOf(raw.opt("confirm"))?.let { if (it in CONFIRM_VALUES) cfg["confirm"] = it }
         if (raw.has("high_fps") && isValidHighFps(raw.opt("high_fps"))) {
             cfg["high_fps"] = raw.opt("high_fps").toString().trim().lowercase()

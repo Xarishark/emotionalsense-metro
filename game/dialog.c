@@ -81,6 +81,9 @@ static const opt_def k_opt[] = {
     { "buttons", "Button symbols", 1, LIVE_NO, 6, { "auto", "playstation", "xbox", "steamdeck", "nintendo", "keyboard" },
       { "Auto", "PlayStation", "Xbox", "Steam Deck", "Nintendo", "Keyboard" } },
     { "confirm", "Confirm button", 1, LIVE_NO, 3, { "auto", "cross", "circle" }, { "Auto", "\xC3\x97", "\xE2\x97\x8B" } },   /* x and o */
+#ifndef __ANDROID__
+    { "keymap", "Keyboard", 1, LIVE_YES, 1, { "open" }, { "Set keys >" } },
+#endif
 #ifdef __ANDROID__
     { "touch_haptics", "Touch haptics", 1, LIVE_YES, 4,
       { "off", "low", "medium", "high" }, { "Off", "Low", "Medium", "High" } },
@@ -98,6 +101,18 @@ static const opt_def k_opt[] = {
 };
 #define NOPT ((int)(sizeof k_opt / sizeof k_opt[0]))
 #define OPT_ROWS 6
+
+/* The keyboard list (the "Keyboard" row): the 16 actions of the window's map and "Restore default keys". OK on an action waits for
+ * a key (the window hands it over, nothing reaches the game); Esc or the pad's cancel gives up. Saved as launcher.json "keymap". */
+static const char *const k_kb_act[] = { "D-pad up", "D-pad down", "D-pad left", "D-pad right", "Cross", "Circle", "Square", "Triangle",
+                                        "L", "R", "START", "SELECT", "Stick left", "Stick right", "Trigger L (LT)", "Trigger R (RT)" };
+#define KB_ACTIONS ((int)(sizeof k_kb_act / sizeof k_kb_act[0]))
+#define KB_ROWS (KB_ACTIONS + 1)
+static atomic_int g_kb;             /* the list is open */
+static int g_kb_row, g_kb_top;
+static int g_kb_cap;                /* waiting for a key */
+static int g_kb_msg;                /* reads left of "That key cannot be used" */
+static int g_kb_wait;               /* ignore the pad until every button is up (the key may still be held) */
 
 static atomic_int g_open;           /* the yes/no box */
 static atomic_int g_sel;            /* 0 yes, 1 no */
@@ -276,8 +291,23 @@ static void restart_undo(void) {
 static void opt_change(int row, int dir) {
     if (row >= g_nvis) return;
     const int o = g_vis[row], n = k_opt[o].n;
-    if (!strcmp(k_opt[o].key, "calibrate_av") || !strcmp(k_opt[o].key, "check_update")) return;
+    if (!strcmp(k_opt[o].key, "calibrate_av") || !strcmp(k_opt[o].key, "check_update") || !strcmp(k_opt[o].key, "keymap")) return;
     opt_set(o, (g_val[o] + dir + n) % n);
+}
+
+static void kb_save(void) {   /* the map is applied already */
+    char spec[1100];
+    if (psp_window_get_keymap(spec, sizeof spec) == 0 && g_root[0]) {
+        const int w = es_json_set(g_root, "keymap", spec);
+        psp_log("options: keymap = '%s' (%s)\n", spec, w == 0 ? "saved" : "not saved");
+    }
+}
+
+/* the row's action gets this key; NULL: the last row, back to the default map */
+static void kb_apply(const char *name) {
+    if (!name) psp_window_keymap_reset();
+    else if (psp_window_set_key(psp_window_action_name(g_kb_row), name) != 0) { g_kb_msg = 150; return; }
+    kb_save();
 }
 
 static int on_title(void) {
@@ -385,6 +415,30 @@ static uint32_t dialog_filter(uint32_t btns) {
         return 0;
     }
 
+    if (atomic_load(&g_opt_open) && atomic_load(&g_kb)) {   /* the keyboard list: the game sees nothing */
+        if (g_kb_msg > 0) g_kb_msg--;
+        if (g_kb_wait) {
+            if (!btns) g_kb_wait = 0;
+        } else if (g_kb_cap) {
+            char nm[64];
+            if (psp_window_capture_key(nm, sizeof nm)) {
+                psp_window_capture(0); g_kb_cap = 0; g_kb_wait = 1;
+                if (strcmp(nm, "Escape")) kb_apply(nm);
+            } else if (cancel && !prev_cancel) { psp_window_capture(0); g_kb_cap = 0; g_kb_wait = 1; }
+        } else {
+            if (nd & PAD_UP) g_kb_row = (g_kb_row + KB_ROWS - 1) % KB_ROWS;
+            if (nd & PAD_DOWN) g_kb_row = (g_kb_row + 1) % KB_ROWS;
+            if (g_kb_row < g_kb_top) g_kb_top = g_kb_row;
+            if (g_kb_row >= g_kb_top + OPT_ROWS) g_kb_top = g_kb_row - OPT_ROWS + 1;
+            if (cf && g_kb_row >= KB_ACTIONS) kb_apply(NULL);
+            else if (cf) { g_kb_cap = 1; g_kb_msg = 0; psp_window_capture(1); }
+            else if ((sel && !prev_select) || (cancel && !prev_cancel) || esc) atomic_store(&g_kb, 0);
+        }
+        prev_lr = (int)(btns & (PAD_LT | PAD_RT));
+        prev_dir = dir; prev_select = sel; prev_cancel = cancel != 0; prev_confirm = (btns & PAD_CONFIRM) != 0;
+        return 0;
+    }
+
     if (atomic_load(&g_opt_open)) {       /* the options: the game sees nothing */
         const int lr = (int)(btns & (PAD_LT | PAD_RT)), nlr = lr & ~prev_lr;
         prev_lr = lr;
@@ -404,7 +458,11 @@ static uint32_t dialog_filter(uint32_t btns) {
             prev_dir = dir; prev_select = sel; prev_cancel = cancel != 0; prev_confirm = (btns & PAD_CONFIRM) != 0;
             return 0;
         }
-        if (cf && g_row < g_nvis && !strcmp(k_opt[g_vis[g_row]].key, "check_update")) {
+        if (cf && g_row < g_nvis && !strcmp(k_opt[g_vis[g_row]].key, "keymap")) {
+            g_kb_row = g_kb_top = g_kb_cap = g_kb_msg = 0; g_kb_wait = 1;
+            atomic_store(&g_kb, 1);
+            psp_log("options: keyboard list opened\n");
+        } else if (cf && g_row < g_nvis && !strcmp(k_opt[g_vis[g_row]].key, "check_update")) {
             atomic_store(&g_opt_open, 0);
             update_ask();
         } else if (cf && g_launcher_row && g_row == g_nvis) {            /* "Restart the game": the yes/no box first */
@@ -693,6 +751,29 @@ static void draw_update(uint32_t *px, int w, int h) {
     }
 }
 
+static void draw_keyboard(uint32_t *px, int w, int h) {
+    const float S = scale_of(w), cx = (float)w * 0.5f, cy = (float)h * 0.5f, pw = 452.0f * S, ph = 160.0f * S;
+    const float top = cy - ph * 0.5f, left = cx - pw * 0.5f, row0 = top + 36.0f * S, rh = 16.5f * S, colv = left + 330.0f * S;
+    draw_panel(px, w, h, cx, cy, pw * 0.5f, ph * 0.5f, S);
+    text_c(px, w, h, "Keyboard", 1, 10.0f, S, cx, top + 17.0f * S, DLG_INK, 1.0f);
+    for (int r = 0; r < OPT_ROWS && g_kb_top + r < KB_ROWS; r++) {
+        const int vi = g_kb_top + r, on = vi == g_kb_row;
+        const float ry = row0 + ((float)r + 0.5f) * rh;
+        if (on) draw_bar(px, w, h, cx, ry, pw - 20.0f * S, rh - 2.0f * S, S, 6.0f);
+        const unsigned col = on ? DLG_ON : DLG_INK;
+        const char *lab = vi < KB_ACTIONS ? k_kb_act[vi] : "Restore default keys";
+        text_at(px, w, h, lab, 0, 11.0f, S, left + 18.0f * S, ry + 0.357f * 11.0f * S, col, 1.0f);
+        if (vi >= KB_ACTIONS) continue;
+        char nm[64];
+        psp_window_key_name(psp_window_action_name(vi), nm, sizeof nm);
+        text_c(px, w, h, on && g_kb_cap ? "..." : nm, 0, 11.0f, S, colv + 55.0f * S, ry, col, 1.0f);
+    }
+    if (g_kb_top > 0) draw_tri(px, w, h, left + pw - 14.0f * S, row0 - 5.0f * S, 4.0f * S, 1, 0x909090);
+    if (g_kb_top + OPT_ROWS < KB_ROWS) draw_tri(px, w, h, left + pw - 14.0f * S, row0 + (float)OPT_ROWS * rh + 5.0f * S, 4.0f * S, -1, 0x909090);
+    const char *note = g_kb_msg > 0 ? "That key cannot be used." : g_kb_cap ? "Press a key (Esc cancels)." : NULL;
+    if (note) text_c(px, w, h, note, 0, 9.0f, S, cx, top + ph - 15.0f * S, DLG_ACCENT, 1.0f);
+}
+
 static void draw_options(uint32_t *px, int w, int h) {
     const float S = scale_of(w), cx = (float)w * 0.5f, cy = (float)h * 0.5f, pw = 452.0f * S, ph = 160.0f * S;
     const float top = cy - ph * 0.5f, left = cx - pw * 0.5f;
@@ -886,7 +967,7 @@ static int dialog_draw(uint32_t *px, int w, int h) {
         return 1;
     }
     if (atomic_load(&g_upd)) { draw_update(px, w, h); return 1; }
-    if (atomic_load(&g_opt_open)) { draw_options(px, w, h); return 1; }
+    if (atomic_load(&g_opt_open)) { if (atomic_load(&g_kb)) draw_keyboard(px, w, h); else draw_options(px, w, h); return 1; }
     if (atomic_load(&g_open)) { draw_yesno(px, w, h); return 1; }
     if (atomic_load(&g_note)) { draw_note(px, w, h); return 1; }
     if (atomic_load(&g_on_title)) { draw_title_extras(px, w, h); if (metro_switch_enabled) draw_switch_hint(px, w, h); return 1; }
@@ -929,6 +1010,14 @@ static uint64_t dialog_gen_base(void) {
     if (opt) {
         h = mix(h, (uint64_t)(unsigned)g_row | (uint64_t)(unsigned)g_top << 16 | (uint64_t)(unsigned)g_tab << 32 | (uint64_t)g_launcher_row << 40);
         for (int o = 0; o < NOPT; o++) h = mix(h, (uint64_t)(unsigned)g_val[o]);
+        if (atomic_load(&g_kb)) {
+            h = mix(h, 1u | (uint64_t)(unsigned)g_kb_row << 1 | (uint64_t)(unsigned)g_kb_top << 9 | (uint64_t)g_kb_cap << 17 | (uint64_t)(g_kb_msg > 0) << 18);
+            for (int i = 0; i < KB_ACTIONS; i++) {
+                char nm[64];
+                psp_window_key_name(psp_window_action_name(i), nm, sizeof nm);
+                for (const char *c = nm; *c; c++) h = mix(h, (unsigned char)*c);
+            }
+        }
     } else if (open) h = mix(h, (uint64_t)atomic_load(&g_sel) | (uint64_t)g_restart << 1);
     else h = mix(h, (uint64_t)(unsigned)metro_buttons_effective_style());
     return h | 1u;
@@ -939,6 +1028,8 @@ void metro_dialog_init(const char *root) {
     g_skip_done = 0; g_switch_req = 0;
     g_fade_out_vb = g_fade_in_vb = 0; g_fade_target = 0;
     atomic_store(&g_open, 0); atomic_store(&g_sel, 1); atomic_store(&g_opt_open, 0); atomic_store(&g_opt_req, 0); atomic_store(&g_on_title, 0); atomic_store(&g_on_link, 0); atomic_store(&g_note, 0);
+    atomic_store(&g_kb, 0); g_kb_row = g_kb_top = g_kb_cap = g_kb_msg = g_kb_wait = 0;
+    psp_window_capture(0);
     g_restart = 0; g_enabled = 1; g_tab = g_row = g_top = 0; g_nvis = 0; memset(g_vis, 0, sizeof g_vis);
     g_launcher_row = 0;
     memset(g_val, 0, sizeof g_val); memset(g_run, 0, sizeof g_run); memset(g_seed, 0, sizeof g_seed);
