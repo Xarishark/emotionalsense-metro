@@ -1227,7 +1227,7 @@ def run_gui(data: Path, jobs: int, iso: Optional[Path] = None, update_error: str
     else:
         app.after_start()
         if update_error:
-            ui.message = t("appupdate.failed", error=update_error)
+            ui.message, ui.dirty = t("appupdate.failed", error=update_error), True   # the first frame is already drawn
     app.run()
     return 0
 

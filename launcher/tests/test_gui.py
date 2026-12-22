@@ -468,6 +468,15 @@ class AppUpdateFlow(unittest.TestCase):
             self.assertIn("disk full", app.ui.message)
 
 
+class UpdateError(unittest.TestCase):
+    def test_the_reason_is_shown_and_asks_for_a_redraw(self):
+        ui = mock.Mock(dirty=False)
+        with mock.patch.object(metro_gui, "Ui", return_value=ui), mock.patch.object(metro_gui, "App"):
+            metro_gui.run_gui(Path("."), 1, None, "no newer release")
+        self.assertTrue(ui.dirty)
+        self.assertIn("no newer release", ui.message)
+
+
 class Dpi(unittest.TestCase):
     def test_real_pixels_only_when_the_stretched_window_does_not_fit(self):
         for screen, asked in (((853, 533), True), ((1280, 720), False), ((1920, 1080), False)):
