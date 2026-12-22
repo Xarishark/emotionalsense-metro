@@ -287,7 +287,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - run: python -m pip install pyinstaller pillow numpy fonttools brotli ninja
+      - run: python -m pip install pyinstaller pillow numpy fonttools brotli ninja certifi
 
       - name: pspdecrypt.exe (GPL-3.0, separate program, pinned revision)
         uses: msys2/setup-msys2@v2

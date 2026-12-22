@@ -17,6 +17,7 @@ from them are **not** part of any release.
 | Python 3.13 and Tcl/Tk | launcher runtime | PSF-2.0; Tcl/Tk BSD-style | https://python.org, https://tcl.tk |
 | PyInstaller (bootloader) | launcher executable | GPL-2.0 **with the bootloader exception** (the produced executable is not GPL) | https://pyinstaller.org |
 | Pillow | launcher | MIT-CMU (HPND) | https://python-pillow.org |
+| certifi (Mozilla's CA certificates) | Windows launcher, to verify HTTPS downloads | MPL-2.0 (`licenses/certifi-MPL-2.0.txt`) | https://github.com/certifi/python-certifi |
 | stb_truetype | compiled into the game | MIT or public domain (Sean Barrett) | https://github.com/nothings/stb; `third_party/stb/SOURCE.txt` |
 | Lato Light and Bold | compiled into the game (tribute text) | SIL OFL 1.1 | https://www.latofonts.com/; `third_party/lato/OFL.txt` |
 | Noto Sans and Noto Sans CJK (subsets) | compiled into the game (dialog text and `sceLibFont`) and used by the launcher | SIL OFL 1.1 | https://github.com/notofonts; `third_party/noto/OFL-*.txt` |
