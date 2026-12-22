@@ -58,7 +58,7 @@ class ProgressLines:
               file=self.out, flush=True)
 
 
-def _open_window(data_dir: Path, jobs: int) -> bool:
+def _open_window(data_dir: Path, jobs: int, update_error: str = "") -> bool:
     """Open the launcher window instead of failing (a frontend started us
     without a disc or before preparation); False when there is no display/Tk."""
     if sys.platform.startswith("linux") and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
@@ -68,7 +68,7 @@ def _open_window(data_dir: Path, jobs: int) -> bool:
         import metro_gui
     except ImportError:
         return False
-    metro_gui.run_gui(data_dir, jobs, None)
+    metro_gui.run_gui(data_dir, jobs, None, update_error)
     return True
 
 
@@ -227,7 +227,7 @@ def rebuild(data_dir: Path, edition: str, jobs: int, log, progress, cancelled=la
     metro_pipeline.Pipeline(opts, log=log, progress=progress, cancelled=cancelled).run(only=list(REBUILD_STEPS))
 
 
-def update_and_restart(data_dir: Path) -> int:
+def update_and_restart(data_dir: Path, open_launcher=None) -> int:
     try:
         shown = [-1]
 
@@ -239,6 +239,8 @@ def update_and_restart(data_dir: Path) -> int:
         cmd = metro_appupdate.apply(data_dir, metro_pipeline.VERSION, progress)
     except (metro_appupdate.UpdateError, metro_texdl.TexPackError, OSError, ValueError) as e:
         print(f"error: the update failed, nothing was changed: {e}", file=sys.stderr)
+        if open_launcher:               # "Update" closed the game: say why on screen, not only on a console nobody sees
+            open_launcher(str(e))
         return 1
     metro_appupdate.restart(cmd + sys.argv[1:])
     return 0
@@ -271,7 +273,7 @@ def run_game(data_dir: Path, cfg: dict, extra_args: list, call=subprocess.call, 
             if auto:
                 auto.stop()
         if rc == metro_config.GAME_EXIT_UPDATE:
-            return update_and_restart(data_dir)
+            return update_and_restart(data_dir, open_launcher)
         if rc == metro_config.GAME_EXIT_OPEN_LAUNCHER and open_launcher:
             open_launcher()         # under a frontend there was no window to come back to, and players opened the program by hand
         if rc != metro_config.GAME_EXIT_RESTART:
@@ -611,7 +613,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             print(f"error: game binary not found at {exe}; run with --iso <image> --prepare first", file=sys.stderr)
             return 2
         return run_game(data_dir, cfg, extra_args, calibrate=args.calibrate,
-                        open_launcher=lambda: _open_window(data_dir, args.jobs))
+                        open_launcher=lambda error="": _open_window(data_dir, args.jobs, error))
 
     if args.shots is not None:
         import metro_gui

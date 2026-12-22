@@ -468,5 +468,14 @@ class AppUpdateFlow(unittest.TestCase):
             self.assertIn("disk full", app.ui.message)
 
 
+class Dpi(unittest.TestCase):
+    def test_real_pixels_only_when_the_stretched_window_does_not_fit(self):
+        for screen, asked in (((853, 533), True), ((1280, 720), False), ((1920, 1080), False)):
+            user32 = mock.Mock()
+            user32.GetSystemMetrics.side_effect = screen.__getitem__
+            metro_gui.unscale_if_too_big(user32)
+            self.assertEqual(user32.SetProcessDPIAware.called, asked, screen)
+
+
 if __name__ == "__main__":
     unittest.main()

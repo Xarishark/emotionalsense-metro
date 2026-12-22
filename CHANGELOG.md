@@ -25,6 +25,8 @@ numbers): they become the release notes on GitHub. The technical list under
 - **Your data now lives beside the program.** The first start moves it from the old user folder; if the same
   save is in both places, the one beside the program stays and the other is kept in `save-backup/`. This also
   stops RecompLauncher installs from asking for the game twice.
+- **When "Update" fails, the launcher now opens and says why** instead of the game just closing.
+- **The launcher's window fits small Windows screens with display scaling on.**
 - **On a fresh Windows, the update check and the texture downloads no longer fail** on the site's certificate.
 - **Preparing your second game no longer changes which one starts first.**
 - **Do not delete the program's folder when you update by hand:** your saves are inside it now.

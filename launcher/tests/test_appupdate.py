@@ -61,6 +61,13 @@ class Launcher(unittest.TestCase):
         self.assertEqual((rc, shown), (0, [False, True]))      # "Restart the game" is not a new opening
         restart.assert_called_once_with(["new", "--play"])
 
+    def test_a_failed_update_opens_the_launcher_with_the_reason(self):
+        seen = []
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(au, "apply", side_effect=au.UpdateError("no newer release")), \
+                mock.patch("builtins.print"):
+            self.assertEqual(metro_launcher.update_and_restart(Path(d), seen.append), 1)
+        self.assertEqual(seen, ["no newer release"])
+
     def test_a_rebuild_without_the_image_keeps_what_is_known_about_it(self):
         with tempfile.TemporaryDirectory() as d:
             opts = metro_pipeline.PipelineOptions(iso=Path("."), data_dir=Path(d), edition="ce_kr")
