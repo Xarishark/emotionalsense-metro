@@ -368,7 +368,7 @@ int main(int argc, char **argv) {
         const int mapped = still_mapped(g_game[gi].lib);
         const int threads = count_dir("/proc/self/task"), fds = count_dir("/proc/self/fd");
         const int sw = rc == METRO_RUN_SWITCH_CE || rc == METRO_RUN_SWITCH_BS || rc == METRO_RUN_SWITCH_LINK;
-        const int ok = (rc == METRO_RUN_TITLE || rc == METRO_RUN_FRAMES || sw || rc == METRO_RUN_RESTART || rc == METRO_RUN_QUIT) && mapped == 0;
+        const int ok = (rc == METRO_RUN_TITLE || rc == METRO_RUN_FRAMES || sw || rc == METRO_RUN_RESTART || rc == METRO_RUN_QUIT || (rc >= 75 && rc <= 77)) && mapped == 0;
         if (rc >= 75 && rc <= 77) { passthru = rc; g_quit = 1; }   /* the launcher's "open the launcher" / "restart the game" / "update" */
         else if (!ok) fails++;
         printf("run %2d %-3s rc=%d | open %.0f ms, start->title %.0f ms, stop->back %.0f ms, dlclose %.0f ms | switch %.0f ms | rss %ld kB (malloc in use %zu kB, mmapped %zu kB) threads %d fds %d mapped %d video frames %llu %s\n",

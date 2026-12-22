@@ -215,18 +215,21 @@ _CA_FILES = ("/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle
 
 
 def ssl_context(ca_files=_CA_FILES) -> ssl.SSLContext:
-    """The default verifying context, plus on Linux the system's certificate bundle, or certifi's when the system has none."""
+    """The default verifying context, plus on Linux the system's certificate bundle (certifi's when it has none) and on
+    Windows certifi's: Windows installs a root only when its own TLS asks for it, so a fresh one lacks GitHub's."""
     ctx = ssl.create_default_context()
     if sys.platform.startswith("linux"):
         for f in ca_files:
             if os.path.isfile(f):
                 ctx.load_verify_locations(cafile=f)
                 return ctx
-        try:   # last resort, for a system with none of those files: the bundle packed with the launcher (fixed at build time)
-            import certifi
-            ctx.load_verify_locations(cafile=certifi.where())
-        except (ImportError, OSError):
-            pass
+    elif sys.platform != "win32":
+        return ctx
+    try:   # the bundle packed with the launcher (fixed at build time), added to the system's
+        import certifi
+        ctx.load_verify_locations(cafile=certifi.where())
+    except (ImportError, OSError):
+        pass
     return ctx
 
 

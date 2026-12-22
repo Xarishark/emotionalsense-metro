@@ -40,6 +40,19 @@ from PIL import Image, ImageDraw  # noqa: E402
 
 W, H = th.W, th.H
 PAD_POLL_MS = 8
+
+
+def unscale_if_too_big(user32=None) -> None:
+    """Windows stretches a window of a program that is not DPI aware: keep that (readable on 4K) unless the stretched
+    window would not fit the screen; then ask for real pixels. Must run before the window exists."""
+    if user32 is None:
+        if sys.platform != "win32":
+            return
+        import ctypes
+        user32 = ctypes.windll.user32
+    # 80: title bar and taskbar. While unaware, the screen's size comes already divided by the scale.
+    if user32.GetSystemMetrics(0) < W or user32.GetSystemMetrics(1) < H + 80:
+        user32.SetProcessDPIAware()
 DISC_EXTS = (".iso", ".chd", ".cso", ".zso")
 BROWSE_PAGE = 7            # rows the file browser shows, and jumps with left/right
 STEP_KEYS = [k for k, _ in metro_pipeline.Pipeline.STEPS]
@@ -887,6 +900,7 @@ class App:
         from tkinter import filedialog
         self.tk, self.fd = tk, filedialog
         self.ui = ui
+        unscale_if_too_big()
         self.root = tk.Tk()
         self.root.title(t("app.title"))
         try:
@@ -1204,7 +1218,7 @@ def smoke(data: Path, steps: Optional[list] = None, show: bool = False) -> int:
     return 0
 
 
-def run_gui(data: Path, jobs: int, iso: Optional[Path] = None) -> int:
+def run_gui(data: Path, jobs: int, iso: Optional[Path] = None, update_error: str = "") -> int:
     ui = Ui(data, jobs)
     app = App(ui)
     if iso is not None:
@@ -1212,6 +1226,8 @@ def run_gui(data: Path, jobs: int, iso: Optional[Path] = None) -> int:
         ui.set_iso(Path(iso))
     else:
         app.after_start()
+        if update_error:
+            ui.message, ui.dirty = t("appupdate.failed", error=update_error), True   # the first frame is already drawn
     app.run()
     return 0
 
