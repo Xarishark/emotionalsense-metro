@@ -114,8 +114,10 @@ static psp_glyph_look resolve_face_look(int style, int swap, int sym) {
     }
     if (style == METRO_BTN_KEYBOARD) {
         /* psprecomp 3cd2487 rasterizes A, B, X, Y; map circle->X and square->A, keep cross/triangle. */
-        if (phys == 1) { r.letter = 'x'; r.rgb = 0xE8E8E8u; return r; }
-        if (phys == 2) { r.letter = 'A'; r.rgb = 0xE8E8E8u; return r; }
+        /* shortcut: only A B X Y can be drawn, so a remapped key shows the PSP symbol; needs a glyph font to show any key */
+        char key[16] = "";
+        if (phys == 1) { psp_window_key_name("circle", key, sizeof key); if (!strcmp(key, "x")) { r.letter = 'x'; r.rgb = 0xE8E8E8u; return r; } }
+        if (phys == 2) { psp_window_key_name("square", key, sizeof key); if (!strcmp(key, "a")) { r.letter = 'A'; r.rgb = 0xE8E8E8u; return r; } }
         r.shows = SYM[phys];
         return r;
     }

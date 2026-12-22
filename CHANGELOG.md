@@ -14,6 +14,8 @@ numbers): they become the release notes on GitHub. The technical list under
 
 ## [Unreleased]
 
+- **Keyboard keys can be changed on the computer**, in the launcher (Options, Controls) and in the game's own options.
+  The same keys apply to both games.
 - **On Windows the two games now switch inside the same window, as on Linux.** Press the switch button on the title
   screen to go from Clazziquai to Black Square and back (when both discs and both saves exist); Link Disc,
   "Restart the game" and "Open the launcher" work the same way. The game is prepared once per disc as before; the

@@ -117,6 +117,9 @@ under `editions/bs_kr/`. Nothing is written to the registry, and nothing is sent
 | F11 | | full screen at the rate chosen in the launcher <-> window |
 | Esc | | on the title screen: quit the game (asks first) |
 
+On the computer each key can be changed: the launcher's **Options > Controls > Keyboard**, or **Keyboard** in the
+game's own options (SELECT on the title screen).
+
 In the menus **× (A on an Xbox pad) confirms and ○ (B) cancels**; on a Nintendo controller A confirms and B cancels.
 The launcher's **Confirm button** option can fix it to × or ○. It only applies to menus, never to the lanes (the
 Korean discs themselves confirm with ○). Quitting from the title screen returns to the launcher.

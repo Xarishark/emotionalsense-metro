@@ -93,6 +93,45 @@ static char *slurp(const char *path, int *missing) {
 
 static void path_of(const char *root, char *p, size_t n) { snprintf(p, n, "%s/launcher.json", root); }
 
+static int hex4(const char *p) {
+    unsigned v = 0;
+    for (int i = 0; i < 4; i++) {
+        const char c = p[i];
+        const int d = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+        if (d < 0) return -1;
+        v = v * 16 + (unsigned)d;
+    }
+    return (int)v;
+}
+
+/* The text between the quotes, with the escapes undone (the launcher writes non-ASCII as \uXXXX). Cut at a whole character. */
+static void unescape(const char *s, size_t n, char *out, int outsz) {
+    size_t o = 0;
+    for (size_t i = 0; i < n;) {
+        unsigned c = (unsigned char)s[i++];
+        int raw = 1;
+        if (c == '\\' && i < n) {
+            c = (unsigned char)s[i++];
+            if (c == 'n') c = '\n'; else if (c == 't') c = '\t'; else if (c == 'r') c = '\r'; else if (c == 'b') c = '\b'; else if (c == 'f') c = '\f';
+            else if (c == 'u' && i + 4 <= n && hex4(s + i) >= 0) {
+                c = (unsigned)hex4(s + i); i += 4; raw = 0;
+                if (c >= 0xD800 && c < 0xDC00 && i + 6 <= n && s[i] == '\\' && s[i + 1] == 'u') {
+                    const int lo = hex4(s + i + 2);
+                    if (lo >= 0xDC00 && lo < 0xE000) { c = 0x10000 + ((c - 0xD800) << 10) + ((unsigned)lo - 0xDC00); i += 6; }
+                }
+            }
+        }
+        const int len = raw || c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+        if (o + (size_t)len >= (size_t)outsz) break;
+        if (len == 1) out[o++] = (char)c;
+        else {
+            out[o++] = (char)((len == 2 ? 0xC0 : len == 3 ? 0xE0 : 0xF0) | (c >> (6 * (len - 1))));
+            for (int k = len - 2; k >= 0; k--) out[o++] = (char)(0x80 | ((c >> (6 * k)) & 0x3F));
+        }
+    }
+    out[o] = 0;
+}
+
 int es_json_get(const char *root, const char *key, char *out, int outsz) {
     char path[1200];
     pair pr[MAXK];
@@ -107,10 +146,7 @@ int es_json_get(const char *root, const char *key, char *out, int outsz) {
     for (int i = 0; i < n; i++) {
         if (!found && !strcmp(pr[i].k, q)) {
             if (pr[i].v[0] == '"') {
-                int l = (int)strlen(pr[i].v) - 2;
-                if (l >= outsz) l = outsz - 1;
-                memcpy(out, pr[i].v + 1, (size_t)l);
-                out[l] = 0;
+                unescape(pr[i].v + 1, strlen(pr[i].v) - 2, out, outsz);
                 found = 1;
             } else if (pr[i].v[0] != '{' && pr[i].v[0] != '[') {
                 snprintf(out, (size_t)outsz, "%s", pr[i].v);
