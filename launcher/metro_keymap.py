@@ -23,6 +23,7 @@ TK_TO_SDL = {
     "Alt_L": "Left Alt", "Alt_R": "Right Alt", "Caps_Lock": "CapsLock", "Escape": "Escape",
     "KP_Add": "Keypad +", "KP_Subtract": "Keypad -", "KP_Multiply": "Keypad *", "KP_Divide": "Keypad /",
     "KP_Decimal": "Keypad .", "KP_Separator": "Keypad .",
+    "dead_acute": "'", "dead_grave": "`",       # US-International: SDL names the key, Tk the accent
 }
 TK_TO_SDL.update({"F%d" % i: "F%d" % i for i in range(1, 13)})
 TK_TO_SDL.update({"KP_%d" % i: "Keypad %d" % i for i in range(10)})

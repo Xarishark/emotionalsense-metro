@@ -310,6 +310,16 @@ static void kb_apply(const char *name) {
     kb_save();
 }
 
+/* Again on the title and on the list: a layout's own key ("\xC3\xA7") may only get a name once the window has the keyboard.
+ * shortcut: a key the current layout lacks is dropped by the next change made in this list */
+static void kb_load(void) {
+    char keys[1100];
+    if (!g_root[0]) return;
+    es_json_get(g_root, "keymap", keys, (int)sizeof keys);
+    const int bad = psp_window_set_keymap(keys);
+    if (bad) psp_log("keymap: '%s' (%d refused)\n", keys, bad);
+}
+
 static int on_title(void) {
     if (psp_read32(METRO_SCENE_WORD) != METRO_SCENE_TITLE) return 0;
     const uint32_t app = psp_read32(METRO_APP_PTR);
@@ -461,6 +471,7 @@ static uint32_t dialog_filter(uint32_t btns) {
         if (cf && g_row < g_nvis && !strcmp(k_opt[g_vis[g_row]].key, "keymap")) {
             g_kb_row = g_kb_top = g_kb_cap = g_kb_msg = 0; g_kb_wait = 1;
             atomic_store(&g_kb, 1);
+            kb_load();
             psp_log("options: keyboard list opened\n");
         } else if (cf && g_row < g_nvis && !strcmp(k_opt[g_vis[g_row]].key, "check_update")) {
             atomic_store(&g_opt_open, 0);
@@ -508,6 +519,7 @@ static uint32_t dialog_filter(uint32_t btns) {
             if (hold_mask) btns &= ~(uint32_t)hold_mask;
         }
         const int title = on_title() && g_enabled;
+        if (title && !atomic_load(&g_on_title)) kb_load();
         if (title != atomic_load(&g_on_title)) psp_log("title: %s at vblank %llu\n", title ? "shown" : "left", (unsigned long long)psp_display_vblanks());
         atomic_store(&g_on_title, title);
         title_reads = title ? title_reads + 1 : 0;

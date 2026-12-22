@@ -20,9 +20,9 @@ class Keymap(unittest.TestCase):
         self.assertEqual(km.normalize("junk,cross=z,l=Escape"), "")
 
     def test_capture_names(self):
-        for keysym, char, name in (("Return", "\r", "Return"), ("Up", "", "Up"), ("A", "A", "a"), ("ccedilla", "\u00e7", "\u00e7")):
+        for keysym, char, name in (("Return", "\r", "Return"), ("Up", "", "Up"), ("A", "A", "a"), ("dead_acute", "", "'"), ("ccedilla", "\u00e7", "\u00e7")):
             self.assertEqual(km.from_tk(keysym, char), name)
-        self.assertIsNone(km.from_tk("dead_acute", ""))
+        self.assertIsNone(km.from_tk("dead_circumflex", ""))
 
     def test_config_keeps_the_map(self):
         with tempfile.TemporaryDirectory() as d:

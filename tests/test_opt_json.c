@@ -1,6 +1,7 @@
 /* launcher.json: what the dialog and the launcher write is read back as written (keymap keys may be \ " or non-ASCII). */
 #include "../game/opt_json.h"
 
+#undef NDEBUG   /* the calls under test are inside assert */
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
