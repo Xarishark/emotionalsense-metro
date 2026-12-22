@@ -143,7 +143,7 @@
  "val.buttons.nintendo": "Nintendo",
  "val.buttons.keyboard": "Teclado",
  "texpack.confirm": "Criar o pacote de texturas por IA ({model})?",
- "texpack.body": "{estimate}. O jogo roda sem janela numa cópia dos seus dados (seu save não é tocado); depois as texturas são ampliadas aqui e comprimidas. Você pode cancelar e retomar depois.",
+ "texpack.body": "{estimate}. O jogo roda sem janela numa cópia dos seus dados (seu save não é tocado); depois as texturas são ampliadas aqui e comprimidas. Você pode cancelar e retomar depois. Cada jogo adicionado ganha o seu; o tempo é por jogo.",
  "texpack.go": "Começar",
  "texpack.working": "Criando o pacote de texturas",
  "texpack.done": "Pronto: {made} texturas feitas, {total} no pacote.",

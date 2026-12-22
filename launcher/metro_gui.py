@@ -1104,16 +1104,18 @@ class App:
 
     def start_texpack(self):
         ui = self.ui
-        edition = ui.tp_edition or ui.cfg["edition"]
-        edata = metro_edition.edition_dir(ui.data, edition)
-        job = metro_texpack.Job(
-            edata, metro_config.game_binary(ui.data, edition), ui.tp_model(), edition=edition, cancelled=lambda: ui.cancel_flag,
-            progress=lambda f: self.q.put(("tp", f)), step=lambda s: self.q.put(("ts", s)), log=lambda m: self.q.put(("ts", m)))
+        first = ui.tp_edition or ui.cfg["edition"]
+        # one build covers every game added, the chosen (or just prepared) one first
+        editions = [first] + [k for k in ui.ready_editions() if k != first and "texpack_build" not in metro_edition.unavailable(k)]
+        jobs = [(metro_edition.edition_dir(ui.data, k), metro_texpack.Job(
+            metro_edition.edition_dir(ui.data, k), metro_config.game_binary(ui.data, k), ui.tp_model(), edition=k,
+            cancelled=lambda: ui.cancel_flag, progress=lambda f, i=i: self.q.put(("tp", (i + f) / len(editions))),
+            step=lambda s: self.q.put(("ts", s)), log=lambda m: self.q.put(("ts", m)))) for i, k in enumerate(editions)]
 
         def work():
             try:
-                made = job.run() if ui.tp_mode == "build" else job.run_queue()
-                self.q.put(("tdone", (made, metro_texpack.pack_textures(edata, ui.tp_model()))))
+                made = sum(job.run() if ui.tp_mode == "build" else job.run_queue() for _, job in jobs)
+                self.q.put(("tdone", (made, sum(metro_texpack.pack_textures(e, ui.tp_model()) for e, _ in jobs))))
             except metro_texdl.Cancelled:
                 self.q.put(("tcancel", None))
             except Exception as e:             # noqa: BLE001
@@ -1183,7 +1185,8 @@ class App:
         self.edatas = [metro_edition.edition_dir(ui.data, k) for k in (metro_config.shell_editions(ui.data, ui.cfg) or [ui.cfg["edition"]])]
         self.crashes_before = {e: set(metro_launcher.crash_reports(e)) for e in self.edatas}
         self.game_started = time.time()
-        ui.auto = metro_texpack.start_auto(self.edata, ui.game_exe(), ui.cfg)
+        ui.auto = metro_texpack.start_auto(self.edata, ui.game_exe(), ui.cfg,
+                                           others=metro_launcher.other_games(ui.data, ui.cfg["edition"]))
         metro_appupdate.start(ui.data, ui.cfg, metro_pipeline.VERSION)
         ui.running = subprocess.Popen(cmd, env=metro_config.build_run_env(ui.cfg, calibrate=calibrate, restarted=restarted))
         ui.message = ""

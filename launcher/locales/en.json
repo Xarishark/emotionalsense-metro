@@ -145,7 +145,7 @@
  "val.buttons.nintendo": "Nintendo",
  "val.buttons.keyboard": "Keyboard",
  "texpack.confirm": "Build the AI texture pack ({model})?",
- "texpack.body": "{estimate}. The game runs headless on a copy of your data (your save is not touched), then the textures are upscaled here and compressed. You can cancel and resume later.",
+ "texpack.body": "{estimate}. The game runs headless on a copy of your data (your save is not touched), then the textures are upscaled here and compressed. You can cancel and resume later. Every game you added gets one; the time is per game.",
  "texpack.go": "Start",
  "texpack.working": "Building the texture pack",
  "texpack.done": "Done: {made} textures made, {total} in the pack.",

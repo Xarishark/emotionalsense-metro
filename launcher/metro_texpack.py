@@ -828,10 +828,12 @@ class AutoUpscaler(threading.Thread):
     `idle 0 <seq>`). `stop()` (the game ended) cuts the batch in hand short and ends."""
 
     def __init__(self, edata: Path, game_exe: Optional[Path], cfg: dict, period: float = 30.0, batch: int = 8, min_age: float = 3.0,
-                 log: Callable[[str], None] = lambda s: None, tick: float = 1.0, boot_wait: Optional[float] = None):
+                 log: Callable[[str], None] = lambda s: None, tick: float = 1.0, boot_wait: Optional[float] = None,
+                 others: tuple = ()):
         super().__init__(daemon=True, name="texpack-auto")
         self.edata, self.game_exe, self.cfg, self.period, self.batch, self.min_age, self.log, self.tick = \
             Path(edata), game_exe, cfg, period, batch, min_age, log, tick
+        self.games = [(self.edata, game_exe), *others]    # (edition data, its game): every queue served; edata is the current one
         self.halt = threading.Event()
         self.abort = threading.Event()                    # a song began: the batch in hand is cut short
         self.lock = threading.Lock()
@@ -857,13 +859,17 @@ class AutoUpscaler(threading.Thread):
 
     def status(self, state: str, n: int = 0) -> None:
         self.seq += 1
-        try:
-            write_atomic(queue_dir(self.edata) / STATUS_FILE, f"{state} {n} {self.seq}\n")
-        except OSError:
-            pass
+        for edata, _ in self.games:                       # whichever game is on screen reads its own
+            try:
+                write_atomic(queue_dir(edata) / STATUS_FILE, f"{state} {n} {self.seq}\n")
+            except OSError:
+                pass
+
+    def _playing(self) -> bool:
+        return any(game_in_match(e) for e, _ in self.games)
 
     def in_match(self) -> bool:
-        p = game_in_match(self.edata)
+        p = self._playing()
         if p != self.was_play:
             self.note("song started" if p else "song over")
         self.was_play = p
@@ -884,6 +890,14 @@ class AutoUpscaler(threading.Thread):
                 self.dat2.interrupt()
 
     def pending(self) -> List[Path]:
+        """The queued files of the first game that has any; that game becomes the current one."""
+        for self.edata, self.game_exe in self.games:
+            files = self._queued()
+            if files:
+                return files
+        return []
+
+    def _queued(self) -> List[Path]:
         q, pack, now = queue_dir(self.edata), pack_dir(self.edata, self.model), time.time()
         out = []
         for f in sorted(q.glob("*.png")) if q.is_dir() else []:
@@ -895,7 +909,7 @@ class AutoUpscaler(threading.Thread):
 
     def _watch(self, finished: threading.Event) -> None:
         while not finished.wait(min(self.tick, 0.1)):     # a tiny file read: the tool is gone a tenth of a second after the song began
-            if game_in_match(self.edata):
+            if self._playing():
                 self.interrupt()
                 return
 
@@ -1006,15 +1020,23 @@ class AutoUpscaler(threading.Thread):
             self._wait(self.period)
 
 
-def start_auto(edata: Path, game_exe: Path, cfg: dict, log: Callable[[str], None] = lambda s: None) -> Optional[AutoUpscaler]:
+def start_auto(edata: Path, game_exe: Path, cfg: dict, log: Callable[[str], None] = lambda s: None,
+               others: tuple = ()) -> Optional[AutoUpscaler]:
     """Start the background upscaler beside a game that is starting, or None when it is not wanted (or nothing to use).
     A scene/status file left by a game that crashed is cleared first (it would say `play` to nobody)."""
-    for f in (SCENE_FILE, STATUS_FILE):
-        (queue_dir(edata) / f).unlink(missing_ok=True)
-    if not (auto_wanted(edata, cfg) and tools_ready(edata, cfg.get("tex_model", DEFAULT_MODEL))):
+    games = [(Path(edata), game_exe), *others]
+    model = cfg.get("tex_model", DEFAULT_MODEL)
+    for e, _ in games:
+        for f in (SCENE_FILE, STATUS_FILE):
+            (queue_dir(e) / f).unlink(missing_ok=True)
+    wanted = [(e, x) for e, x in games if auto_wanted(e, cfg) and tools_ready(e, model)]
+    if len(wanted) < len(games):    # a game without a pack never says it is in a song: serve only the one being started
+        wanted = [g for g in wanted if g[0] == Path(edata)]
+    if not wanted:
         return None
-    shutil.rmtree(Path(edata) / STAGE_DIR, ignore_errors=True)    # a batch cut short by a crash
-    shutil.rmtree(Path(edata) / BATCH_DIR, ignore_errors=True)
-    u = AutoUpscaler(edata, game_exe, cfg, log=log)
+    for e, _ in wanted:             # a batch cut short by a crash
+        shutil.rmtree(e / STAGE_DIR, ignore_errors=True)
+        shutil.rmtree(e / BATCH_DIR, ignore_errors=True)
+    u = AutoUpscaler(wanted[0][0], wanted[0][1], cfg, log=log, others=tuple(wanted[1:]))
     u.start()
     return u
