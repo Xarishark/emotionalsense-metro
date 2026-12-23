@@ -304,7 +304,7 @@
     "saves": [{ "path": "{data}/ms/PSP/SAVEDATA" }],
     "logs": [{ "path": "{data}/logs" }],
     "crashes": [{ "path": "{data}/crashes" }],
-    "game": [{ "path": "{data}/disc" }]
+    "game": [{ "path": "{data}/disc", "if": "{data}/disc" }, { "path": "{data}/editions/bs_kr/disc" }]
   },
   "actions": [
     { "id": "saves", "label": "Saves", "help": "Your PSP save (SD.BIN).", "open": "saves" },
