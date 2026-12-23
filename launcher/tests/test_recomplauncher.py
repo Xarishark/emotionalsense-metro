@@ -26,7 +26,6 @@ class Manifest(unittest.TestCase):
 
     def test_every_setting_matches_a_metro_option(self):
         values = {
-            "edition": tuple(metro_edition.EDITIONS),
             "renderer": metro_config.RENDERER_VALUES,
             "fullscreen": metro_config.FULLSCREEN_VALUES,
             "speed": metro_config.RESPECT_VALUES,
@@ -62,7 +61,8 @@ class Manifest(unittest.TestCase):
 
     # launcher.json keys the frontend does not offer, on purpose: diagnostics, the AI pack's builder options, internal state
     # app_update_check: never used under RecompLauncher (it updates the program itself and forbids the check)
-    NOT_OFFERED = {"keymap",            # a key capture: the launcher's and the game's own screens
+    NOT_OFFERED = {"edition",           # each game's tile starts its own (games[].args)
+                   "keymap",            # a key capture: the launcher's and the game's own screens
                    "app_update_check", "fps", "verbose", "perf", "trace_audio", "tex_model", "texpack_auto", "calib_prompted", "tex_pack_migrated", "internal_scale_migrated"}
 
     def test_every_metro_option_is_offered_or_left_out_on_purpose(self):
@@ -75,32 +75,45 @@ class Manifest(unittest.TestCase):
             self.assertEqual([ok(sl["min"]), ok(sl["max"])], [sl["min"], sl["max"]], key)
             self.assertEqual([ok(sl["min"] - 1), ok(sl["max"] + 1)], [None, None], key)
 
-    def test_edition_lists_the_two_supported_discs(self):
-        got = [json.loads(c["set"]["edition"]) for c in self.by_id["edition"]["choices"]]
-        self.assertEqual(got, ["ce_kr", "bs_kr"])
+    def test_one_tile_per_edition(self):
+        """Each game has its own start and its own disc. The input's id is the edition's key: `wrong-input <id>` names it."""
+        got = []
+        for g in self.m["games"]:
+            a = metro_launcher.build_parser().parse_args(self.m["start"]["args"] + g["args"])
+            self.assertTrue(a.run)
+            self.assertEqual(g["inputs"], [a.edition])
+            got.append((g["id"], a.edition))
+        self.assertEqual(got, [("clazziquai", "ce_kr"), ("blacksquare", "bs_kr")])       # the ids never change: a new id is a new game
+        self.assertEqual([i["id"] for i in self.m["inputs"]], ["ce_kr", "bs_kr"])
+
+    def test_the_games_share_their_saves(self):
+        """One Memory Stick, and one session can play both (the title screen's switch, Link Disc): no game lists saves of its own."""
+        self.assertIn("{data}/ms/PSP/SAVEDATA", self.m["saves"])
+        self.assertFalse([g["id"] for g in self.m["games"] if "saves" in g])
 
     def test_prepare_start_and_done(self):
         self.assertEqual(self.m["prepare"]["args"][:3],
-                         ["--prepare", "--progress-lines", "--iso={input:game}"])
+                         ["--prepare", "--progress-lines", "--disc=ce_kr={input:ce_kr}"])
         self.assertEqual(self.m["start"]["args"][:2], ["--run", "--data"])
         self.assertEqual(self.m["prepare"]["done"], ["{data}/" + metro_config.PREPARED_MARKER])
         self.assertEqual(self.m["config"][0]["file"][0]["path"], "{data}/launcher.json")
 
     def test_the_prepare_args_parse(self):
-        argv = [a.replace("{input:game}", "{input:game}").replace("{data}", "/tmp/d")
-                for a in self.m["prepare"]["args"]]
-        # the input placeholder is replaced by the frontend; the rest must be valid flags
-        argv = [a if not a.startswith("--iso=") else "--iso=/tmp/disc.iso" for a in argv]
-        a = metro_launcher.build_parser().parse_args(argv)
-        self.assertTrue(a.prepare)
-        self.assertTrue(a.progress_lines)
+        # the frontend puts the played game's disc in and leaves out the other game's argument; with no disc, both
+        for key in (None, *metro_edition.EDITIONS):
+            argv = [a.replace(f"{{input:{key}}}", "/tmp/disc.iso").replace("{data}", "/tmp/d") for a in self.m["prepare"]["args"]]
+            a = metro_launcher.build_parser().parse_args([x for x in argv if "{input:" not in x])
+            self.assertTrue(a.prepare)
+            self.assertTrue(a.progress_lines)
+            self.assertEqual(a.disc, key and (key, Path("/tmp/disc.iso")))
 
     def test_one_dump_per_supported_retail_disc(self):
-        dumps = self.m["inputs"][0]["dumps"]
-        self.assertEqual([d["crc32"] for d in dumps], ["473fcc60", "2b74a1ce"])
-        for d in dumps:
-            self.assertRegex(d["crc32"], r"^[0-9a-f]{8}$")
-            self.assertGreater(d["size"], 1_000_000_000)
+        dumps = {i["id"]: i["dumps"] for i in self.m["inputs"]}
+        self.assertEqual({k: [d["crc32"] for d in v] for k, v in dumps.items()}, {"ce_kr": ["473fcc60"], "bs_kr": ["2b74a1ce"]})
+        for key, v in dumps.items():
+            for d in v:
+                self.assertRegex(d["crc32"], r"^[0-9a-f]{8}$")
+                self.assertEqual(d["size"], metro_edition.EDITIONS[key].iso_size)
 
 
 class Marker(unittest.TestCase):

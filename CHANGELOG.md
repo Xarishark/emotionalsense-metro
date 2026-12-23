@@ -14,6 +14,10 @@ numbers): they become the release notes on GitHub. The technical list under
 
 ## [Unreleased]
 
+- **In RecompLauncher, Clazziquai Edition and Black Square are now two games**, each with its own tile, disc and play
+  time. If you already play there, your saves, settings and prepared games stay as they are, and the update needs no
+  disc. The "Edition to play" option is gone: the tile you press is the game that starts. If you had prepared only one
+  of the two, pressing the other may open this program's own window, which asks for that disc.
 - **The gear is now upscaled by AI** instead of looking soft, with the gentler avideo4 model even when your pack uses
   DAT2. A texture pack made before this is rebuilt the next time you build it.
 - **One texture pack build now covers every game you added**, and the upscaling between songs serves them all.
@@ -58,6 +62,9 @@ numbers): they become the release notes on GitHub. The technical list under
 
 ### Changed
 
+- `recomplauncher.json` lists the two editions as `games` (`clazziquai`, `blacksquare`), each with its own input; the saves stay one
+  shared list. New `--disc EDITION=IMAGE` for `--prepare`. `--prepare --progress-lines` without an image rebuilds every edition from its
+  extracted disc after an update, where it used to open the window. The manifest no longer offers a folder as the disc (never read).
 - Windows plays through the shell (`shell/main.c`): each edition is `metro_game_<edition>.dll` (it exports only `metro_game_run`), loaded
   with `LoadLibraryEx` and freed with `FreeLibrary`; the shell is `emotionalsense-metro-shell.exe`. The Windows kit builds the DLL and the shell
   (`shared`, `lib_format`, `shared_ldflags` in `target.json`), `release_guard.py` refuses `metro_game_*.dll`, and `check_win_syntax.py` also

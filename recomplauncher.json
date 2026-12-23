@@ -5,16 +5,29 @@
   "repo": "burnermanx/emotionalsense-metro",
   "inputs": [
     {
-      "id": "game",
-      "label": "Your DJMAX Portable Clazziquai Edition (Korea) or Black Square (Korea) disc image: .iso, .chd, .cso or .zso.",
+      "id": "ce_kr",
+      "label": "Your DJMAX Portable Clazziquai Edition (Korea, ULKS-46190) disc image: .iso, .chd, .cso or .zso.",
       "formats": [
         { "type": "file", "extensions": ["iso", "chd", "cso", "zso"] }
       ],
       "dumps": [
-        { "name": "Clazziquai Edition (Korea, ULKS-46190)", "size": 1729855488, "crc32": "473fcc60" },
+        { "name": "Clazziquai Edition (Korea, ULKS-46190)", "size": 1729855488, "crc32": "473fcc60" }
+      ]
+    },
+    {
+      "id": "bs_kr",
+      "label": "Your DJMAX Portable Black Square (Korea, ULKS-46189) disc image: .iso, .chd, .cso or .zso.",
+      "formats": [
+        { "type": "file", "extensions": ["iso", "chd", "cso", "zso"] }
+      ],
+      "dumps": [
         { "name": "Black Square (Korea, ULKS-46189)", "size": 1710424064, "crc32": "2b74a1ce" }
       ]
     }
+  ],
+  "games": [
+    { "id": "clazziquai", "name": "DJMAX Portable Clazziquai Edition", "console": "psp", "args": ["--edition=ce_kr"], "inputs": ["ce_kr"] },
+    { "id": "blacksquare", "name": "DJMAX Portable Black Square", "console": "psp", "args": ["--edition=bs_kr"], "inputs": ["bs_kr"] }
   ],
   "start": {
     "program": ["EmotionalSense-Metro.exe", "EmotionalSense-Metro.AppImage", "EmotionalSense-Metro"],
@@ -22,7 +35,7 @@
   },
   "prepare": {
     "program": ["EmotionalSense-Metro.exe", "EmotionalSense-Metro.AppImage", "EmotionalSense-Metro"],
-    "args": ["--prepare", "--progress-lines", "--iso={input:game}", "--data", "{data}"],
+    "args": ["--prepare", "--progress-lines", "--disc=ce_kr={input:ce_kr}", "--disc=bs_kr={input:bs_kr}", "--data", "{data}"],
     "label": "Recompiling the game for this computer from your disc",
     "done": ["{data}/metro_prepared.json"],
     "keeps_copy": true,
@@ -54,15 +67,6 @@
     { "id": "Advanced", "advanced": true }
   ],
   "settings": [
-    {
-      "id": "edition", "label": "Edition to play", "group": "Gameplay",
-      "help": "Which disc starts. An edition that is not prepared on this computer is set up from its own disc.",
-      "choices": [
-        { "label": "Clazziquai Edition (Korea)", "set": { "edition": "\"ce_kr\"" } },
-        { "label": "Black Square (Korea)", "set": { "edition": "\"bs_kr\"" } }
-      ],
-      "defaults": { "edition": "\"ce_kr\"" }
-    },
     {
       "id": "speed", "label": "Speed system", "group": "Gameplay",
       "help": "Respect: Auto Velocity, steps of 0.1 from 1.0 to 7.0, the same look at any BPM. Original: the PSP speeds. The Club Tour always uses Original.",

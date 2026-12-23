@@ -57,7 +57,8 @@ texture pack, no CHD).
 
 Both **RecompLauncher** and **Quiver Launcher** read the `recomplauncher.json` in
 the package: they install the release, ask for your disc, prepare it with the
-launcher and start the game. The AppImage also carries its update information and
+launcher and start the game. RecompLauncher shows Clazziquai Edition and Black Square
+as two games, each with its own disc; they share one install and their saves. The AppImage also carries its update information and
 its `.zsync` file is published beside it, so AppImageUpdate and similar tools can
 install the next release. A release candidate carries its `-rcN` in the version and
 also updates to newer candidates.
