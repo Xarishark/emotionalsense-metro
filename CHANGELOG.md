@@ -14,6 +14,9 @@ numbers): they become the release notes on GitHub. The technical list under
 
 ## [Unreleased]
 
+- **Notes scroll more smoothly on 60 Hz screens** (PC). "Auto" frame rate now does this by itself; choose "Fixed" for the
+  original 60 fps. The "On" choice is now called "Unlimited"
+  (it goes up to the screen's refresh rate).
 - **The gear is now upscaled by AI** instead of looking soft, with the gentler avideo4 model even when your pack uses
   DAT2. A texture pack made before this is rebuilt the next time you build it.
 - **The gear keeps its shape with the AI texture pack**: its see-through corners no longer show as a grey rectangle.
