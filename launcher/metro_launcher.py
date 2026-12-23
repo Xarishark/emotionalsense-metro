@@ -227,6 +227,25 @@ def rebuild(data_dir: Path, edition: str, jobs: int, log, progress, cancelled=la
     metro_pipeline.Pipeline(opts, log=log, progress=progress, cancelled=cancelled).run(only=list(REBUILD_STEPS))
 
 
+def rebuild_kept(data_dir: Path, jobs: int, log, progress) -> list:
+    """`--prepare` without a disc image, for a frontend: every game whose disc is already extracted is brought up to this version, with
+    no window. Returns the editions that are ready; [] when nothing was kept (the caller then asks for the disc)."""
+    stale, kept = stale_editions(data_dir), []
+    for k in (k for k, e in metro_edition.EDITIONS.items() if e.supported):
+        edata = metro_edition.edition_dir(Path(data_dir), k)
+        done = metro_pipeline.Pipeline(metro_pipeline.PipelineOptions(iso=Path("."), data_dir=data_dir, edition=k)).is_prepared()
+        # .extracted.json is written last: without it the extraction was cut short
+        whole = (edata / ".extracted.json").is_file() and (edata / "disc/PSP_GAME/SYSDIR/EBOOT.BIN").is_file()
+        if done or k in stale or whole:
+            kept.append((k, done))
+    todo = [k for k, done in kept if not done]
+    for i, k in enumerate(todo):
+        rebuild(data_dir, k, jobs, log, lambda f, s, i=i: progress((i + f) / len(todo), s))
+    for k, _done in kept:
+        metro_config.mark_prepared(data_dir, k)
+    return [k for k, _done in kept]
+
+
 def update_and_restart(data_dir: Path, open_launcher=None) -> int:
     try:
         shown = [-1]
@@ -558,13 +577,27 @@ def main(argv: Optional[list[str]] = None) -> int:
         metro_i18n.set_language(args.language or metro_config.load_config(data_dir)["language"])
         lines = ProgressLines(hi=0.5 if args.build_texpack else 1.0) if args.progress_lines else None
 
-        def textures() -> None:     # optional: a failure is reported and never fails the preparation
+        def textures(lo: float = 0.5, hi: float = 1.0) -> None:     # optional: a failure is reported and never fails the preparation
             if args.build_texpack:
-                _texpack(data_dir, args, ProgressLines(lo=0.5).progress if lines else None)
+                _texpack(data_dir, args, ProgressLines(lo=lo, hi=hi).progress if lines else None)
 
         log = (lambda s: print(s, file=sys.stderr)) if lines else print
         prog = lines.progress if lines else (lambda f, s: None)
-        if args.iso is None:
+        ready = []
+        if args.iso is None and lines and args.edition is None:
+            try:
+                ready = rebuild_kept(data_dir, args.jobs, log, prog)
+            except Exception as e:
+                print(f"error: {e}", file=sys.stderr)
+                return 1
+        if ready:
+            lines.emit(1.0, "done")
+            for i, args.edition in enumerate(ready):
+                textures(0.5 + 0.5 * i / len(ready), 0.5 + 0.5 * (i + 1) / len(ready))
+            args.edition = metro_config.load_ready(data_dir)["edition"]
+            if not args.run:
+                return 0
+        elif args.iso is None:
             if args.edition is None:
                 args.edition = metro_config.settle_edition(
                     data_dir, metro_config.load_config(data_dir))["edition"]

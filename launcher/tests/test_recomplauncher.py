@@ -174,6 +174,73 @@ class Disc(unittest.TestCase):
                 metro_launcher.build_parser().parse_args(["--prepare", f"--disc={bad}"])
 
 
+class Kept(unittest.TestCase):
+    """The step run again without a disc image (an update, or the image deleted): from what the preparation kept, with no window."""
+
+    def stage(self, td, edition, version=metro_pipeline.VERSION, built=True, extracted=True):
+        e = metro_edition.edition_dir(Path(td), edition)
+        files = [e / "module" / "eboot.elf"]
+        files += [metro_config.game_binary(Path(td), edition)] if built else []
+        files += [e / ".extracted.json", e / "disc/PSP_GAME/SYSDIR/EBOOT.BIN"] if extracted else []
+        for f in files:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_bytes(b"x")
+        if built:
+            (e / "prepared.json").write_text(json.dumps({"version": version, "edition": edition}))
+
+    def run_step(self, td, *args):
+        with mock.patch.object(metro_launcher, "rebuild") as rebuild:
+            rc, out, err = prepare(td, *args)
+        return rc, [c.args[1] for c in rebuild.call_args_list], out, err
+
+    def test_every_game_of_an_older_version_is_rebuilt(self):
+        with tempfile.TemporaryDirectory() as td:
+            self.stage(td, "ce_kr", "0.0.1")
+            self.stage(td, "bs_kr", "0.0.1")
+            rc, rebuilt, out, err = self.run_step(td)
+            self.assertEqual((rc, rebuilt, out[-1]), (0, ["ce_kr", "bs_kr"], "progress 1.000 done"), err)
+            self.assertEqual(metro_config.prepared_editions(Path(td)), ["bs_kr", "ce_kr"])
+
+    def test_only_what_is_out_of_date_is_rebuilt(self):
+        with tempfile.TemporaryDirectory() as td:
+            self.stage(td, "ce_kr")
+            self.stage(td, "bs_kr", "0.0.1")
+            self.assertEqual(self.run_step(td)[:2], (0, ["bs_kr"]))
+
+    def test_nothing_to_do_says_done(self):
+        with tempfile.TemporaryDirectory() as td:
+            self.stage(td, "bs_kr")
+            self.assertEqual(self.run_step(td)[:3], (0, [], ["progress 1.000 done"]))
+            self.assertEqual(metro_config.prepared_editions(Path(td)), ["bs_kr"])       # the other game is not claimed
+
+    def test_a_build_cut_short_is_finished_from_the_extracted_disc(self):
+        with tempfile.TemporaryDirectory() as td:
+            self.stage(td, "bs_kr", built=False)
+            self.assertEqual(self.run_step(td)[:2], (0, ["bs_kr"]))
+
+    def test_a_failed_rebuild_is_a_failed_step(self):
+        with tempfile.TemporaryDirectory() as td:
+            self.stage(td, "ce_kr", "0.0.1")
+            with mock.patch.object(metro_launcher, "rebuild", side_effect=metro_pipeline.PipelineError("no room")):
+                rc, _out, err = prepare(td)
+            self.assertEqual((rc, err.splitlines()[-1]), (1, "error: no room"))
+
+    def test_the_texture_pack_is_built_for_each_game(self):
+        with tempfile.TemporaryDirectory() as td:
+            self.stage(td, "ce_kr")
+            self.stage(td, "bs_kr")
+            seen = []
+            with mock.patch.object(metro_launcher, "_texpack", side_effect=lambda d, a, p: seen.append(a.edition)):
+                self.assertEqual(self.run_step(td, "--build-texpack")[0], 0)
+            self.assertEqual(seen, ["ce_kr", "bs_kr"])
+
+    def test_nothing_kept_still_opens_the_window(self):
+        with tempfile.TemporaryDirectory() as td, redirect_stdout(io.StringIO()), \
+                mock.patch.object(metro_launcher, "_open_window", return_value=True) as window:
+            self.assertEqual(metro_launcher.main(["--prepare", "--progress-lines", "--data", td]), 2)
+            self.assertTrue(window.called)
+
+
 class Progress(unittest.TestCase):
     def test_progress_lines_protocol(self):
         out = io.StringIO()
