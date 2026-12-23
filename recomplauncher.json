@@ -6,10 +6,9 @@
   "inputs": [
     {
       "id": "game",
-      "label": "Your DJMAX Portable Clazziquai Edition (Korea) or Black Square (Korea) disc image: .iso, .chd, .cso or .zso, or a folder that holds the extracted PSP_GAME.",
+      "label": "Your DJMAX Portable Clazziquai Edition (Korea) or Black Square (Korea) disc image: .iso, .chd, .cso or .zso.",
       "formats": [
-        { "type": "file", "extensions": ["iso", "chd", "cso", "zso"] },
-        { "type": "folder" }
+        { "type": "file", "extensions": ["iso", "chd", "cso", "zso"] }
       ],
       "dumps": [
         { "name": "Clazziquai Edition (Korea, ULKS-46190)", "size": 1729855488, "crc32": "473fcc60" },
