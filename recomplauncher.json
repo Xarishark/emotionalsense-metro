@@ -308,12 +308,16 @@
     "saves": [{ "path": "{data}/ms/PSP/SAVEDATA" }],
     "logs": [{ "path": "{data}/logs" }],
     "crashes": [{ "path": "{data}/crashes" }],
+    "logs_bs": [{ "path": "{data}/editions/bs_kr/logs" }],
+    "crashes_bs": [{ "path": "{data}/editions/bs_kr/crashes" }],
     "game": [{ "path": "{data}/disc", "if": "{data}/disc" }, { "path": "{data}/editions/bs_kr/disc" }]
   },
   "actions": [
     { "id": "saves", "label": "Saves", "help": "Your PSP save (SD.BIN).", "open": "saves" },
-    { "id": "logs", "label": "Logs", "help": "The renderer report and diagnostic logs.", "open": "logs" },
-    { "id": "crashes", "label": "Crash reports", "help": "Reports written when the game stops unexpectedly.", "open": "crashes" }
+    { "id": "logs", "label": "Logs (Clazziquai Edition)", "help": "The renderer report and diagnostic logs.", "open": "logs" },
+    { "id": "crashes", "label": "Crash reports (Clazziquai Edition)", "help": "Reports written when the game stops unexpectedly.", "open": "crashes" },
+    { "id": "logs_bs", "label": "Logs (Black Square)", "help": "The renderer report and diagnostic logs.", "open": "logs_bs" },
+    { "id": "crashes_bs", "label": "Crash reports (Black Square)", "help": "Reports written when the game stops unexpectedly.", "open": "crashes_bs" }
   ],
   "exit_codes": {
     "0": "ok",

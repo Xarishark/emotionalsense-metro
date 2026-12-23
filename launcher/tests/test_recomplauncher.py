@@ -91,6 +91,15 @@ class Manifest(unittest.TestCase):
         self.assertIn("{data}/ms/PSP/SAVEDATA", self.m["saves"])
         self.assertFalse([g["id"] for g in self.m["games"] if "saves" in g])
 
+    def test_each_game_has_its_own_logs_and_crash_reports(self):
+        """The game writes them in its edition's folder. A folder list opens only its first match, so each game has its own button."""
+        buttons = {a["open"]: a["label"] for a in self.m["actions"]}
+        for key, suffix, name in (("ce_kr", "", "Clazziquai Edition"), ("bs_kr", "_bs", "Black Square")):
+            for sub, label in (("logs", "Logs"), ("crashes", "Crash reports")):
+                path = metro_edition.edition_dir(Path("{data}"), key) / sub
+                self.assertEqual(self.m["folders"][sub + suffix], [{"path": path.as_posix()}])
+                self.assertEqual(buttons[sub + suffix], f"{label} ({name})")
+
     def test_prepare_start_and_done(self):
         self.assertEqual(self.m["prepare"]["args"][:3],
                          ["--prepare", "--progress-lines", "--disc=ce_kr={input:ce_kr}"])
