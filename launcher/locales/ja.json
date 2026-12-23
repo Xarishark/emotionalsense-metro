@@ -143,7 +143,7 @@
  "val.buttons.nintendo": "Nintendo",
  "val.buttons.keyboard": "キーボード",
  "texpack.confirm": "AI テクスチャパック（{model}）を作りますか？",
- "texpack.body": "{estimate}。ゲームはデータのコピーでウィンドウなしに実行され（セーブには触れません）、その後ここでテクスチャを拡大して圧縮します。中止して後で再開できます。",
+ "texpack.body": "{estimate}。ゲームはデータのコピーでウィンドウなしに実行され（セーブには触れません）、その後ここでテクスチャを拡大して圧縮します。中止して後で再開できます。追加したすべてのゲームに作成します。時間はゲームごとにかかります。",
  "texpack.go": "開始",
  "texpack.working": "テクスチャパックを作成中",
  "texpack.done": "完了：{made} 枚を作成、パックには {total} 枚あります。",

@@ -246,6 +246,12 @@ def update_and_restart(data_dir: Path, open_launcher=None) -> int:
     return 0
 
 
+def other_games(data_dir: Path, edition: str) -> tuple:
+    """(edition data, game) of every ready edition but `edition`: the texture pack and its upscaler cover them all."""
+    return tuple((metro_edition.edition_dir(data_dir, k), metro_config.game_binary(data_dir, k))
+                 for k in metro_config.ready_editions(data_dir) if k != edition)
+
+
 def run_game(data_dir: Path, cfg: dict, extra_args: list, call=subprocess.call, calibrate: bool = False,
              open_launcher=None) -> int:
     """Runs the game. Its in-game "Restart the game" (exit code 76) starts it again with launcher.json read afresh, so the options
@@ -265,7 +271,7 @@ def run_game(data_dir: Path, cfg: dict, extra_args: list, call=subprocess.call, 
         metro_appupdate.start(data_dir, cfg, metro_pipeline.VERSION, log=lambda s: print(s, file=sys.stderr))
         # the background upscaler lives exactly as long as this game process (every restart, exception and Ctrl+C included)
         auto = metro_texpack.start_auto(metro_edition.edition_dir(data_dir, cfg["edition"]), metro_config.game_binary(data_dir, cfg["edition"]),
-                                        cfg, log=lambda s: print(s, file=sys.stderr, flush=True))
+                                        cfg, log=lambda s: print(s, file=sys.stderr, flush=True), others=other_games(data_dir, cfg["edition"]))
         try:
             rc = call(metro_config.build_launch_cmd(data_dir, cfg, cmd_extra),
                       env=metro_config.build_run_env(cfg, calibrate=calibrate, restarted=restarted))

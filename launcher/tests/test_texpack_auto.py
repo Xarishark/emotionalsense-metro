@@ -214,6 +214,20 @@ class Auto(unittest.TestCase):
         (self.data / "texqueue" / T.SCENE_FILE).write_text("garbage")
         self.assertFalse(T.game_in_match(self.data))
 
+    def test_one_auto_serves_every_game_and_waits_for_a_song_in_any(self):
+        with tempfile.TemporaryDirectory() as d2:
+            other = make_data(Path(d2) / "bs")
+            u = T.AutoUpscaler(self.data, None, self.cfg, others=((other, None),), min_age=0)
+            for f in [*(self.data / "texqueue").glob("*.png"), *(other / "texqueue").glob("*.png")]:
+                f.unlink()
+            (other / "texqueue" / "00000000000000aa.png").write_bytes(b"x")
+            self.assertEqual([f.name for f in u.pending()], ["00000000000000aa.png"])
+            self.assertEqual(u.edata, other)
+            T.write_atomic(other / "texqueue" / T.SCENE_FILE, "play\n")
+            self.assertTrue(u.in_match())
+            u.status("idle")
+            self.assertTrue((self.data / "texqueue" / T.STATUS_FILE).exists() and (other / "texqueue" / T.STATUS_FILE).exists())
+
     def test_run_game_starts_the_auto_with_every_game_and_stops_it_even_on_ctrl_c(self):
         with tempfile.TemporaryDirectory() as td:
             auto = [mock.Mock(), mock.Mock()]
