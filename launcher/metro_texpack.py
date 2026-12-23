@@ -38,7 +38,7 @@ CONTEXT, MULTIPLE = 8, 32     # dat2: reflected border (source px) and the windo
 ALPHA_FLOOR = 4               # upscaled alpha below this (of 255) is zero
 SCALE = 4
 FILLER_MIN = 0.10             # share of opaque #FF00FF that makes it padding, not art
-RULES_VERSION = 2             # the sprite/text rules below: a pack made with other rules is rebuilt
+RULES_VERSION = 3             # the classes below: a pack made with other rules is rebuilt
 COMPLETE_MARKER = ".metro-complete"   # inside texpack/: the pack finished
 DISABLED_DIR = "texpack-disabled"     # a folder that does not exist: the game then loads no pack
 BUILDING_MARKER = ".metro-building"   # inside texpack/: the builder is (or was interrupted) half way
@@ -141,7 +141,7 @@ def finish_upscale(rgb_up, alpha_up, orig_w: int, orig_h: int, scale: int, pad: 
 
 
 def classify(img) -> Optional[str]:
-    """Which textures the models spoil and Lanczos 4x keeps (measured, rounds 21b/21c); decided from the pixels, on the player's machine.
+    """"gear" (the lane frame atlas): padded with #FF00FF, always by avideo4, whatever the pack's model. Else: which textures the models spoil and Lanczos 4x keeps (measured, rounds 21b/21c); decided from the pixels, on the player's machine.
     "sprite": short side <= 32 px, binary alpha (an effect strip or atlas: the models sink soft gradients, e.g. the hold body).
     "text": <= 256 px, <= 16 colours (4 bits a channel), mostly near-white/black, not opaque, sharp alpha edge.
     "interface": everything else that is not an illustration. Only illustrations go through the model: many colours (>= 300 at
@@ -156,6 +156,9 @@ def classify(img) -> Optional[str]:
         return None
     if min(w, h) <= 32 and np.isin(alpha, (0, 255)).all():
         return "sprite"
+    # of 388 textures from both games only the two gear atlases are padded like this (41 and 51 %)
+    if ((a[..., 0] == 255) & (a[..., 1] == 0) & (a[..., 2] == 255) & (alpha == 255)).mean() >= FILLER_MIN:
+        return "gear"
     px = a[..., :3][vis]
     ncol = len({tuple(p) for p in (px >> 4)})
     if max(w, h) <= 256 and vis.mean() < 0.9:
@@ -396,31 +399,32 @@ def _in_pack(out: Path, name: str) -> bool:
 
 def build_pack(src: Path, out: Path, backend: Callable, cancelled: Callable[[], bool] = lambda: False,
                progress: Callable[[int, int], None] = lambda i, n: None, chunk: int = 48,
-               log: Callable[[str], None] = lambda s: None) -> int:
+               log: Callable[[str], None] = lambda s: None, gear: Optional[Callable] = None) -> int:
     """Upscale every PNG of `src` that `out` lacks (a .png or its .estx) into `out`, `chunk` at a time (each file is
-    written atomically, so a cancelled run resumes where it stopped); -> how many were made. Raises Cancelled."""
+    written atomically, so a cancelled run resumes where it stopped); -> how many were made. Raises Cancelled.
+    `gear` upscales the gear atlases; without it they go to Lanczos."""
     from PIL import Image
 
     out.mkdir(parents=True, exist_ok=True)
     todo = sorted(n for n in os.listdir(src) if n.endswith(".png") and not _in_pack(out, n))
-    done, classes = 0, {"sprite": 0, "text": 0, "interface": 0}
+    done, classes = 0, {"sprite": 0, "text": 0, "interface": 0, "gear": 0}
     progress(0, len(todo))
     for i in range(0, len(todo), chunk):
         if cancelled():
             raise Cancelled("cancelled")
-        meta, batch, lbatch = {}, {}, {}
+        meta, batch, lbatch, gbatch = {}, {}, {}, {}
         for n in todo[i:i + chunk]:
             with Image.open(src / n) as im:
                 rgb, alpha, pad = prepare_for_upscale(im)
                 meta[n] = (im.width, im.height, pad)
                 cls = classify(im)
-            dest = lbatch if cls else batch
+            dest = (gbatch if cls == "gear" and gear else lbatch) if cls else batch
             if cls:
                 classes[cls] += 1
             dest[n] = rgb
             if alpha is not None:
                 dest["a_" + n] = alpha
-        up = {**(backend(batch) if batch else {}), **lanczos(lbatch)}
+        up = {**(backend(batch) if batch else {}), **(gear(gbatch) if gbatch else {}), **lanczos(lbatch)}
         for n, (w, h, pad) in meta.items():
             final = finish_upscale(up[n], up.get("a_" + n), w, h, SCALE, pad)
             tmp = out / (n + ".part")
@@ -429,7 +433,9 @@ def build_pack(src: Path, out: Path, backend: Callable, cancelled: Callable[[], 
             done += 1
         progress(done, len(todo))
     if done:
-        log(f"{classes['sprite']} sprite, {classes['text']} text and {classes['interface']} interface textures by Lanczos 4x, {done - sum(classes.values())} (illustrations) by the model")
+        by_gear = classes.pop("gear") if gear else 0
+        log(f"{classes['sprite']} sprite, {classes['text']} text and {classes['interface']} interface textures by Lanczos 4x, "
+            f"{by_gear} gear by avideo4, {done - sum(classes.values()) - by_gear} (illustrations) by the model")
     return done
 
 
@@ -700,6 +706,11 @@ class Job:
         weights = dl.ensure_model(self.edata, lambda f: self._frac("tools", 0.5 + f * 0.5), self.cancelled)
         return Dat2(ort, weights, cancelled=self.cancelled)
 
+    def _gear(self, backend: Callable) -> Callable:
+        if self.model == "avideo4":
+            return backend
+        return Ncnn(dl.ensure_tools(self.edata, lambda f: None, self.cancelled, self.log, "avideo4")["realesrgan"], self.cancelled)
+
     def _build(self, src: Path, backend: Callable) -> int:
         m = self.model
         p = pack_dir(self.edata, m)
@@ -708,7 +719,8 @@ class Job:
         p.mkdir(parents=True, exist_ok=True)
         (p / BUILDING_MARKER).write_text(m)
         (p / COMPLETE_MARKER).unlink(missing_ok=True)
-        n = build_pack(src, p, backend, self.cancelled, lambda i, t: self._frac("build", i / max(t, 1) * 0.9), log=self.log)
+        n = build_pack(src, p, backend, self.cancelled, lambda i, t: self._frac("build", i / max(t, 1) * 0.9), log=self.log,
+                       gear=self._gear(backend))
         compress_pack(self.edata, self.game_exe, self.log, folder=p)
         (p / COMPLETE_MARKER).write_text(json.dumps({"textures": pack_textures(self.edata, m), "model": self.model, "rules": RULES_VERSION, "own": own}) + "\n")
         (p / BUILDING_MARKER).unlink(missing_ok=True)
@@ -929,7 +941,8 @@ class AutoUpscaler(threading.Thread):
                 shutil.copy2(f, batch / f.name)
             watcher.start()
             try:
-                build_pack(batch, stage, self._backend(), self.abort.is_set)
+                backend = self._backend()
+                build_pack(batch, stage, backend, self.abort.is_set, gear=self._gear(backend))
             except Exception:
                 if self.abort.is_set():                    # the tool was killed or the inference stopped: not a failure
                     raise Cancelled("a song started")
@@ -959,6 +972,13 @@ class AutoUpscaler(threading.Thread):
                 watcher.join(5)
             for d in (stage, batch):
                 shutil.rmtree(d, ignore_errors=True)
+
+    def _gear(self, backend: Callable) -> Optional[Callable]:
+        if self.model == "avideo4":
+            return backend
+        if not tools_ready(self.edata, "avideo4"):      # never downloads: a pack build fetches it
+            return None
+        return Ncnn(ensure_tools_present(self.edata)["realesrgan"], self.abort.is_set, self.spawned)
 
     def _backend(self) -> Callable:
         if self.model == "avideo4":

@@ -138,6 +138,11 @@ O pack, o upscaler automático e a fila funcionam no BS-KR (`METRO_HAS_TEXQUEUE`
 - **Fila e upscaler automático (`launcher --run --edition bs_kr`, pack com 5 texturas removidas, 15 chaves na fila):** o host grava `.scene` (`play` no vb 618, `out` no 6764, o mesmo do roteiro sem pack); o auto registrou "song started", **nenhum lote dentro da música** e "song over" + "batch start" no mesmo segundo do Result; 8 + 7 texturas em ~3 s; o pack foi de 201 para **216** (as 5 removidas voltaram e 10 novas entraram); na música, quadro médio 16,71 ms, 1 amostra > 100 ms (133,8 ms) e 6 underruns: igual à sessão sem auto. O recarregamento no motor (`tex pack: +N new files`) não apareceu: a sessão acabou 14 s depois do lote, e ele só olha o `.added` quando a cena muda (a mesma pendência da R28).
 - **Comparação com o CE (R21):** 206 texturas contra 168; 156 s do zero (download incluído) contra 158 s.
 
+### Classe "gear" (regras v3)
+O atlas do gear (um por jogo nas rotas de dump: 256x256, 41 % no BS e 51 % no CE de folga `#FF00FF`) vai sempre pelo
+`avideo4`, mesmo num pack `dat2`; escolha do usuário entre Lanczos, waifu2x, mistura e IA pura (2026-12-22). Regra:
+`classify` devolve `gear` quando a folga magenta opaca é >= `FILLER_MIN`. Um pack dat2 baixa também o `realesrgan`.
+
 ## Licenças
 BSD-3-Clause (Real-ESRGAN, realesr-animevideov3, realesrgan-ncnn-vulkan, ncnn), CC BY 4.0 (4xTextureDAT2_otf), MIT (ONNX Runtime). Nenhum modelo NC. Nada é distribuído
 pelo projeto: o launcher baixa de cada release oficial e confere o sha256 fixado em `launcher/metro_texdl.py` antes de usar (`--tex-pack` e as ferramentas ficam em `<data>/`).

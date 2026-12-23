@@ -188,6 +188,9 @@ class TestImages(unittest.TestCase):
         art = Image.new("RGBA", (128, 128))                                  # a cover: many colours
         art.putdata([(rnd.randrange(256), rnd.randrange(256), rnd.randrange(256), 255) for _ in range(128 * 128)])
         self.assertIsNone(tp.classify(art))
+        gear = Image.new("RGBA", (256, 256), (40, 40, 44, 255))
+        gear.paste((255, 0, 255, 255), (128, 0, 256, 256))
+        self.assertEqual(tp.classify(gear), "gear")
         self.assertIsNone(tp.classify(Image.new("RGBA", (64, 64), (0, 0, 0, 0))))
 
     def test_classes_go_through_lanczos_not_the_model(self):
