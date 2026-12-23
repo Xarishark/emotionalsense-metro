@@ -72,7 +72,7 @@ carregado em 0,02 s em 3 threads em segundo plano). Tempo até o primeiro quadro
   Agora a rota roda com `EMOTIONALSENSE_METRO_AUTOPLAY=1` (flag `ap` em `routes.txt`; o host faz `sceKernelGetGPI` devolver o bit 7, o autoplay de debug do próprio jogo, ver `timing-ce.md`; desligado por padrão):
   a música acaba em `[TIME CHECK:Result]` com 7600 quadros (127 s). A rota passou de 84 para 101 texturas; **o pack foi de 144 para 168 texturas (+24)**, 71 MiB (164 `.estx` + 4 PNG), 205 s do zero com o dump das outras rotas refeito.
 - **Franja magenta:** a textura `1f96d19674357c38` (atlas 256x256 do trilho dourado) tem metade da área em `#FF00FF` opaco (área não usada). O modelo borra esse magenta para dentro do ouro ao lado (achada por bissecção do pack: só ela eleva as
-  1259 px magenta da captura original para 2062). Correção no builder (`_bleed`): área de `#FF00FF` opaco >= 10 % da textura é tratada como preenchimento e sangrada a partir dos vizinhos (alfa continua 255); magenta isolado na arte permanece. Captura de gameplay 1920x1088: pixels magenta
+  1259 px magenta da captura original para 2062). Correção no builder (`_bleed`): área de `#FF00FF` opaco >= 10 % da textura é tratada como preenchimento e sangrada a partir dos vizinhos (e desde 2026-12-23 fica com alfa 0: é a cor-chave do jogo, e com alfa 255 os cantos do gear viravam um retângulo cinza); magenta isolado na arte permanece. Captura de gameplay 1920x1088: pixels magenta
   **original 1259 / pack antes 2240 / pack depois 1** (região x 600-720: 378 / 815 / 0).
 
 ### Regras de sprite/texto e mips (Rodada 21b)

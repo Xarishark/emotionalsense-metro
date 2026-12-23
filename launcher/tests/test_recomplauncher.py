@@ -114,7 +114,7 @@ class Manifest(unittest.TestCase):
             a = metro_launcher.build_parser().parse_args([x for x in argv if "{input:" not in x])
             self.assertTrue(a.prepare)
             self.assertTrue(a.progress_lines)
-            self.assertEqual(a.disc, key and (key, Path("/tmp/disc.iso")))
+            self.assertEqual(a.disc, key and [(key, Path("/tmp/disc.iso"))])
 
     def test_one_dump_per_supported_retail_disc(self):
         dumps = {i["id"]: i["dumps"] for i in self.m["inputs"]}
@@ -172,6 +172,32 @@ class Disc(unittest.TestCase):
             with mock.patch.object(metro_pipeline, "Pipeline", Fake):
                 rc, _out, err = prepare(td, f"--disc=bs_kr={iso}")
             self.assertEqual((rc, seen), (0, [("bs_kr", iso)]), err)
+
+    def test_both_discs_prepare_both_games(self):
+        with tempfile.TemporaryDirectory() as td, tempfile.TemporaryDirectory() as td2:
+            ce, bs, seen = self.image(td, "ULKS46190", "1.04"), self.image(td2, "ULKS46189", "1.13"), []
+
+            class Fake:
+                def __init__(self, opts, progress=None, **kw):
+                    self.opts, self.progress = opts, progress
+
+                def run(self):
+                    seen.append((self.opts.edition, self.opts.iso))
+                    self.progress(1.0, "built")
+                    return Path("game")
+
+            with mock.patch.object(metro_pipeline, "Pipeline", Fake):
+                rc, out, err = prepare(td, f"--disc=ce_kr={ce}", f"--disc=bs_kr={bs}")
+            self.assertEqual((rc, seen), (0, [("ce_kr", ce), ("bs_kr", bs)]), err)
+            self.assertEqual(out, ["progress 0.500 built", "progress 1.000 built"])
+
+    def test_one_wrong_disc_of_two_prepares_neither(self):
+        with tempfile.TemporaryDirectory() as td:
+            ce = self.image(td, "ULKS46190", "1.04")
+            with mock.patch.object(metro_pipeline, "Pipeline", side_effect=AssertionError("prepared")):
+                rc, out, _err = prepare(td, f"--disc=ce_kr={ce}", f"--disc=bs_kr={ce}")
+            self.assertEqual(rc, 1)
+            self.assertTrue(out[0].startswith("wrong-input bs_kr "), out)
 
     def test_the_other_games_disc_is_refused_and_named_as_the_wrong_input(self):
         with tempfile.TemporaryDirectory() as td:

@@ -75,6 +75,9 @@ void metro_hfps_apply(int mode, int rate) {
 #endif
         }
     }
+#ifndef __ANDROID__
+    psp_render_high_fps_60 = 1;    /* note motion is smoother on a 60 Hz screen too; not measured on Android */
+#endif
 #if METRO_HAS_HFPS_MOTION
     psp_render_set_hfps_motion(motion_cb);
 #endif

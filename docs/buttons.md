@@ -23,13 +23,15 @@ Precedência: CLI > variável de ambiente > `launcher.json` > padrão.
 - **Pack de texturas e mips (R25):** o host liga `EMOTIONALSENSE_PACK_MIPS` com o pack (R21b). A repintura escreve só o nível 0; com a cadeia de mips a textura amostrada em escala menor mostrava o símbolo original e **nenhum símbolo aparecia** com o pack. Agora uma textura repintada fica só com o nível 0 (`render_vulkan.c`). O log traz `glyph repaint: n=... key=... map=...` nas primeiras repinturas; a rota `buttons_xbox`/`buttons_auto` do `check_scripts` (com `METRO_RENDERER=vulkan`) falha se não houver nenhuma.
 - **Popup do modo Arcade:** a tela de escolha de modo (`✕ EXIT` / `○ OK`) usa a chave `0x4ad7e1154543ade9` (`256×128`, mesma disposição da `0xa758...`), que não tinha regra; agora tem (11 regras em 5 texturas).
 
-## Atlas mapeados no CE-KR (11 regras em 5 texturas)
+## Atlas mapeados no CE-KR (16 regras em 7 texturas)
 Mapeados via `EMOTIONALSENSE_TEX_DUMP` (título, seleção de modo/música, pausa e resultado, fora do repositório):
 - `0x951db0d06ebe3de0` (`128×64`): rodapé da seleção de música (`□`, `✕`, `○` e pílula `SELECT`).
 - `0x6bab35fd12e03e20` (`64×32`): ícone `△` (`EFFECTOR`).
 - `0xa758bce6f1106c22` (`256×128`): seleção de modo / popups (`✕` cancelar, `○` confirmar).
 - `0x4ad7e1154543ade9` (`256×128`): escolha de modo do Arcade (`✕` sair, `○` OK).
 - `0xb68b249335656c16` (`128×16`): barra de velocidade (`L` e `R`).
+- `0x715f0a6a82cf075c` (`128×64`): rodapé do mapa do Club Tour (`□`, `✕`, `○`).
+- `0xd53a62765d6ac16f` (`128×64`): `✕` e `○` dos popups do Club Tour.
 
 ## Black Square (BS-KR, Rodada 34)
 Mesmo mecanismo (`game/buttons.c`), regras próprias em `game/editions/bs_kr_glyphs.inc` (`METRO_GLYPH_RULES_INC`, flag `METRO_HAS_BUTTONS`): 13 regras em 6 texturas, só números. As chaves vieram de `EMOTIONALSENSE_TEX_DUMP` e `EMOTIONALSENSE_DRAW_TRACE` nas telas do próprio disco (rotas `scripts/dump/bs_kr/`), e os retângulos de uma análise de componentes conexos do alfa dos PNGs do dump (fora do repositório). O rodapé do BS é em coreano ("□ 장비 ✕ 취소 ○ 결정"); o texto não é tocado, só os ícones.

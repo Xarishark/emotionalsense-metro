@@ -68,12 +68,13 @@ def _bleed(rgba, iters: int = 24):
     import numpy as np
 
     a = rgba[..., 3]
-    # An atlas padded with opaque #FF00FF (unused area, 50 % of one rail atlas): the model smears it into the art beside
-    # it (a magenta fringe), so a big enough area is bled over like a transparent one (its alpha stays 255).
+    # An atlas padded with opaque #FF00FF is colour keyed by the game. The model would smear it into the art (a magenta
+    # fringe) and no upscaled texel keeps the exact key, so a big enough area is bled over and made transparent.
     filler = (rgba[..., 0] == 255) & (rgba[..., 1] == 0) & (rgba[..., 2] == 255) & (a == 255)
     if filler.mean() < FILLER_MIN or filler.all():
         filler = np.zeros_like(filler)
-    if a.min() == 255 and not filler.any():
+    a = np.where(filler, 0, a).astype(np.uint8)
+    if a.min() == 255:
         return rgba[..., :3].copy(), None
     col = rgba[..., :3].astype(np.float32)
     known = (a > 0) & ~filler
@@ -94,7 +95,7 @@ def _bleed(rgba, iters: int = 24):
         col[new] = acc[new] / cnt[new][:, None]
         known |= new
     col[~known] = 0   # a fully transparent texture: any colour will do
-    return (col + 0.5).astype(np.uint8), (None if a.min() == 255 else a.copy())
+    return (col + 0.5).astype(np.uint8), a
 
 
 def reflect_pad(img, pad: int = PAD_PX):

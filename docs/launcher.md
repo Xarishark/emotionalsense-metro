@@ -59,7 +59,7 @@ Apenas opções já suportadas pelo host atual são expostas na CLI e na janela 
 - `link_charts` (Clazziquai Edition): `on` (padrão) ou `off`; `--link-charts` / `EMOTIONALSENSE_METRO_LINK_CHARTS`; ver [link-charts.md](link-charts.md)
 - `buttons`: `auto` (padrão, segue o último controle usado), `playstation`, `xbox`, `steamdeck`, `nintendo` ou `keyboard` (símbolos de botão nos menus, Vulkan); ver [buttons.md](buttons.md)
 - `confirm`: `original` (padrão, ○ confirma) ou `cross` (✕ confirma fora das músicas); ver [buttons.md](buttons.md)
-- `high_fps` ("Limite de quadros" na tela): `auto` (padrão, segue a taxa da tela: liga acima de 62 Hz sem VRR), `off` (60), `on` ou taxa em Hz (`75`, `90`, `120`, `144`, `240`...); ver [high-fps.md](high-fps.md)
+- `high_fps` ("Limite de quadros" na tela): `auto` (padrão, segue a taxa da tela: liga em tela de taxa fixa; em 60 Hz, no PC, ritma como 75 Hz para suavizar as notas; desliga com VRR), `off` ("Fixo": os 60 fps originais), `on` ("Sem limite": até a taxa da tela) ou taxa em Hz (`75`, `90`, `120`, `144`, `240`...); ver [high-fps.md](high-fps.md)
 - `tex_pack`: `off` (padrão), `on` (`<data>/texpack/`) ou caminho de pack de texturas; ver [tex-upscale.md](tex-upscale.md)
 - `tex_filter`: `off` (padrão) ou `lanczos` (filtro 4× em tempo real quando não há arquivo no pack); ver [tex-upscale.md](tex-upscale.md)
 - `audio_offset`: inteiro em ms, `-200`..`200` (padrão `0` = original); `--audio-offset` / `EMOTIONALSENSE_METRO_AUDIO_OFFSET`. Positivo atrasa notas e `Judge` em relação à música; ver [timing-ce.md](timing-ce.md) §4

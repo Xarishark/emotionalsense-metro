@@ -142,7 +142,7 @@ a restart are applied by **Restart the game**.
 | Theme | the launcher's look: follow the system, the light Clazziquai Edition look or the dark Black Square look |
 | Internal resolution | **Automatic** (follows the screen's resolution, up to 4x) or 1x to 8x; 1x is the PSP's 480x272 |
 | Window scale / mode | window size and whether the game starts in a window or full screen |
-| Frame rate limit | **Automatic** follows the screen's refresh rate (75 to 240 Hz draws extra frames between the game's own 60); timing and score do not change |
+| Frame rate limit | **Auto** follows the screen and smooths the notes when possible (on 60 Hz PC screens too); **Fixed** keeps the original 60 fps; **Unlimited** goes up to the screen's rate; timing and score do not change |
 | Speed system | **Original**: the PSP speeds. **Respect**: Auto Velocity, steps of 0.1 from 1.0 to 7.0, the same look at any BPM |
 | Fever mode | **Original**: the × button. **Respect**: the Fever starts by itself and the lane keeps your speed (on Black Square, pick a Fever effector with △ on song select: with OFF there is no Fever) |
 | Scoring system | **Original**: the PSP score. **Respect**: your judgment percentage out of 1,000,000 |

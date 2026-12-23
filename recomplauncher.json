@@ -203,11 +203,11 @@
     },
     {
       "id": "high_fps", "label": "Frame rate limit", "group": "Video",
-      "help": "Draws extra frames between the game's own 60 per second so notes and menus move smoothly on a 75 to 240 Hz screen. Timing and score do not change.",
+      "help": "Automatic follows the screen (Vulkan) and smooths the notes when possible. Fixed keeps the original 60 fps. Timing and score do not change.",
       "choices": [
         { "label": "Automatic", "set": { "high_fps": "\"auto\"" } },
-        { "label": "60 (original)", "set": { "high_fps": "\"off\"" } },
-        { "label": "On", "set": { "high_fps": "\"on\"" } },
+        { "label": "Fixed", "set": { "high_fps": "\"off\"" } },
+        { "label": "Unlimited", "set": { "high_fps": "\"on\"" } },
         { "label": "75 Hz", "set": { "high_fps": "\"75\"" } },
         { "label": "90 Hz", "set": { "high_fps": "\"90\"" } },
         { "label": "120 Hz", "set": { "high_fps": "\"120\"" } },
