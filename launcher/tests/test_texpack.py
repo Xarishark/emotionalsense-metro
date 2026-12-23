@@ -159,7 +159,7 @@ class TestImages(unittest.TestCase):
             for x in range(8):
                 im.putpixel((x, y), (200, 150, 20, 255))
         rgb, alpha, _ = tp.prepare_for_upscale(im)
-        self.assertIsNone(alpha)                                      # alpha stays opaque
+        self.assertEqual((alpha.getpixel((0, 0))[0], alpha.getpixel((alpha.width - 1, 0))[0]), (255, 0))   # art opaque, key transparent
         self.assertEqual(rgb.getpixel((9, 8))[:2], (200, 150))        # no magenta next to the art
         art = Image.new("RGBA", (16, 16), (10, 10, 10, 255))
         art.putpixel((3, 3), (255, 0, 255, 255))                      # real magenta in the art: kept

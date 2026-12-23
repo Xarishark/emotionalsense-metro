@@ -89,7 +89,7 @@ static const opt_def k_opt[] = {
       { "off", "low", "medium", "high" }, { "Off", "Low", "Medium", "High" } },
 #endif
     { "high_fps", "Frame rate limit", 2, LIVE_NO, 8, { "auto", "off", "on", "75", "90", "120", "144", "240" },
-      { "Auto", "60", "On", "75 Hz", "90 Hz", "120 Hz", "144 Hz", "240 Hz" } },
+      { "Auto", "Fixed", "Unlimited", "75 Hz", "90 Hz", "120 Hz", "144 Hz", "240 Hz" } },
 #ifndef __ANDROID__
     { "vrr", "VRR (G-Sync/FreeSync)", 2, LIVE_NO, 3, { "auto", "on", "off" }, { "Auto", "On", "Off" } },
 #endif
