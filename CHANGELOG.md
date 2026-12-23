@@ -14,6 +14,8 @@ numbers): they become the release notes on GitHub. The technical list under
 
 ## [Unreleased]
 
+- **Button symbols on the Clazziquai Edition's Club Tour** (PC): its map and popups now show your controller's buttons
+  instead of the PlayStation ones.
 - **Notes scroll more smoothly on 60 Hz screens** (PC). "Auto" frame rate now does this by itself; choose "Fixed" for the
   original 60 fps. The "On" choice is now called "Unlimited"
   (it goes up to the screen's refresh rate).
