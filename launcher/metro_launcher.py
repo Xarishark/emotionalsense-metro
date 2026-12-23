@@ -368,12 +368,22 @@ def _settle_data(data_dir: Path, quiet: bool) -> bool:
     return True
 
 
+def _disc(text: str) -> tuple:
+    """`--disc ce_kr=<image>`: one argument, so a frontend can leave out the games the player did not choose a disc for."""
+    key, sep, image = text.partition("=")
+    if key not in metro_edition.EDITIONS or not sep or not image:
+        raise argparse.ArgumentTypeError(f"expected EDITION=IMAGE, with EDITION one of {', '.join(sorted(metro_edition.EDITIONS))}")
+    return key, Path(image)
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="emotionalsense-metro-launcher",
         description="EmotionalSense-Metro launcher and ISO -> native binary pipeline (CE-KR / ULKS-46190).",
     )
     p.add_argument("--iso", type=Path, help="Path to player's disc image (ISO/CHD/CSO/ZSO, read-only)")
+    p.add_argument("--disc", type=_disc, default=None, metavar="EDITION=IMAGE",
+                   help="with --prepare: the disc image of that edition (as --iso with --edition); another game's disc is refused")
     p.add_argument("--data", type=Path, default=None, help="Data directory (default: beside the program; the frontend's recompdata when there is one)")
     p.add_argument("--kit", type=Path, default=None, help="Build kit directory (default: next to the launcher or <repo>/kit)")
     p.add_argument("--progress-lines", action="store_true",
@@ -497,6 +507,9 @@ def main(argv: Optional[list[str]] = None) -> int:
         print("selftest OK")
         return 0
 
+    if args.disc is not None:
+        args.edition, args.iso = args.disc
+
     data_dir = args.data if args.data is not None else metro_config.default_data_dir()
     if not (args.check_iso or args.shots or args.smoke) and _own_data(args.data, data_dir):
         if not _settle_data(data_dir, quiet=args.progress_lines):
@@ -577,7 +590,16 @@ def main(argv: Optional[list[str]] = None) -> int:
             try:
                 _sfo, ed = metro_pipeline.inspect_image(args.iso)
             except Exception as e:
+                if args.disc and lines:
+                    print(f"wrong-input {args.edition} {e}", flush=True)
                 print(f"error: {e}", file=sys.stderr)
+                return 1
+            if args.disc and (ed is None or ed.key != args.edition):
+                want = metro_edition.EDITIONS[args.edition]
+                why = f"This is {ed.title if ed else _sfo.get('TITLE', 'another disc')}. Choose {want.title}, {want.disc_id} version {want.disc_version}."
+                if lines:           # RecompLauncher asks for that file again (the input's id is the edition's key)
+                    print(f"wrong-input {args.edition} {why}", flush=True)
+                print(f"error: {why}", file=sys.stderr)
                 return 1
             if args.edition is None:
                 if ed is None or not ed.supported:

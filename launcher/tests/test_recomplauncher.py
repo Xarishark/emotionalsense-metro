@@ -4,7 +4,9 @@ import json
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 LAUNCHER_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(LAUNCHER_DIR))
@@ -12,6 +14,7 @@ sys.path.insert(0, str(LAUNCHER_DIR))
 import metro_config  # noqa: E402
 import metro_edition  # noqa: E402
 import metro_launcher  # noqa: E402
+import metro_pipeline  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -113,6 +116,62 @@ class Marker(unittest.TestCase):
             self.assertEqual(json.loads(f.read_text()), {"editions": ["ce_kr"]})
             metro_config.mark_prepared(data, "ce_kr", done=False)
             self.assertFalse(f.exists())
+
+
+def prepare(td, *args):
+    """`--prepare --progress-lines` as a frontend runs it: (exit code, stdout lines, stderr)."""
+    out, err = io.StringIO(), io.StringIO()
+    with redirect_stdout(out), redirect_stderr(err), \
+            mock.patch.object(metro_launcher, "_open_window", side_effect=AssertionError("opened a window")):
+        rc = metro_launcher.main(["--prepare", "--progress-lines", *args, "--data", str(td)])
+    return rc, out.getvalue().splitlines(), err.getvalue()
+
+
+class Disc(unittest.TestCase):
+    """`--disc EDITION=IMAGE`: the disc of one game, never another's."""
+
+    def image(self, td, disc_id, version):
+        from test_cso_iso import build_sfo, build_synthetic_iso
+        p = Path(td) / "a=b disc.iso"
+        p.write_bytes(build_synthetic_iso(build_sfo({"DISC_ID": disc_id, "DISC_VERSION": version, "TITLE": "T"}), b"FAKE"))
+        return p
+
+    def test_prepares_that_edition_from_that_image(self):
+        with tempfile.TemporaryDirectory() as td:
+            iso, seen = self.image(td, "ULKS46189", "1.13"), []
+
+            class Fake:
+                def __init__(self, opts, **kw):
+                    seen.append((opts.edition, opts.iso))
+
+                def run(self):
+                    return Path("game")
+
+            with mock.patch.object(metro_pipeline, "Pipeline", Fake):
+                rc, _out, err = prepare(td, f"--disc=bs_kr={iso}")
+            self.assertEqual((rc, seen), (0, [("bs_kr", iso)]), err)
+
+    def test_the_other_games_disc_is_refused_and_named_as_the_wrong_input(self):
+        with tempfile.TemporaryDirectory() as td:
+            iso = self.image(td, "ULKS46189", "1.13")
+            with mock.patch.object(metro_pipeline, "Pipeline", side_effect=AssertionError("prepared")):
+                rc, out, _err = prepare(td, f"--disc=ce_kr={iso}")
+            self.assertEqual(rc, 1)
+            self.assertEqual(out, ["wrong-input ce_kr This is DJMAX Portable Black Square (Korea). Choose DJMAX Portable "
+                                   "Clazziquai Edition (Korea), ULKS46190 version 1.04."])
+
+    def test_a_file_that_is_no_disc_is_the_wrong_input_too(self):
+        with tempfile.TemporaryDirectory() as td:
+            f = Path(td) / "x.iso"
+            f.write_bytes(b"no disc")
+            rc, out, _err = prepare(td, f"--disc=bs_kr={f}")
+            self.assertEqual(rc, 1)
+            self.assertTrue(out[0].startswith("wrong-input bs_kr "), out)
+
+    def test_an_unknown_edition_or_no_image_is_not_accepted(self):
+        for bad in ("bs_jp=x.iso", "ce_kr", "ce_kr="):
+            with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                metro_launcher.build_parser().parse_args(["--prepare", f"--disc={bad}"])
 
 
 class Progress(unittest.TestCase):
