@@ -16,6 +16,7 @@ numbers): they become the release notes on GitHub. The technical list under
 
 - **The gear is now upscaled by AI** instead of looking soft, with the gentler avideo4 model even when your pack uses
   DAT2. A texture pack made before this is rebuilt the next time you build it.
+- **The gear keeps its shape with the AI texture pack**: its see-through corners no longer show as a grey rectangle.
 - **One texture pack build now covers every game you added**, and the upscaling between songs serves them all.
 - **Keyboard keys can be changed on the computer**, in the launcher (Options, Controls) and in the game's own options.
   The same keys apply to both games.
