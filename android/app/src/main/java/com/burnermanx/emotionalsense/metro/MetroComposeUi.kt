@@ -1511,7 +1511,6 @@ private fun formatSingleValue(key: String, s: String, theme: MetroTheme): String
             if (n == 0) "0 ms" else (if (n > 0) "+$n" else "$n") + " ms"
         }
         key == "high_fps" && s.all { it.isDigit() } -> "$s Hz"
-        key == "high_fps" && s == "off" -> "60"
         key == "audio_buf" && s.all { it.isDigit() } -> "$s ms"
         key == "tex_pack" && s !in MetroConfig.TEX_PACK_VALUES -> Txt.s("val.tex_pack.custom", "name" to File(s).name)
         key == "language" -> if (s == "auto") Txt.s("val.auto") else Txt.languageNames()[s] ?: s

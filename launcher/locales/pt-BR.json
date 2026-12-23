@@ -89,7 +89,7 @@
  "hint.scale": "Tamanho da janela do jogo como múltiplo da tela do PSP. Auto ajusta à área de trabalho.",
  "hint.internal_scale": "Resolução em que o jogo é desenhado, em múltiplos da do PSP. Auto segue a resolução da tela.",
  "hint.fullscreen": "Janela, tela cheia, ou o último modo usado (Auto).",
- "hint.high_fps": "Auto segue a tela (Vulkan) e suaviza as notas, também em 60 Hz. Fixo mantém os 60 fps originais.",
+ "hint.high_fps": "Auto segue a tela (Vulkan) e suaviza as notas quando possível. Fixo mantém os 60 fps originais.",
  "hint.vrr": "G-Sync / FreeSync. Automático detecta onde o sistema informa; o Windows não informa, então ligue se a sua tela usa.",
  "hint.tex_pack": "Usa as texturas ampliadas por IA da pasta de dados e enfileira as que faltam (Vulkan).",
  "hint.tex_filter": "Um filtro 4x em tempo real para as texturas que o pacote não tem (só Vulkan).",

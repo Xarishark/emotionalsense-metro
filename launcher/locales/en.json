@@ -91,7 +91,7 @@
  "hint.scale": "Size of the game window as a multiple of the PSP screen. Auto fits it to the desktop.",
  "hint.internal_scale": "Resolution the game is drawn at, as a multiple of the PSP's. Auto follows the screen's resolution.",
  "hint.fullscreen": "Window, full screen, or whichever you used last (Auto).",
- "hint.high_fps": "Auto follows the screen (Vulkan) and smooths the notes, at 60 Hz too. Fixed keeps the original 60 fps.",
+ "hint.high_fps": "Auto follows the screen (Vulkan) and smooths the notes when possible. Fixed keeps the original 60 fps.",
  "hint.vrr": "G-Sync / FreeSync. Auto detects it where the system says so; Windows does not, so turn it on if your screen uses it.",
  "hint.tex_pack": "Use the AI-upscaled textures in the data folder and queue the ones that are missing (Vulkan).",
  "hint.tex_filter": "A real-time 4x filter for the textures the pack does not have (Vulkan only).",
